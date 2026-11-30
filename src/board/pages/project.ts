@@ -103,7 +103,7 @@ ${
   done.length === 0
     ? empty("Nothing done yet.")
     : html`<p class="section-note">The latest ${done.length}, newest first.</p>
-${await taskList(done, 1, now, tz, form)}`
+${await taskList(done, 1, now, tz, form, false)}`
 }
 </details></div>`;
 }

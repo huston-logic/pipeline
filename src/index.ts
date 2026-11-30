@@ -18,6 +18,8 @@ import { handleResendWebhook } from "./http/resend-webhook.ts";
 import { handleUnsubscribe, UNSUBSCRIBE_PREFIX } from "./http/unsubscribe.ts";
 import { TIME_CSV_PATH, timeCsvResponse } from "./http/time-csv.ts";
 import { htmlResponse, textResponse } from "./http/respond.ts";
+import { getSettings } from "./db/queries.ts";
+import { settingsFrame } from "./board/layout.ts";
 import { MCP_ROUTE } from "./mcp/route.ts";
 import { vapidKeys } from "./push/vapid.ts";
 import { withSecurityHeaders } from "./security.ts";
@@ -148,7 +150,7 @@ async function handleFetch(request: Request, env: Env, ctx: ExecutionContext): P
     try {
       const auth = await signIn();
       if (!auth.ok) return textResponse(auth.message, auth.status);
-      return (await timeCsvResponse(env.DB, url.searchParams, new Date())) ?? htmlResponse(notFoundPage(), 404);
+      return (await timeCsvResponse(env.DB, url.searchParams, new Date())) ?? (await framedNotFound(env));
     } catch {
       console.error(JSON.stringify({ event: "time_csv_failed" }));
       return textResponse(SERVER_ERROR, 500);
@@ -189,7 +191,17 @@ async function handleFetch(request: Request, env: Env, ctx: ExecutionContext): P
       return secured;
     }
   }
+  // Only someone signed in sees the copy's own frame (name, tabs); anyone else gets the plain page.
+  try {
+    if ((await signIn()).ok) return await framedNotFound(env);
+  } catch {
+    // Falls through to the plain page: a 404 never turns into an error because the frame could not be read.
+  }
   return htmlResponse(notFoundPage(), 404);
+}
+
+async function framedNotFound(env: Env): Promise<Response> {
+  return htmlResponse(notFoundPage(settingsFrame(await getSettings(env.DB))), 404);
 }
 
 export default {
