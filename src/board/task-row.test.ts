@@ -75,6 +75,15 @@ test("Add a sub-task is only on project tasks below level 3; Move only where the
   assert.doesNotMatch(await text(task("c")), /Add a sub-task|task-move/);
 });
 
+test("the Add a sub-task title stops an empty post in the browser; the task edit form stays novalidate", async () => {
+  const out = await text(task("a", { onProject: true }));
+  const sub = /<form class="inline-form"[^>]*subtask[^>]*>[^]*?<\/form>/.exec(out)?.[0] ?? "";
+  assert.doesNotMatch(sub, /novalidate/);
+  assert.match(sub, /<input id="subtask-tk_aaaaaaaaaaaa-title" name="title" type="text"[^>]* required/);
+  const edit = /<form class="inline-form"[^>]*\/edit"[^>]*>/.exec(out)?.[0] ?? "";
+  assert.match(edit, / novalidate>$/);
+});
+
 test("a row with children has a sub-tasks disclosure with the open count and nested rows", async () => {
   const child = task("b", { level: 2 });
   const parent = task("a", { children: [child], subTasks: { open: 1, done: 1 } });

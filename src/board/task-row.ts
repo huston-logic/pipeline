@@ -80,7 +80,7 @@ ${postForm(
 ${specFields(taskSpecs(), new Map(), `subtask-${task.id}`)}
 <button class="button button-small" type="submit">Add sub-task${hiddenName(name)}</button>
 </fieldset>`,
-  { novalidate: true, live: {} },
+  { live: {} },
 )}
 </details>`;
 }

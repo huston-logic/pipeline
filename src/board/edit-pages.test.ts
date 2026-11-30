@@ -161,9 +161,11 @@ test("the deal page offers Edit deal, Add a task and Log, and each task card has
   assert.match(body, /<a href="\/deals\/dl_seed01\/edit">Edit deal<\/a>/);
   const task = formOf(body, "/deals/dl_seed01/tasks");
   assertLabelled(task, "add task");
-  for (const action of ["/deals/dl_seed01/tasks", "/deals/dl_seed01/log"]) {
-    assert.match(formOf(body, action, "inline-form"), new RegExp(`action="${action}"( data-live)? novalidate>`), action);
-  }
+  assert.match(formOf(body, "/deals/dl_seed01/log", "inline-form"), /action="\/deals\/dl_seed01\/log"( data-live)? novalidate>/);
+  assert.match(task, /action="\/deals\/dl_seed01\/tasks" data-live>/, "Add task lets the browser stop an empty title");
+  assert.match(task, /<input id="task-dl_seed01-title" name="title" type="text"[^>]* required/);
+  const edit = formOf(body, "/tasks/tk_seed01/edit", "inline-form");
+  assert.match(edit, /action="\/tasks\/tk_seed01\/edit" data-live novalidate>/, "the edit form stays novalidate");
   assert.match(body, /<form class="snooze-until" method="post" action="\/tasks\/tk_seed01\/snooze" data-live novalidate>/);
   assert.match(task, /<button class="button button-small" type="submit">Add task<\/button>/);
   const log = formOf(body, "/deals/dl_seed01/log", "inline-form");

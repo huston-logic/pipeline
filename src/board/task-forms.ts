@@ -144,7 +144,7 @@ export function addTaskForm(subject: Subject, form: FormContext, state?: FormSta
     form,
     html`${specFields(specs, state?.shown ?? new Map(), prefix)}
 <button class="button button-small" type="submit">Add task</button>`,
-    { novalidate: true, live: {} },
+    { live: {} },
   );
   if (state !== undefined) return html`${formErrorSummary(state.errors, specs, prefix)}<div class="card refused-form">${inner}</div>`;
   return html`<details class="add-details" id="add-${subject.id}">
@@ -162,7 +162,7 @@ export function addTaskLine(subject: Subject, form: FormContext): Html {
     form,
     html`${specFields(taskSpecs(), new Map(), prefix)}
 <button class="button button-small" type="submit">Add task</button>`,
-    { novalidate: true, live: {} },
+    { live: {} },
   )}</div>`;
 }
 
@@ -179,7 +179,7 @@ export const quickSpecs = (): Spec[] => [
 export function quickAddForm(form: FormContext, state?: FormState): Html {
   const shown = state?.shown ?? new Map<string, Shown>();
   const inner = html`${specFields(quickSpecs(), shown, QUICK_PREFIX)}<button class="button" type="submit">Add</button>`;
-  return postForm("quick-add", QUICK_ADD_ACTION, form, inner, { novalidate: true, live: { after: fieldId(QUICK_PREFIX, "title") } });
+  return postForm("quick-add", QUICK_ADD_ACTION, form, inner, { live: { after: fieldId(QUICK_PREFIX, "title") } });
 }
 
 /** A refused quick add: the error summary, then the form again inside a card. */
