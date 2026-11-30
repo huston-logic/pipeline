@@ -44,7 +44,10 @@
     if (n.contains(document.activeElement)) $("main").focus();
     n.replaceChildren();
     const u = new URL(location.href);
-    if (u.searchParams.delete("change")) history.replaceState(null, "", u);
+    if (u.searchParams.has("change")) {
+      u.searchParams.delete("change");
+      history.replaceState(null, "", u);
+    }
     room();
   };
 
@@ -55,6 +58,8 @@
     const b = document.createElement("button");
     b.type = "button";
     b.className = "button corner-button";
+    // Marked, so a second board:changed does not add another.
+    b.dataset.cornerClose = "";
     b.textContent = "Close";
     b.addEventListener("click", close);
     n.append(b);
