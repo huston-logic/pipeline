@@ -302,7 +302,7 @@ test("only form posts of at most 16 KB are read: other content types are 415, bi
 test("a POST to a path that is not a board write is 405, a malformed or unknown deal is the 404 page", async () => {
   const db = await seededDb();
   const env = devEnv(db);
-  for (const path of ["/pipeline", "/deals/dl_seed01", "/deals/dl_seed01/archive", "/deals/dl_seed01/move/extra", "/changes"]) {
+  for (const path of ["/pipeline", "/deals/dl_seed01", "/deals/dl_seed01/delete", "/deals/dl_seed01/move/extra", "/changes"]) {
     const { res } = await post(env, path, { stage: "call_done" });
     assert.equal(res.status, 405, path);
     assert.equal(res.headers.get("Allow"), "GET, HEAD", path);
@@ -314,6 +314,39 @@ test("a POST to a path that is not a board write is 405, a malformed or unknown 
     assert.equal(res.status, 404, path);
     assert.match(body, /<h1>Page not found<\/h1>/, path);
   }
+});
+
+test("Archive deal shows on a live deal's page, archives with ?change= and Undo, and a second post is a 422", async () => {
+  const db = await seededDb();
+  const env = devEnv(db);
+  const page = await load(env, "/deals/dl_seed01");
+  assert.match(page.body, /<form[^>]*action="\/deals\/dl_seed01\/archive"/);
+  assert.match(page.body, /class="button button-quiet button-small" type="submit">Archive deal<span class="visually-hidden">: Website refresh for Example Plumbing<\/span><\/button>/);
+
+  const before = await auditCount(db);
+  const done = await post(env, "/deals/dl_seed01/archive", {});
+  assert.equal(done.res.status, 303);
+  assert.match(done.res.headers.get("Location") ?? "", /^\/deals\/dl_seed01\?change=chg_[a-z0-9]+$/);
+  assert.equal((await dealRow(db, "dl_seed01"))?.archived, 1);
+  assert.equal(await auditCount(db), before + 1);
+  const audit = await db.prepare("SELECT tool FROM audit_log ORDER BY rowid DESC LIMIT 1").first<{ tool: string }>();
+  assert.equal(audit?.tool, "archive_deal");
+
+  const archived = await load(env, "/deals/dl_seed01");
+  assert.match(archived.body, /This deal is archived\./);
+  assert.doesNotMatch(archived.body, /Archive deal/);
+  assert.doesNotMatch(archived.body, /\/deals\/dl_seed01\/move/);
+
+  const again = await post(env, "/deals/dl_seed01/archive", {});
+  assert.equal(again.res.status, 422);
+  assert.match(again.body, /<h1>The deal wasn&#39;t archived<\/h1>/);
+  assert.match(again.body, /is archived already\. Nothing to do\./);
+  assert.equal(await auditCount(db), before + 1);
+
+  const missing = await post(env, "/deals/dl_nothing0000/archive", {});
+  assert.equal(missing.res.status, 404);
+  assert.equal((await post(env, "/deals/dl_seed02/archive", {}, { cookie: null })).res.status, 403, "no CSRF cookie, no write");
+  assert.equal((await dealRow(db, "dl_seed02"))?.archived, 0);
 });
 
 test("a return_to that isn't a board page on this site falls back to the deal's page", async () => {
