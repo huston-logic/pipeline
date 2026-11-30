@@ -28,11 +28,12 @@ function toRow(node: TaskNode, level: 1 | 2 | 3, index: number, total: number): 
 }
 
 /** One level's rows in a white panel; a level-1 call starts the tree. */
-export async function taskList(nodes: TaskNode[], level: 1 | 2 | 3, now: Date, tz: string, form: FormContext): Promise<Html | ""> {
+export async function taskList(nodes: TaskNode[], level: 1 | 2 | 3, now: Date, tz: string, form: FormContext, head = true): Promise<Html | ""> {
   if (nodes.length === 0) return "";
   return taskRows(
     nodes.map((node, index) => toRow(node, level, index, nodes.length)),
     { now, tz, showBelongs: false },
     form,
+    head,
   );
 }

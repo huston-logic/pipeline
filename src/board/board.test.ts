@@ -428,7 +428,7 @@ test("a contact page shows details, custom fields, every deal, open tasks and on
   }
   assert.match(main, /<dt>Added<\/dt><dd><time datetime=/);
   assert.match(main, /<h2 id="deals-heading">Deals<\/h2>[\s\S]*?<h3 class="card-title"><a href="\/deals\/dl_seed01">Website refresh for Example Plumbing<\/a><\/h3>\n<span class="tag">Call booked<\/span>[\s\S]*?<dt>Value<\/dt><dd>1,500<\/dd>[\s\S]*?<dt>Next step<\/dt><dd>Discovery call<\/dd>/);
-  assert.match(main, /<h2 id="tasks-heading">Open tasks<\/h2>[\s\S]*?Prepare questions for Pat&#39;s call[\s\S]*?<span class="task-belongs"><span class="visually-hidden">, for <\/span>Website refresh for Example Plumbing<\/span>[\s\S]*?<a href="\/deals\/dl_seed01">Open the deal<\/a>/);
+  assert.match(main, /<h2 id="tasks-heading">Open tasks<\/h2>[\s\S]*?Prepare questions for Pat&#39;s call[\s\S]*?<span class="task-belongs"><span class="visually-hidden">, for <\/span><span class="task-kind">Deal<\/span> Website refresh for Example Plumbing<\/span>[\s\S]*?<a href="\/deals\/dl_seed01">Open the deal<\/a>/);
   const order = ["Moved from Replied to Call booked", "Sent two times for a call", "Short intro call", "Pat asked about"];
   const positions = order.map((text) => main.indexOf(text));
   assert.ok(positions.every((p, i) => p > 0 && (i === 0 || p > (positions[i - 1] ?? 0))), `newest first: ${positions}`);
@@ -557,7 +557,7 @@ test("outside text: labelled From outside, escaped, never a link, and kept out o
   );
   assert.match(
     today,
-    /<span class="task-belongs"><span class="visually-hidden">, for <\/span><span class="outside">From outside<\/span> <span class="outside-value">&lt;script&gt;alert\(1\)&lt;\/script&gt; bakery site<\/span><\/span>/,
+    /<span class="task-belongs"><span class="visually-hidden">, for <\/span><span class="task-kind">Deal<\/span> <span class="outside">From outside<\/span> <span class="outside-value">&lt;script&gt;alert\(1\)&lt;\/script&gt; bakery site<\/span><\/span>/,
     "the task's deal title is labelled",
   );
   assert.match(

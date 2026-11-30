@@ -160,7 +160,7 @@ test("Overdue is in words on every overdue row, and who a row is for is said in 
   await db.prepare("UPDATE deals SET next_step = 'Send the quote', next_at = ? WHERE id = 'dl_seed01'").bind("2020-01-01T17:00:00.000Z").run();
   const body = (await load(devEnv(db), "/")).body;
   const overdue = body.slice(body.indexOf('id="today-overdue"'), body.indexOf('id="today-today"'));
-  const rows = overdue.split('<li class="task-row').slice(1);
+  const rows = overdue.split(/<li class="task-row(?!s-head)/).slice(1);
   assert.ok(rows.length > 0);
   for (const row of rows) assert.match(row.split("</summary>")[0] ?? "", /<span class="task-late">Overdue<\/span>/);
   assert.match(body, /<p class="task-for">For Pat Example<\/p>\n<p>Next step: Send the quote/);

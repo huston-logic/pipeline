@@ -2057,9 +2057,23 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   overflow-wrap: anywhere;
 }
 
+/* The kind word of the tied-to cell (Project, Deal, Lead, Contact): plain, no pill. Its 2px plus the space after it make
+   the 6px gap. It comes first, so a phone's ellipsis cuts the name, not the kind. */
+.task-kind {
+  margin-right: 2px;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
 .task-late {
   color: var(--rust);
   font-weight: 600;
+}
+
+/* The quiet header line of a top-level list: from 40rem, on the row's own grid, so each word sits over its column. */
+.task-rows-head {
+  display: none;
 }
 
 .task-open-body {
@@ -2158,6 +2172,29 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   }
 
   .has-subs > .task-row > .task-open > summary {
+    padding-right: 11rem;
+  }
+
+  .task-rows-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 10rem 12rem 1.5rem;
+    align-items: center;
+    column-gap: 12px;
+    min-height: 32px;
+    padding: 0 12px 0 44px;
+    border-bottom: 1px solid var(--divider);
+    background: var(--silver-2);
+    color: var(--ink-2);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .task-rows-head.no-belongs {
+    grid-template-columns: minmax(0, 1fr) 10rem 1.5rem;
+  }
+
+  .has-subs > .task-rows-head {
     padding-right: 11rem;
   }
 
@@ -2486,7 +2523,21 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   }
 }
 
+/* Between 40 and 48rem Today's rows wrap (title, then due and person), so there are no columns to head. */
+@media (min-width: 40rem) {
+  .today-group .task-rows-head {
+    display: none;
+  }
+}
+
 @media (min-width: 48rem) {
+  .today-group .task-rows-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 14.5rem 11rem 1.5rem;
+    column-gap: 8px;
+    padding: 0 12px 0 44px;
+  }
+
   .today-group .task-open > summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 14.5rem 11rem 1.5rem;

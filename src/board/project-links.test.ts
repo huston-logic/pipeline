@@ -110,7 +110,7 @@ test("a project task shows its Project pair on Today and the person page's task 
   assert.match(row, /<span class="task-title">Order anchors<\/span>[\s\S]*<a href="\/projects\/pj_retro">Open the project<\/a>/, "its task is inside it");
   assert.equal(today.match(/<span class="task-title">Order anchors/g)?.length, 1, "the task has no row of its own");
   const person = (await load(devEnv(db), "/contacts/ct_seed01")).body;
-  assert.match(person, /<span class="task-belongs"><span class="visually-hidden">, for <\/span>Retrofit<\/span>[^]*<a href="\/projects\/pj_retro">Open the project<\/a>/);
+  assert.match(person, /<span class="task-belongs"><span class="visually-hidden">, for <\/span><span class="task-kind">Project<\/span> Retrofit<\/span>[^]*<a href="\/projects\/pj_retro">Open the project<\/a>/);
 });
 
 test("a project task's Project pair is gone while projects are off", async () => {
