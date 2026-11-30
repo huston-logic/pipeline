@@ -1,4 +1,5 @@
 import { accessSignIn, type AccessResult } from "./auth/access.ts";
+import { accessToken } from "./auth/access-jwt.ts";
 import { authMode } from "./auth/dev.ts";
 import { isOAuthPath } from "./auth/oauth-routes.ts";
 import { matchBoardAction } from "./board/actions.ts";
@@ -191,9 +192,11 @@ async function handleFetch(request: Request, env: Env, ctx: ExecutionContext): P
       return secured;
     }
   }
-  // Only someone signed in sees the copy's own frame (name, tabs); anyone else gets the plain page.
+  // Only someone signed in sees the copy's own frame (name, tabs); anyone else gets the plain page. A missing file, and
+  // a request that carries no Access token, never reach the sign-in check, so an outsider cannot make it read D1.
+  const maybeSignedIn = !FILE_PATH.test(pathname) && (mode.kind === "dev" || Boolean(accessToken(request)));
   try {
-    if ((await signIn()).ok) return await framedNotFound(env);
+    if (maybeSignedIn && (await signIn()).ok) return await framedNotFound(env);
   } catch {
     // Falls through to the plain page: a 404 never turns into an error because the frame could not be read.
   }
