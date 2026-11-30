@@ -37,6 +37,42 @@
     }
   };
 
+  // Close empties the notice but keeps the element: it is the live region.
+  const close = () => {
+    const n = $(".corner-notice");
+    if (!n) return;
+    if (n.contains(document.activeElement)) $("main").focus();
+    n.replaceChildren();
+    const u = new URL(location.href);
+    if (u.searchParams.has("change")) {
+      u.searchParams.delete("change");
+      history.replaceState(null, "", u);
+    }
+    room();
+  };
+
+  // A notice live.js wrote itself has no Close form: give it a button.
+  const closable = () => {
+    const n = $(".corner-notice");
+    if (!n || !n.firstChild || n.querySelector("[data-corner-close],[data-expires]")) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "button corner-button";
+    // Marked, so a second board:changed does not add another.
+    b.dataset.cornerClose = "";
+    b.textContent = "Close";
+    b.addEventListener("click", close);
+    n.append(b);
+  };
+
+  document.addEventListener("submit", (e) => {
+    if (!e.target.matches?.("form[data-corner-close]")) return;
+    e.preventDefault();
+    close();
+  });
+  // A turned phone or a zoom changes the corner's height.
+  addEventListener("resize", room);
+  document.addEventListener("board:changed", closable);
   document.addEventListener("board:changed", watch);
   watch();
 })();

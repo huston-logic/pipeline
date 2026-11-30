@@ -130,6 +130,8 @@ export type TaskJoin = TaskRow & {
   who_id: string | null;
   contact_name: string | null;
   contact_untrusted: string | null;
+  /** The person's status key; read for Today's tied-to cell only, never part of a `TaskItem`. */
+  contact_status: string | null;
   project_ref: string | null;
   project_name: string | null;
   project_untrusted: string | null;
@@ -261,7 +263,7 @@ async function dealItems(
 }
 
 export const TASK_SELECT = `SELECT t.*, d.title AS deal_title, d.untrusted_fields AS deal_untrusted, c.id AS who_id,
-  c.name AS contact_name, c.untrusted_fields AS contact_untrusted,
+  c.name AS contact_name, c.untrusted_fields AS contact_untrusted, c.person_status AS contact_status,
   p.id AS project_ref, p.name AS project_name, p.untrusted_fields AS project_untrusted,
   pt.id AS parent_ref, pt.title AS parent_title, pt.untrusted_fields AS parent_untrusted,
   (WITH RECURSIVE up(id, n) AS (
@@ -362,7 +364,7 @@ export async function whatsDue(db: Db, now: Date, tz: string): Promise<WhatsDue>
 }
 
 /** An open task for Today's list: the task item and when it was made, for the newest-first sort (decision 0047). */
-export type OpenTask = TaskItem & { createdAt: string };
+export type OpenTask = TaskItem & { createdAt: string; contactStatus?: string | null };
 
 /** Today's sorts and filters (decision 0047): the address's `sort` and `show`. */
 export const TASK_SORTS = ["due", "newest", "subject"] as const;

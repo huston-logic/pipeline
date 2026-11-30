@@ -55,8 +55,9 @@ test("live.js stays small and plain: under 3 KB gzipped, no eval, no HTML string
 test("clock.js (the timer clock and the note's expiry, split from live.js) stays small and plain and never fetches", () => {
   const script = read("clock.js");
   assert.ok(gzipSync(script).length < 3 * 1024, `${gzipSync(script).length} bytes gzipped`);
-  assert.doesNotMatch(script, /\beval\(|new Function|innerHTML|outerHTML|insertAdjacentHTML|document\.write|\bfetch\(|XMLHttpRequest|import\(|https?:\/\/|DOMParser|history\./);
+  assert.doesNotMatch(script, /\beval\(|new Function|innerHTML|outerHTML|insertAdjacentHTML|document\.write|\bfetch\(|XMLHttpRequest|import\(|https?:\/\/|DOMParser|history\.(?!replaceState)/);
   assert.doesNotThrow(() => new Script(script), "clock.js parses");
+  assert.match(script, /form\[data-corner-close\]/, "the notice's Close is emptied in place");
   assert.match(script, /addEventListener\("board:changed"/);
   assert.match(read("live.js"), /dispatchEvent\(new Event\("board:changed"\)\)/, "live.js says when it changed the page");
   assert.doesNotMatch(read("live.js"), /data-since|data-expires|setInterval/, "the clock is clock.js's");

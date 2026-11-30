@@ -48,7 +48,7 @@ export interface TodayProject {
 export type TodayItem =
   | { kind: "task"; task: OpenTask }
   | { kind: "project"; project: TodayProject }
-  | { kind: "deal"; deal: DealItem };
+  | { kind: "deal"; deal: DealItem & { contactStatus: string } };
 
 export interface TodayGroups {
   overdue: TodayItem[];
@@ -153,7 +153,7 @@ export async function todayRows(db: Db, now: Date, tz: string, view: TodayView):
         .bind(nowIso, PROJECT_TASK_LIMIT + 1),
       db
         .prepare(
-          `SELECT d.*, c.name AS contact_name, c.untrusted_fields AS contact_untrusted, s.label AS stage_label
+          `SELECT d.*, c.name AS contact_name, c.untrusted_fields AS contact_untrusted, c.person_status AS contact_status, s.label AS stage_label
            FROM deals d JOIN contacts c ON c.id = d.contact_id JOIN stages s ON s.key = d.stage_key
            WHERE d.archived = 0 AND d.status = 'open' AND d.next_at < ? ORDER BY d.next_at, d.id`,
         )
@@ -164,12 +164,14 @@ export async function todayRows(db: Db, now: Date, tz: string, view: TodayView):
   // At most TODAY_TASK_LIMIT rows in all: the dated first, the undated fill what is left.
   const dated = datedRows?.results ?? [];
   const tasks = [...dated, ...(undatedRows?.results ?? []).slice(0, Math.max(0, TODAY_TASK_LIMIT - dated.length))].map(
-    (row): TodayItem => ({ kind: "task", task: { ...toTaskItem(row as TaskJoin, tz), createdAt: (row as TaskJoin).created_at } }),
+    (row): TodayItem => ({ kind: "task", task: { ...toTaskItem(row as TaskJoin, tz), createdAt: (row as TaskJoin).created_at, contactStatus: (row as TaskJoin).contact_status } }),
   );
   const projectFound = (projectRows?.results ?? []) as TaskJoin[];
   const cutProjects = projectFound.length > PROJECT_TASK_LIMIT;
   const projects = projectItems(projectFound.slice(0, PROJECT_TASK_LIMIT), now, tz, startIso, cutProjects).map((project): TodayItem => ({ kind: "project", project }));
-  const deals = ((dealRows?.results ?? []) as DealJoin[]).map((row): TodayItem => ({ kind: "deal", deal: toDealItem(row, now, tz) }));
+  const deals = ((dealRows?.results ?? []) as (DealJoin & { contact_status: string })[]).map(
+    (row): TodayItem => ({ kind: "deal", deal: { ...toDealItem(row, now, tz), contactStatus: row.contact_status } }),
+  );
   const total = ((counted?.results ?? []) as { n: number }[])[0]?.n ?? 0;
 
   const groups: TodayGroups = { overdue: [], today: [], upcoming: [], undated: [], cut: total > tasks.length ? { shown: tasks.length, total } : null };

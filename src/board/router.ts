@@ -6,7 +6,7 @@ import { getSettings } from "../db/queries.ts";
 import { buildCorner } from "./corner-state.ts";
 import { campaignAllowPage } from "./campaign-emails.ts";
 import { herePath, type PageContext } from "./context.ts";
-import { lookOf } from "./layout.ts";
+import { frameOf, lookOf } from "./layout.ts";
 import { briefPage } from "./pages/brief.ts";
 import { changesPage } from "./pages/changes.ts";
 import { isCampaignId, isContactId, isDealId, isImportId, isProjectId, isTaskId, isTemplateId, isTimeEntryId } from "../ids.ts";
@@ -175,14 +175,14 @@ export function matchBoardPage(pathname: string): BoardPage | null {
     return async (request) => {
       const ctx = await contextFor(request);
       const body = await page(ctx, request);
-      return body === null ? { status: 404, body: notFoundPage({ look: ctx.look }) } : { status: 200, body };
+      return body === null ? { status: 404, body: notFoundPage(frameOf(ctx)) } : { status: 200, body };
     };
   }
   if (pathname === IMPORT_START) {
     return async (request) => {
       const ctx = await contextFor(request);
       const body = await importStart(ctx);
-      return body === null ? { status: 404, body: notFoundPage({ look: ctx.look }) } : { status: 200, body };
+      return body === null ? { status: 404, body: notFoundPage(frameOf(ctx)) } : { status: 200, body };
     };
   }
   const taskEdit = TEMPLATE_TASK_EDIT.exec(pathname);
@@ -191,7 +191,7 @@ export function matchBoardPage(pathname: string): BoardPage | null {
     return async (request) => {
       const ctx = await contextFor(request);
       const body = await templateTaskEditPage(ctx, templateId, taskId);
-      return body === null ? { status: 404, body: notFoundPage({ look: ctx.look }) } : { status: 200, body };
+      return body === null ? { status: 404, body: notFoundPage(frameOf(ctx)) } : { status: 200, body };
     };
   }
   for (const record of RECORD_PATHS) {
@@ -201,7 +201,7 @@ export function matchBoardPage(pathname: string): BoardPage | null {
       const ctx = await contextFor(request);
       const body = await record.page(ctx, id);
       if (body !== null) return { status: 200, body };
-      return { status: 404, body: record.gone ? record.gone(ctx) : notFoundPage({ look: ctx.look }) };
+      return { status: 404, body: record.gone ? record.gone(ctx) : notFoundPage(frameOf(ctx)) };
     };
   }
   return null;

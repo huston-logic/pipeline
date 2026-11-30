@@ -8,6 +8,20 @@ import { matchBoardPage } from "./router.ts";
 
 const MAX_CALLS = 20;
 
+test("Today draws the header line on the first group's list only, and says what each task is tied to", async () => {
+  const raw = await seededDb();
+  const stamp = "'2026-01-01T00:00:00.000Z'";
+  raw.exec(`INSERT INTO tasks (id, title, due_at, created_at, updated_at) VALUES ('tk_head1', 'Old one', '2020-01-01T17:00:00.000Z', ${stamp}, ${stamp}), ('tk_head2', 'Loose one', NULL, ${stamp}, ${stamp})`);
+  raw.exec(`INSERT INTO tasks (id, contact_id, title, due_at, created_at, updated_at) VALUES ('tk_head3', 'ct_seed01', 'Call them', NULL, ${stamp}, ${stamp})`);
+  const page = matchBoardPage("/");
+  assert.ok(page);
+  const { body } = await page({ db: raw, now: new Date(), url: new URL("http://localhost:4821/"), csrf: "token", pushKey: null, emailLogAddress: null });
+  assert.ok(body.includes("today-group-overdue") && body.includes("today-group-undated"));
+  assert.equal(body.match(/task-rows-head/g)?.length, 1);
+  assert.ok(body.indexOf("task-rows-head") < body.indexOf("today-group-undated"));
+  assert.match(body, /<span class="task-kind">(Lead|Contact)<\/span> /);
+});
+
 test("the whole Today render makes at most 20 D1 calls, with a full list, projects and deals due", async (t) => {
   const raw = await seededDb();
   raw.exec("UPDATE settings SET projects = 1");

@@ -919,10 +919,25 @@ ol.panel {
   background: var(--silver-2);
 }
 
+/* One row height for every list: a one-line row is 53px (52px of content and padding, 1px rule), whether its first cell
+   is a link or plain text. A link keeps its 44px tap target; its 4px negative margins let it sit in the cell's padding. */
+.data-table tbody th,
+.data-table tbody td {
+  box-sizing: border-box;
+  height: 53px;
+}
+
+.data-table time {
+  white-space: nowrap;
+}
+
 .data-table a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
+  margin-block: -4px;
   overflow-wrap: anywhere;
 }
 
@@ -1212,6 +1227,31 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   overflow-wrap: anywhere;
 }
 
+/* At every width the chip is one row: clock, who, Stop, Undo. Who shrinks to an ellipsis; the buttons never wrap. */
+.corner-chip {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.corner-chip .corner-what {
+  flex: 1 1 0;
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.corner-chip .corner-clock,
+.corner-chip .corner-form {
+  flex: none;
+}
+
+.corner-chip .button {
+  min-width: 44px;
+  padding: 0 0.75rem;
+  white-space: nowrap;
+}
+
 .corner-text,
 .corner-note {
   margin: 0;
@@ -1337,6 +1377,8 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
 
 .move-details summary {
   display: list-item;
+  box-sizing: border-box;
+  min-height: 44px;
   padding: 0.625rem 0 0.5rem;
   color: var(--ink-2);
   font-size: 0.9375rem;
@@ -1548,6 +1590,29 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   border-top: 0;
 }
 
+/* A refused quick add stacks like a record form (label, message, control; the button under them), whatever the width. */
+.refused-form .quick-add {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  justify-items: start;
+}
+
+.refused-form .quick-add .field {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+}
+
+.refused-form .quick-add .field label {
+  white-space: normal;
+}
+
+.refused-form .quick-add .field-hint,
+.refused-form .quick-add .field-error {
+  flex-basis: auto;
+}
+
 /* ---------- Editing (decision 0018) ---------- */
 
 /* Add a deal and Add a lead under a page's lede (decision 0028). */
@@ -1577,6 +1642,82 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
 .form-card {
   display: grid;
   gap: 1.25rem;
+}
+
+/* A grouped choice (radios or ticks under a legend) drawn as a panel, like a card; the legend is a real <legend>, floated
+   out of the border line so it sits inside the box, and what follows it clears the float. */
+.choice-panel {
+  min-width: 0;
+  max-width: 40rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-card);
+  background: var(--white);
+}
+
+.choice-panel legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.choice-panel legend + * {
+  clear: left;
+}
+
+.choice-panel + .button {
+  margin-top: 1rem;
+}
+
+/* The template choice sits above the project form's card. */
+.template-choice {
+  margin: 0 0 1.5rem;
+}
+
+@media (min-width: 40rem) {
+  .choice-panel {
+    padding: 1.25rem;
+  }
+}
+
+/* A row of page buttons followed by a switch: one 16px gap, whichever page. */
+:is(.page-action, .card-actions) + .view-switch {
+  margin-top: 1rem;
+}
+
+.page-action:has(+ .view-switch) {
+  margin-bottom: 0;
+}
+
+/* The buttons of a row are forms and links: one height, centres aligned, no form margin pushing one down. */
+.page-action {
+  align-items: center;
+}
+
+.page-action .row-form {
+  margin: 0;
+}
+
+/* A button row that follows a section or a block of lines, not a lede. */
+.page-action-after {
+  margin-top: 1rem;
+}
+
+/* More, from 60rem: every card in a row as tall as its tallest, the link filling its cell. */
+.more-list {
+  align-items: stretch;
+}
+
+.more-list > li {
+  display: flex;
+}
+
+.more-list > li > .card-link {
+  flex: 1 1 auto;
 }
 
 .form-section h2 {
@@ -2030,9 +2171,23 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   overflow-wrap: anywhere;
 }
 
+/* The kind word of the tied-to cell (Project, Deal, Lead, Contact): plain, no pill. Its 2px plus the space after it make
+   the 6px gap. It comes first, so a phone's ellipsis cuts the name, not the kind. */
+.task-kind {
+  margin-right: 2px;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
 .task-late {
   color: var(--rust);
   font-weight: 600;
+}
+
+/* The quiet header line of a top-level list: from 40rem, on the row's own grid, so each word sits over its column. */
+.task-rows-head {
+  display: none;
 }
 
 .task-open-body {
@@ -2064,10 +2219,6 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   border-top: 0;
 }
 
-.task-subadd {
-  flex: 1 1 12rem;
-}
-
 .task-subadd > summary {
   display: list-item;
   min-height: 44px;
@@ -2076,6 +2227,22 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   font-size: 0.9375rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* The action line (§7.24): closed disclosures and buttons share one wrapping line at every width; an opened one takes
+   the whole row, after the closed ones. */
+.task-open-body .task-actions > details {
+  flex: 0 0 auto;
+}
+
+.task-open-body .task-actions > details[open] {
+  flex: 1 0 100%;
+}
+
+.task-open-body .task-actions > details > summary {
+  min-height: 44px;
+  padding: 12px 8px 0;
+  list-style-position: inside;
 }
 
 .task-subs > summary {
@@ -2119,18 +2286,94 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
     "due due chev";
 }
 
-@media (min-width: 40rem) {
-  .task-open > summary {
+/* A row lays out by the width of its list (the top-level ul.task-rows is the container), not the window: a list in a
+   half-width column keeps the phone layout. The wide grid needs 46rem, or 56rem when the list has sub-tasks (the
+   toggle reserves 11rem on the right); a nested list follows its top-level list. :where() keeps Today's own rules,
+   which come later and switch at 48rem, in charge of Today. */
+.task-rows:not(.task-rows-nested) {
+  container-type: inline-size;
+}
+
+@container (min-width: 46rem) {
+  :where(:not(.has-subs, .has-subs *)) > .task-row > .task-open > summary {
     grid-template-columns: minmax(0, 1fr) 10rem 12rem 1.5rem;
     grid-template-areas: "title due belongs chev";
   }
 
-  .no-belongs > .task-open > summary {
+  :where(:not(.has-subs, .has-subs *)) > .task-row.no-belongs > .task-open > summary {
     grid-template-columns: minmax(0, 1fr) 10rem 1.5rem;
     grid-template-areas: "title due chev";
   }
 
+  :where(:not(.has-subs, .has-subs *)) > .task-row > .task-open > summary > .task-title {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :where(.task-rows:not(.has-subs)) > .task-rows-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 10rem 12rem 1.5rem;
+    align-items: center;
+    column-gap: 12px;
+    min-height: 32px;
+    padding: 0 12px 0 44px;
+    border-bottom: 1px solid var(--divider);
+    background: var(--silver-2);
+    color: var(--ink-2);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  :where(.task-rows:not(.has-subs)) > .task-rows-head.no-belongs {
+    grid-template-columns: minmax(0, 1fr) 10rem 1.5rem;
+  }
+}
+
+@container (min-width: 56rem) {
+  :where(.has-subs, .has-subs *) > .task-row > .task-open > summary {
+    grid-template-columns: minmax(0, 1fr) 10rem 12rem 1.5rem;
+    grid-template-areas: "title due belongs chev";
+  }
+
+  :where(.has-subs, .has-subs *) > .task-row.no-belongs > .task-open > summary {
+    grid-template-columns: minmax(0, 1fr) 10rem 1.5rem;
+    grid-template-areas: "title due chev";
+  }
+
+  :where(.has-subs, .has-subs *) > .task-row > .task-open > summary > .task-title {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .has-subs > .task-row > .task-open > summary {
+    padding-right: 11rem;
+  }
+
+  :where(.task-rows.has-subs) > .task-rows-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 10rem 12rem 1.5rem;
+    align-items: center;
+    column-gap: 12px;
+    min-height: 32px;
+    padding: 0 12px 0 44px;
+    border-bottom: 1px solid var(--divider);
+    background: var(--silver-2);
+    color: var(--ink-2);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  :where(.task-rows.has-subs) > .task-rows-head.no-belongs {
+    grid-template-columns: minmax(0, 1fr) 10rem 1.5rem;
+  }
+
+  .has-subs > .task-rows-head {
     padding-right: 11rem;
   }
 
@@ -2140,12 +2383,55 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
     right: 0;
     padding-left: 12px;
   }
+}
 
-  .task-title {
-    display: block;
+/* An opened row's forms: Edit and Add a sub-task lay their fields in a row, like the project page's Add task line, when
+   the list is 40rem wide; narrower, they stay stacked and full width. */
+@container (min-width: 40rem) {
+  :is(.task-edit > .inline-form, .task-subadd .inline-form > .field-when) {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: flex-end;
+    gap: 12px;
+  }
+
+  :is(.task-edit > .inline-form, .task-subadd .inline-form > .field-when) > .field:not(.field-when) {
+    flex: 2 1 14rem;
+    width: auto;
+  }
+
+  :is(.task-edit > .inline-form, .task-subadd .inline-form > .field-when) > .field-when {
+    flex: 0 1 auto;
+    width: auto;
+  }
+
+  :is(.task-edit > .inline-form, .task-subadd .inline-form > .field-when) > .button {
+    flex: none;
+  }
+
+  :is(.task-edit, .task-subadd) textarea {
+    height: 3rem;
+    min-height: 3rem;
+  }
+
+  /* "Date" and "Time" stay as accessible names under the Due legend; the hint stays visible, so everyone reads that the
+     due is optional. */
+  :is(.task-edit, .task-subadd) .when-part label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
     overflow: hidden;
-    text-overflow: ellipsis;
+    clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  :is(.task-edit, .task-subadd) .when-row {
+    flex-wrap: nowrap;
+  }
+
+  :is(.task-edit, .task-subadd) .field-when legend {
+    margin-bottom: 8px;
   }
 }
 
@@ -2253,10 +2539,11 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
 }
 
 .quick-add .field input {
-  min-height: 44px;
+  min-height: 3rem;
 }
 
 .quick-add .button {
+  min-height: 3rem;
   border: 0;
   font-family: inherit;
   cursor: pointer;
@@ -2417,6 +2704,7 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
     flex-wrap: wrap;
     align-items: center;
     column-gap: 1rem;
+    margin: 12px 0 20px;
   }
 
   .today-tools > summary {
@@ -2459,7 +2747,21 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   }
 }
 
+/* Between 40 and 48rem Today's rows wrap (title, then due and person), so there are no columns to head. */
+@media (min-width: 40rem) {
+  .today-group .task-rows-head {
+    display: none;
+  }
+}
+
 @media (min-width: 48rem) {
+  .today-group .task-rows-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 14.5rem 11rem 1.5rem;
+    column-gap: 8px;
+    padding: 0 12px 0 44px;
+  }
+
   .today-group .task-open > summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 14.5rem 11rem 1.5rem;
@@ -2488,12 +2790,9 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   }
 
   .stage-counts {
-    display: grid;
-    grid-template-columns: repeat(3, auto);
-    justify-content: end;
+    justify-content: flex-end;
     gap: 0 1.5rem;
   }
-
 }
 
 /* The time pages (decision 0051): the week's links, each day's table and the month's CSV form. */
@@ -3106,7 +3405,7 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   }
 
   /* The side bar has the Marketing item; the More page's card is for phones. */
-  .more-phone-only {
+  .more-list > .more-phone-only {
     display: none;
   }
 
@@ -3423,22 +3722,44 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
 
 .facts-table th,
 .facts-table td {
-  padding: 0.5rem 0.75rem 0.5rem 0;
+  padding: 0.75rem 1rem;
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: middle;
 }
 
-.facts-table td label {
+/* The tick and its (hidden) words in one label: the 44px tap area. */
+.facts-table .facts-tick {
   display: inline-flex;
   align-items: center;
+  min-width: 44px;
   min-height: 44px;
 }
 
 .facts-table input[type="checkbox"] {
   width: 1.5rem;
   height: 1.5rem;
+  margin: 0;
+  accent-color: var(--accent);
   vertical-align: middle;
+}
+
+/* Save, Cancel and Use the default (a form of its own) in one wrapping row under the table. */
+.facts-forms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 0.75rem;
+}
+
+.facts-forms form,
+.facts-forms .form-actions {
+  display: contents;
+}
+
+.facts-forms .table-scroll {
+  flex: 0 0 100%;
+  margin: 0;
 }
 
 .facts-table input[type="number"] {
@@ -3469,6 +3790,29 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
 @media (min-width: 60rem) {
   .add-task-line .inline-form {
     grid-template-columns: minmax(12rem, 2fr) auto minmax(12rem, 2fr) auto;
+  }
+
+  /* The filter form on Leads and Projects is one row: search grows, Status keeps room for its longest option, the
+     button sits level with the controls. It wraps rather than overflows when the page is narrow. */
+  .search.search-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    max-width: 80rem;
+  }
+
+  .search.search-filters .field {
+    flex: 0 1 11rem;
+  }
+
+  .search.search-filters .field.field-status {
+    flex: 0 1 19.5rem;
+    min-width: 18rem;
+  }
+
+  /* Sized so the search box, three selects and the button share one row in a 67rem column (a 1440px window). */
+  .search.search-filters .field.field-grow {
+    flex: 1 1 12rem;
   }
 }
 

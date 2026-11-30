@@ -14,6 +14,7 @@ import {
   asOwner,
   backTo,
   fieldError,
+  frameFor,
   notFound,
   page,
   pageContext,
@@ -173,7 +174,7 @@ function returnConfirmPage(ctx: ActionContext, deal: DealRow, back: string, labe
     title: "Confirm: move back to leads",
     description: "Moving a deal back to leads asks first. Confirm it, or keep the deal.",
     current: dealHref(deal.id),
-    frame: { look: ctx.look },
+    frame: frameFor(ctx),
     body: html`<h1>Move back to leads?</h1>
 <p class="lede">This archives the deal and makes the person a lead again. Their notes, timeline and tasks stay. You can undo it.</p>
 ${postForm(

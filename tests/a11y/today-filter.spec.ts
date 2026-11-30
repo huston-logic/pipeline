@@ -10,7 +10,9 @@ test("choosing Sort changes the list in place, keeps the typed title and announc
   });
   await page.locator("#quick-title").fill("Half-typed to-do");
   await page.locator("#todo-show").selectOption("standalone");
-  await expect(page.locator(".corner-notice")).toContainText(/^Showing \d+ to-dos?\.$/);
+  // The notice is the count line and, since run 13, a Close button beside it (decision 0063).
+  await expect(page.locator(".corner-notice .corner-text")).toHaveText(/^Showing \d+ to-dos?\.$/);
+  await expect(page.locator(".corner-notice").getByRole("button", { name: "Close" })).toBeVisible();
   await expect(page).toHaveURL(/show=standalone/);
   await expect(page.locator("#quick-title")).toHaveValue("Half-typed to-do");
   expect(await page.evaluate(() => (window as unknown as { __marker?: number }).__marker), "no reload").toBe(1);

@@ -111,7 +111,7 @@ ${postForm(
   "approval-form",
   APPROVAL_PATH,
   form,
-  html`<fieldset class="field">
+  html`<fieldset class="choice-panel">
 <legend>Where AI changes are approved</legend>
 ${radio("approve-chat", "chat", "In chat", "The AI app asks you, then applies.", !board)}
 ${radio("approve-board", "board", "On the board only", "You approve here. Nothing your AI app proposes is saved until you do, small changes and changes to your rules included.", board)}

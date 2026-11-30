@@ -73,7 +73,7 @@ test("with nothing waiting the page says so, and shows the approval setting", as
   const db = await seededDb();
   const { body } = await load(devEnv(db), "/pending");
   assert.match(body, /Nothing is waiting for you\./);
-  assert.match(body, /<legend>Where AI changes are approved<\/legend>/);
+  assert.match(body, /<fieldset class="choice-panel">\s*<legend>Where AI changes are approved<\/legend>/);
   assert.match(body, /id="approve-chat"[^>]*checked/);
   assert.doesNotMatch(body, /id="approve-board"[^>]*checked/);
   assert.match(body, /Nothing your AI app proposes is saved until you do, small changes and changes to your rules included\./);

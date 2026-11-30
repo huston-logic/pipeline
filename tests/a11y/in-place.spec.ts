@@ -81,10 +81,45 @@ test.describe.serial("with scripts on", () => {
     await expect(notice(page)).toContainText("Undone");
     expect(await mark(page), "the page was not reloaded").toBe(1);
   });
+
+  // Run 13 (decision 0063): every notice has Close. With scripts on it empties the live region in place and takes
+  // `change` out of the address, so a reload does not bring the notice back. Writes nothing.
+  test("Close empties a notice in place and drops change from the address", async ({ page }) => {
+    await page.goto("/pipeline?view=list&change=chg_seed00000012", { waitUntil: "networkidle" });
+    await page.evaluate(() => {
+      (window as unknown as { __marker?: number }).__marker = 1;
+    });
+    await expect(notice(page)).toContainText("Added");
+    await expectClean(page, "a notice with Close");
+    await notice(page).getByRole("button", { name: "Close" }).click();
+    await expect(notice(page)).toBeEmpty();
+    expect(await mark(page), "the page was not reloaded").toBe(1);
+    expect(new URL(page.url()).search).toBe("?view=list");
+  });
+
+  // Run 13: a filter select on a list page applies at once, as Today's do. Writes nothing.
+  test("a Leads filter applies in place and says how many it shows", async ({ page }) => {
+    await page.goto("/leads", { waitUntil: "networkidle" });
+    await page.evaluate(() => {
+      (window as unknown as { __marker?: number }).__marker = 1;
+    });
+    await page.locator("#leads-status").selectOption("closed");
+    await expect(page).toHaveURL(/status=closed/);
+    await expect(notice(page)).toContainText("Showing 2 leads.");
+    expect(await mark(page), "the page was not reloaded").toBe(1);
+    await expect(page.locator("#leads-status")).toBeFocused();
+  });
 });
 
 test.describe.serial("with scripts off", () => {
   test.use({ javaScriptEnabled: false });
+
+  test("Close is a plain link back to the same page without the notice", async ({ page }) => {
+    await page.goto("/pipeline?view=list&change=chg_seed00000012");
+    await notice(page).getByRole("button", { name: "Close" }).click();
+    await expect(page).toHaveURL(/\/pipeline\?view=list$/);
+    await expect(notice(page)).toBeEmpty();
+  });
 
   test("each action is a plain form post that lands back on the same page", async ({ page }) => {
     await discardStrayTimer(page);

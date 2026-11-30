@@ -68,7 +68,8 @@ test("Today with JavaScript off has the sort form as a GET form", async () => {
   assert.match(form, /<label for="todo-sort">Sort<\/label>\s*<select id="todo-sort" name="sort">[\s\S]*<option value="newest" selected>/);
   assert.match(form, /<label for="todo-show">Show<\/label>\s*<select id="todo-show" name="show">[\s\S]*<option value="standalone" selected>/);
   assert.match(form, /<button class="button button-small" type="submit" data-autosubmit-hide>Show to-dos<\/button>/);
-  assert.match(body, /<form class="quick-add" method="post" action="\/tasks\/quick" data-live data-after="quick-title" novalidate>/);
+  assert.match(body, /<form class="quick-add" method="post" action="\/tasks\/quick" data-live data-after="quick-title">/);
+  assert.match(body, /<input id="quick-title" name="title" type="text"[^>]* required/);
 });
 
 test("the show filter and an unknown value", async () => {
@@ -160,7 +161,7 @@ test("Overdue is in words on every overdue row, and who a row is for is said in 
   await db.prepare("UPDATE deals SET next_step = 'Send the quote', next_at = ? WHERE id = 'dl_seed01'").bind("2020-01-01T17:00:00.000Z").run();
   const body = (await load(devEnv(db), "/")).body;
   const overdue = body.slice(body.indexOf('id="today-overdue"'), body.indexOf('id="today-today"'));
-  const rows = overdue.split('<li class="task-row').slice(1);
+  const rows = overdue.split(/<li class="task-row(?!s-head)/).slice(1);
   assert.ok(rows.length > 0);
   for (const row of rows) assert.match(row.split("</summary>")[0] ?? "", /<span class="task-late">Overdue<\/span>/);
   assert.match(body, /<p class="task-for">For Pat Example<\/p>\n<p>Next step: Send the quote/);

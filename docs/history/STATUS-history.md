@@ -208,6 +208,62 @@ Changes to scope, product or a decision since run 3, one line each:
 - 2026-11-25, run 9, "Projects": core, data and the AI app (#82); the board pages (#83); exports, acceptance 35 to 38 and the final-review fixes.
 - 2026-11-25, run 10, "Projects, finished": projects shaped by the owner (#87); sub-tasks (#88); AI task plans (#89); project templates (#90); approve on the board and the closing docs (#91).
 
+## Run 12, App layout and ease of use (2026-11-26 to 27)
+
+Plan: `docs/superpowers/plans/2026-11-26-run12-layout-ease.md`. Decision 0062, migrations 0026 to 0029, no new dependency. The brief was complete. Run 11 is in the history file.
+
+| PR | What | Work window | Commits | Checks | CI |
+|---|---|---|---|---|---|
+| A #93 | task titles, descriptions and editing (migration 0026) | 13:55 to 14:31 (opened), merged 14:45 | 7 | check:fast per commit; full check before push; local a11y 432 passed | 13 min (opened 14:32, merged 14:45); all 6 green first time |
+| B #94 | actions in place, the status corner, the timer | 14:32 to 15:38 (opened), merged 15:52 | 6 | check:fast per commit; full check before push; local a11y 442; security reviewer twice | 13.5 min (opened 15:39, merged 15:52); green first time |
+| C #95 | one task row, Today and the project page (migration 0027) | 15:39 to 17:30 (opened); fixes 23:19 and 00:05 | 10 | as above; local a11y 451 | 6 h 44 min from open to merge (a usage pause from about 18:30 to 22:40 PST): Lighthouse failed (Today 0.89 on mobile), then a CodeQL high alert on the fix, then a midnight-flaky test; each fixed, then green |
+| D #96 | navigation, names, tables, the Brief switch (migration 0028), the audit index (0029), docs | 17:31 to open | 6, plus the final fix wave | as above; local a11y 453 | merged; see #96 |
+
+Judgment calls (one line each):
+- In place: the script posts the real form and swaps marked regions of the page the server would show. (cost: medium, a fragment API would touch every page)
+- The old change banner moved into the status corner. (cost: small)
+- The "Time logged" note lasts 2 minutes across pages unless closed; Close is a cookie, not a row. (cost: small)
+- Task edits are board only; no `update_task` MCP tool. (cost: small, a tool over `updateTask` plus proposal text)
+- The three-level cap counts from the top; deeper existing rows stay and show. (cost: small)
+- A due at local midnight is a date with no time, so a task really due at midnight shows as a day. (cost: small, a flag column)
+- Timer Undo archives the running entry (`cancel_timer`) and asks first after 5 minutes. (cost: small)
+- Project facts are a settings column of view column keys. (cost: medium, moving them to views later needs a migration)
+- Project rows on Today count top-level tasks that are open or have open sub-tasks; overdue counts any depth. (cost: small)
+- Marketing is under More on phones. (cost: small, CSS and the More page)
+- The brief is a module switch (`settings.brief`), apart from `brief_enabled`, which still means "email it". (cost: small)
+- Two pages added to the a11y list; Lighthouse stays at 22 routes. (cost: small)
+- `save_project_as_template` copies levels 1 to 3 and leaves deeper tasks out, instead of refusing. (cost: the owner may expect a refusal)
+- Work happens in the main checkout on feature branches, not in a worktree. (cost: none noted)
+- Project task rows reuse the task edit form function unchanged. (cost: none noted)
+- The close cookie is `pipeline_corner`, exported as `CORNER_COOKIE`. (cost: none noted)
+- The browser test that writes to the preview data restores it by Undo at the end. (cost: none noted)
+- Task C follows the B4 interface for in-place regions and forms. (cost: none noted)
+- The B4 hooks (`data-autosubmit`, `data-close-narrow`, the task-row hooks) stayed in the code until the markup landed in C. (cost: dead code until C landed)
+- Autosubmit is an in-place GET swap with `replaceState`, not a page load. (cost: one extra code path in `live.js`)
+- Tab order in a task row: Done, the row, the open content, then the sub-tasks. (cost: open rows put actions before the sub-task toggle)
+- Add a deal, Add a lead and Import sit on a quiet line at the foot of Today. (cost: one more scroll to add a deal from Today)
+- At most 200 task rows on Today in all, dated first. (cost: very busy owners see fewer undated rows)
+- A project's count on Today counts only open, awake tasks. (cost: none known)
+- "Overdue" stays on every overdue row; on a phone the due date and "belongs to" share line 2. (cost: "belongs to" is cut on phone rows)
+- A project's status is the head tag only, not a pair in the facts. (cost: the owner can hide the tag only through the facts chooser)
+- "Notes" appears twice on the project page. (cost: two things named Notes)
+- More is marked current on `/campaigns` at every width; the wide CSS hides its look. (cost: wide-screen readers hear More as current too)
+- `renderPage` takes `region: true` on read-only list and board pages only, never on form pages. (cost: other pages need a reload to show a corner Undo's effect)
+- The corner's Undo works in place only for task and timer changes. (cost: other Undos reload the page)
+- Row actions sit in a `<noscript>` for scripts off and come from `/tasks/<id>/actions` with scripts on (Lighthouse and CodeQL). (cost: one small request per row open)
+- The timer clock moved to `public/clock.js`, with the note's expiry and the corner's scroll room. (cost: one more script on every signed-in page)
+- Migration 0029 adds an `audit_log (tool, time)` index. (cost: one more migration)
+- The Brief and emailing the brief are named apart in change text. (cost: none noted)
+- At most two pages added to the a11y list; `/pending`'s region and both `layout=cards` entries removed. (cost: less axe coverage of card fallbacks)
+
+Queued:
+- Linkify strips only one trailing punctuation mark; URLs with balanced brackets are not handled.
+- More is marked current on wide screens too on `/campaigns` (the CSS hides only the look).
+- Search text typed on `/contacts` or `/leads` can be lost when a corner action swaps the page.
+- `live.js` is at 3,017 of 3,072 bytes gzipped; the next addition moves code to `clock.js`.
+- `live.js` accepts a redirected page for row actions; the Notifications page has extra live regions (push-note and push-status).
+- The Lighthouse page list is unchanged at 22 routes; the new a11y pages are not scored by Lighthouse.
+
 ## Run 11, Board approval, strict (2026-11-25)
 
 Plan: `docs/superpowers/plans/2026-11-25-run11-board-approval-strict.md`. Decision 0061, no migration, no new dependency. The brief was complete. Run 10 is in the history file.

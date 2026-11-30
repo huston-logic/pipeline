@@ -106,6 +106,32 @@ test("the Time logged note has the times, an edit link back to this page, Undo a
   assert.doesNotMatch(out, /Done: x/);
 });
 
+test("every change notice ends with a Close form back to this page without its change, keeping the other parameters", () => {
+  const form = { csrf: FORM.csrf, here: "/pipeline?sort=due&show=linked&change=chg_aaaaaaaaaaaa" };
+  for (const undone of [false, true]) {
+    const out = corner({ ...EMPTY, notice: { change: change({ undone }), name: "Send the plan" } }, form).value;
+    assert.match(out, /<form class="corner-form" method="get" action="\/pipeline" data-corner-close>/);
+    assert.match(out, /<input type="hidden" name="sort" value="due">/);
+    assert.match(out, /<input type="hidden" name="show" value="linked">/);
+    assert.doesNotMatch(out, /name="change"/);
+    assert.match(out, /<div class="corner-actions">[^]*<button class="button corner-button" type="submit">Close<\/button>/);
+  }
+  const plain = corner({ ...EMPTY, notice: { change: change(), name: null } }, FORM).value;
+  assert.match(plain, /action="\/pipeline" data-corner-close>/);
+  assert.doesNotMatch(plain, /type="hidden" name="(sort|change)"/);
+});
+
+test("the Close form escapes what it copies from the address", () => {
+  const form = { csrf: FORM.csrf, here: '/people?q="><b>x' };
+  const out = corner({ ...EMPTY, notice: { change: change(), name: null } }, form).value;
+  assert.doesNotMatch(out, /<b>x/);
+});
+
+test("the Time logged note has no data-corner-close form", () => {
+  const out = draw({ ...EMPTY, logged: { changeId: "chg_bbbbbbbbbbbb", entryId: "te_aaaaaaaaaaaa", from: "1", to: "2", expiresAt: "2026-11-26T21:02:00.000Z" } });
+  assert.doesNotMatch(out, /data-corner-close/);
+});
+
 const ctxFor = (db: SqliteD1, now: Date, tool: string) => ({ db, now, actor: "owner" as const, tool });
 
 async function corner_(db: SqliteD1, now: Date, options: { change?: string; closed?: string } = {}) {

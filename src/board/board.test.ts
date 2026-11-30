@@ -336,7 +336,7 @@ test("the contacts page shows every contact that is not archived, by name, with 
 test("the contacts page has a search form that works without JavaScript: a labelled search box and a sort control", async () => {
   const db = await seededDb();
   const body = mainOf((await get(db, "/contacts")).body);
-  assert.match(body, /<form class="search" action="\/contacts" method="get" role="search" aria-label="Search contacts">/);
+  assert.match(body, /<form class="search" action="\/contacts" method="get" role="search" aria-label="Search contacts" data-autosubmit data-count-text="\d+ contacts?">/);
   assert.match(body, /<label for="contacts-q">Search contacts<\/label>/);
   assert.match(body, /<input id="contacts-q" type="search" name="q" value="" aria-describedby="contacts-q-hint"/);
   assert.match(body, /<p id="contacts-q-hint" class="field-hint">Name, email, phone or account<\/p>/);
@@ -428,7 +428,7 @@ test("a contact page shows details, custom fields, every deal, open tasks and on
   }
   assert.match(main, /<dt>Added<\/dt><dd><time datetime=/);
   assert.match(main, /<h2 id="deals-heading">Deals<\/h2>[\s\S]*?<h3 class="card-title"><a href="\/deals\/dl_seed01">Website refresh for Example Plumbing<\/a><\/h3>\n<span class="tag">Call booked<\/span>[\s\S]*?<dt>Value<\/dt><dd>1,500<\/dd>[\s\S]*?<dt>Next step<\/dt><dd>Discovery call<\/dd>/);
-  assert.match(main, /<h2 id="tasks-heading">Open tasks<\/h2>[\s\S]*?Prepare questions for Pat&#39;s call[\s\S]*?<span class="task-belongs"><span class="visually-hidden">, for <\/span>Website refresh for Example Plumbing<\/span>[\s\S]*?<a href="\/deals\/dl_seed01">Open the deal<\/a>/);
+  assert.match(main, /<h2 id="tasks-heading">Open tasks<\/h2>[\s\S]*?Prepare questions for Pat&#39;s call[\s\S]*?<span class="task-belongs"><span class="visually-hidden">, for <\/span><span class="task-kind">Deal<\/span> Website refresh for Example Plumbing<\/span>[\s\S]*?<a href="\/deals\/dl_seed01">Open the deal<\/a>/);
   const order = ["Moved from Replied to Call booked", "Sent two times for a call", "Short intro call", "Pat asked about"];
   const positions = order.map((text) => main.indexOf(text));
   assert.ok(positions.every((p, i) => p > 0 && (i === 0 || p > (positions[i - 1] ?? 0))), `newest first: ${positions}`);
@@ -557,7 +557,7 @@ test("outside text: labelled From outside, escaped, never a link, and kept out o
   );
   assert.match(
     today,
-    /<span class="task-belongs"><span class="visually-hidden">, for <\/span><span class="outside">From outside<\/span> <span class="outside-value">&lt;script&gt;alert\(1\)&lt;\/script&gt; bakery site<\/span><\/span>/,
+    /<span class="task-belongs"><span class="visually-hidden">, for <\/span><span class="task-kind">Deal<\/span> <span class="outside">From outside<\/span> <span class="outside-value">&lt;script&gt;alert\(1\)&lt;\/script&gt; bakery site<\/span><\/span>/,
     "the task's deal title is labelled",
   );
   assert.match(
@@ -844,7 +844,7 @@ test("the leads form is a labelled GET search form that works without JavaScript
   const db = await seededDb();
   await setLead(db, "ct_seed01", "new");
   const main = mainOf((await getCards(db, "/leads")).body);
-  assert.match(main, /<form class="search search-filters" action="\/leads" method="get" role="search" aria-label="Search leads">/);
+  assert.match(main, /<form class="search search-filters" action="\/leads" method="get" role="search" aria-label="Search leads" data-autosubmit data-count-text="\d+ leads?">/);
   for (const [id, label] of [["leads-q", "Search leads"], ["leads-status", "Status"], ["leads-source", "Source"], ["leads-sort", "Sort"]]) {
     assert.match(main, new RegExp(`<label for="${id}">${label}</label>`), id);
   }

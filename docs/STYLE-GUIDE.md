@@ -155,11 +155,11 @@ Phone (390)                          Wide (1440)
 ```
 
 Order on Today: the head (the H1 with the date beside it, one summary line, a line for changes waiting from the AI app
-when there are any, and the open deals by stage as label and count pairs in three columns, each label a 44px link to
+when there are any, and the open deals by stage as label and count pairs on one right-aligned line that wraps, each label a 44px link to
 its column; top right from 60rem, a wrapped block on a phone), the add line (Title, Due, Add; on a phone Title has its
 own line), Sort and filter (a `details`, open on a laptop and closed under 40rem; with scripts on a choice applies at
 once, the corner says "Showing N to-dos." and a half-typed to-do stays), then plain h2 groups: Overdue, Today,
-Upcoming and No due date (an empty one is left out), each one `ul.task-rows` panel with 24px of space between groups,
+Upcoming and No due date (an empty one is left out), each one `ul.task-rows` panel with 24px of space between groups (the first group's panel starts with the header line of 7.24),
 and last Add a deal, Add a lead and Import as one small quiet line. A row is a task, a deal whose next step is due (an
 empty Done cell; opened, its next step and Open the deal) or a project (a chevron in the Done cell's place that turns
 when it is open, "N tasks, M overdue", its tasks inside when opened). At most 200 rows show, the dated first. On a
@@ -254,7 +254,7 @@ radius holding two links, each at least 44px tall, `ink-2` at 600. The current o
 A GET form with `role="search"` and no JavaScript. Each field is a visible label (600), an optional hint in `ink-2`
 at 15px (tied with `aria-describedby`), then the control: white, 48px tall, 1px `ink-2` border (an edge a control can
 be seen by, never `--line`), `--r-field` radius, the body font. The submit is a primary button (§7.10). Phone: the
-search box on its own row, the other control and the button below; from 40rem, one row.
+search box on its own row, the other control and the button below; from 40rem, one row. On Leads, Contacts and Projects a select applies at once with scripts on (the form is `data-autosubmit`, as on Today); the button stays for the search box and for scripts off. From 60rem the Leads and Projects filters sit on one row (`.search-filters`).
 
 ### 7.15 Card sub-parts
 `.card-sub`: one line under a card title in `ink-2`, 15px ("2 open deals, value 17,900"). `.card-sub-head`: a small
@@ -288,7 +288,7 @@ link.
 ### 7.19 Confirm and refused pages
 The confirm page (closing a deal, or an undo that removes records): the question as the h1 ("Mark … as Won?"), one lede line, then the primary button
 ("Mark as Won") and a Cancel link side by side, 44px tall. The refused page: an h1 saying what didn't happen, the
-service's message as the lede in `ink`, the form again in a card at most 28rem wide, and "Back to the page".
+service's message as the lede in `ink`, the form again in a card at most 28rem wide, and "Back to the page". Confirm, refused and Page not found pages are drawn in the copy's own frame (its name, monogram and tabs), like every other page (decision 0063).
 
 ### 7.20 Record forms (`.record-form`, `.field`, `.error-summary`; decision 0018)
 Add a lead, Add a deal, a new deal for a contact, Qualify, Edit contact and Edit deal are pages: a "Back to …" link,
@@ -298,10 +298,12 @@ deal", "Add anyway") is a 24px box with its label beside it in one 44px row (`.c
 `ink-2` 500, an optional hint (§7.14), the control (48px, 1px `ink-2` edge, `--r-field`; textareas 7rem, resizable).
 A value that came from outside has the "From outside" pill under its label, at its own width, read with the control
 (`aria-describedby`). A date is a group: a legend, then Date and Time side by side (wrapping on a phone), the time
-optional. Forms are `novalidate`: the server checks and answers. A refused form: an error summary at the top, focused
+optional. Forms are `novalidate`: the server checks and answers. The quick add, Add task and Add a sub-task forms are the exception: their Title is `required` and the browser stops an empty one (decision 0063). A refused form: an error summary at the top, focused
 on load (white, 2px rust edge, `--r-card`, an h2 such as "2 things to fix", each message a rust link to its field), and
 above each wrong control its message in rust 600, with the control's edge 2px rust. The words carry the state, never
 colour alone.
+
+A grouped choice outside a card (Start from a template, Where AI changes are approved, People found) is a `fieldset.choice-panel`: white, 1px `--edge`, `--r-card`, 16px padding (20 from 40rem), its legend a 17px 600 label inside the box, at most 40rem wide.
 
 ### 7.21 Task actions, Add a task and Log (`.task-actions`, `.add-details`)
 At the foot of every task card, on a `--divider` line: Done (a small quiet button, §7.10) and a Snooze disclosure
@@ -345,13 +347,17 @@ One list of tasks is one white panel (`--white`, 1px `--edge`, `--r-card`, no sh
 hidden words "Done: <task>"; a static filled box when the task is done), the row line (`details.task-open`'s
 `summary`, plain text, no links) and, when the task has sub-tasks, `details.task-subs` whose summary ("3 open
 sub-tasks") sits at the row's right edge (the row line reserves its width).
-- **Row line, 40rem and up:** a grid `minmax(0,1fr) 10rem 12rem 1.5rem`: title (17px, one line, ellipsis), due
-  (15px `--ink-2`, tabular figures, "Overdue" in rust beside it when it was due before today), belongs (project, deal
-  or person; left out where the page already says it), then a CSS chevron that turns when open.
-- **Phone:** the title up to two lines, then the due and belongs cells side by side on a second line in `--ink-2` 15px.
+- **Row line, in a wide list:** from a list width of 46rem (56rem for a list with sub-tasks), through a container query
+  on `ul.task-rows`, a grid `minmax(0,1fr) 10rem 12rem 1.5rem`: title (17px, one line, ellipsis), due
+  (15px `--ink-2`, tabular figures, "Overdue" in rust beside it when it was due before today), belongs (the kind first,
+  `.task-kind`: Project, Deal, Lead or Contact, 15px 600 `--ink-2`, no pill, then the name; a person is a Lead when
+  their person status is Lead, else a Contact (decision 0063); left out where the page already says it), then a CSS
+  chevron that turns when open. A narrower list (a half-width column on a laptop, a phone) uses the stacked layout.
+- **In a narrow list (a phone, a half-width column):** the title up to two lines, then the due and belongs cells side by side on a second line in `--ink-2` 15px.
+- **Header line** (`li.task-rows-head`, `aria-hidden`): a top-level list in a wide layout starts with one quiet line, Task, Due, Tied to (no Tied to where the list has no belongs column): 15px 600 `--ink-2` on `--silver-2`, 32px tall, a `--divider` line under it, on the row's own grid. Not on nested lists, an empty list or a project's Done list; on Today only on the first group.
 - **Open content:** 12px padding, a `--divider` top line; the description, one links line (Open the deal, Open the
   person, Open the project), then one wrapping action line with 8px gaps (Start timer, Snooze, Edit, Add a sub-task,
-  Move up, Move down).
+  Move up, Move down). An opened Snooze, Edit or Add a sub-task takes the row's full width, and from a list width of 40rem its fields sit in one row like the project page's Add task line; the closed ones share one wrapping line, each 44px tall.
 - **Nested rows** (sub-tasks): the same panel without its own border, set in 44px per level, a divider on top.
 - **Phone sub-tasks toggle:** under 40rem the sub-tasks summary is its own 44px line below the row line, indented to the
   title's column; from 40rem it sits at the right edge, and every row of a list with sub-tasks reserves that width so
@@ -370,16 +376,20 @@ a click or pushes the page down; it takes no focus and traps none, and tab order
   `--shadow-bar`, 8px 12px padding, at most `min(100%, 28rem)` wide. Buttons inside are 44px tall, white text with a
   1px inset `--on-accent` edge and no fill (a quiet button inverted), with the slow underline on hover and focus.
 - **Timer chip** (only while a timer runs, outside the live region): "since 9:10 AM" in a `<time>` with tabular
-  figures, the who (cut to 32 characters with "…"), Stop and Undo, each its own form.
+  figures, the who (cut to 32 characters with "…"), Stop and Undo, each its own form. Under 40rem the chip is one
+  row (clock, who, Stop, Undo): the who shrinks to an ellipsis and the buttons never wrap.
 - **Notice** (`role="status"`, always present, empty when there is nothing): the change in a few words ("Done: Send
-  the plan") with Undo, or after a timer stops, "Time logged: 1:16 PM to 1:58 PM" with Edit or add notes, Undo and
-  Close. The Time logged note wins when both apply and goes after two minutes or on Close.
+  the plan") with Undo and Close, or after a timer stops, "Time logged: 1:16 PM to 1:58 PM" with Edit or add notes,
+  Undo and Close. Every notice has Close (a GET form back to this page without `change`; with scripts on it empties
+  the notice in place). A change notice stays until it is closed or the next page; the Time logged note wins when
+  both apply and goes after two minutes or on Close.
 - **Focus ring (the one exception to the rust ring, §1):** rust on the accent fill is about 1.1:1, so inside the
   corner the ring is 2px `--white` at a 2px offset (on the fill, 4.5:1 or better for any accepted accent).
 - **Scroll room:** `html:has(.corner-chip, .corner-notice:not(:empty))` sets `scroll-padding-top: 21rem`, the tallest
   case at 320px (the wrapped Time logged note under the wrapped chip), so Tab never leaves a focused control under
   the sticky corner (WCAG 2.4.11). An empty corner adds none.
-- No animation, nothing that disappears on its own other than the two-minute rule above.
+- No animation, nothing that disappears on its own other than the two-minute rule above. The notice's buttons wrap
+  as a row with 8px gaps.
 
 ## 8. Line art and icons
 

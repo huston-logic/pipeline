@@ -180,10 +180,10 @@ async function reviewBody(ctx: PageContext, { campaign, step, settings, tz }: Re
   const formsShown = !scheduled && resolved !== null && blocker === null && sendable.length > 0;
   let actions: Html;
   if (scheduled) {
-    actions = html`<div class="page-action">${smallForm(ctx, campaign.id, "cancel", "Cancel campaign")}${smallForm(ctx, campaign.id, "duplicate", "Duplicate")}</div>${blocker === null ? testForm(ctx, campaign) : ""}`;
+    actions = html`<div class="page-action page-action-after">${smallForm(ctx, campaign.id, "cancel", "Cancel campaign")}${smallForm(ctx, campaign.id, "duplicate", "Duplicate")}</div>${blocker === null ? testForm(ctx, campaign) : ""}`;
   } else {
     const edit = html`<a class="button button-quiet" href="${campaignEditPath(campaign.id)}">Edit</a>`;
-    const own = html`<div class="page-action">${edit}${smallForm(ctx, campaign.id, "duplicate", "Duplicate")}${smallForm(ctx, campaign.id, "archive", "Archive")}</div>`;
+    const own = html`<div class="page-action page-action-after">${edit}${smallForm(ctx, campaign.id, "duplicate", "Duplicate")}${smallForm(ctx, campaign.id, "archive", "Archive")}</div>`;
     const send =
       resolved === null
         ? ""

@@ -56,12 +56,12 @@ test("the description is linkified only when it is the owner's own", async () =>
 
 test("belongs shows the project, deal or person (labelled when outside) and is left out when not asked for", async () => {
   const row = task("a", { dealId: "dl_aaaaaaaaaaaa", dealTitle: "Fence job", contactId: "ct_aaaaaaaaaaaa", contactName: "Sam Example" });
-  assert.match(await text(row), /<span class="task-belongs"><span class="visually-hidden">, for <\/span>Fence job<\/span>/);
+  assert.match(await text(row), /<span class="task-belongs"><span class="visually-hidden">, for <\/span><span class="task-kind">Deal<\/span> Fence job<\/span>/);
   assert.doesNotMatch(await text(row, { showBelongs: false }), /task-belongs">Fence/);
   assert.match(await text(row), /<a href="\/deals\/dl_aaaaaaaaaaaa">Open the deal<\/a>/);
   assert.match(await text(row), /<a href="\/contacts\/ct_aaaaaaaaaaaa">Open the person<\/a>/);
   const outside = await text(task("b", { projectId: "pj_aaaaaaaaaaaa", projectName: "Evil", untrusted_fields: ["projectName"] }));
-  assert.match(outside, /<span class="task-belongs"><span class="visually-hidden">, for <\/span><span class="outside">From outside<\/span>/);
+  assert.match(outside, /<span class="task-belongs"><span class="visually-hidden">, for <\/span><span class="task-kind">Project<\/span> <span class="outside">From outside<\/span>/);
   assert.match(outside, /Open the project/);
 });
 
@@ -73,6 +73,15 @@ test("Add a sub-task is only on project tasks below level 3; Move only where the
   assert.doesNotMatch(await text(one), /value="up"/);
   assert.doesNotMatch(await text(task("b", { onProject: true, level: 3 })), /Add a sub-task|value="(up|down)"/);
   assert.doesNotMatch(await text(task("c")), /Add a sub-task|task-move/);
+});
+
+test("the Add a sub-task title stops an empty post in the browser; the task edit form stays novalidate", async () => {
+  const out = await text(task("a", { onProject: true }));
+  const sub = /<form class="inline-form"[^>]*subtask[^>]*>[^]*?<\/form>/.exec(out)?.[0] ?? "";
+  assert.doesNotMatch(sub, /novalidate/);
+  assert.match(sub, /<input id="subtask-tk_aaaaaaaaaaaa-title" name="title" type="text"[^>]* required/);
+  const edit = /<form class="inline-form"[^>]*\/edit"[^>]*>/.exec(out)?.[0] ?? "";
+  assert.match(edit, / novalidate>$/);
 });
 
 test("a row with children has a sub-tasks disclosure with the open count and nested rows", async () => {
@@ -148,6 +157,45 @@ test("with scripts on, an opened row's actions come from /tasks/<id>/actions, wh
   assert.match(tree, /<div class="task-open-body" data-actions="\/tasks\/tk_aaaaaaaaaaaa\/actions\?tree=2&amp;up=1&amp;down=1">/);
   assert.match(await text(task("b", { onProject: true })), /data-actions="\/tasks\/tk_baaaaaaaaaaa\/actions\?tree=1">/);
   assert.match(await text(task("c")), /data-actions="\/tasks\/tk_caaaaaaaaaaa\/actions\?tree=0">/);
+});
+
+test("the tied-to cell says the kind first: Project, Deal, Lead or Contact, then the name", async () => {
+  const hidden = '<span class="visually-hidden">, for </span>';
+  const project = await text(task("a", { projectName: "Retrofit", dealTitle: "Fence job", contactName: "Sam Example", contactStatus: "lead" }));
+  assert.ok(project.includes(`<span class="task-belongs">${hidden}<span class="task-kind">Project</span> Retrofit</span>`));
+  const deal = await text(task("b", { dealTitle: "Fence job", contactName: "Sam Example", contactStatus: "client" }));
+  assert.ok(deal.includes(`<span class="task-belongs">${hidden}<span class="task-kind">Deal</span> Fence job</span>`));
+  const lead = await text(task("c", { contactName: "Sam Example", contactStatus: "lead" }));
+  assert.ok(lead.includes(`<span class="task-belongs">${hidden}<span class="task-kind">Lead</span> Sam Example</span>`));
+  for (const status of ["client", "contact", "partner", null, undefined]) {
+    const out = await text(task("d", { contactName: "Sam Example", contactStatus: status }));
+    assert.ok(out.includes('<span class="task-kind">Contact</span> Sam Example</span>'), `status ${String(status)} reads as Contact`);
+  }
+  assert.ok((await text(task("e"))).includes('<span class="task-belongs"></span>'));
+  assert.doesNotMatch(await text(task("f")), /task-kind/);
+});
+
+test("an outside name keeps its From outside label after the kind", async () => {
+  const out = await text(task("a", { dealTitle: "Evil", untrusted_fields: ["dealTitle"] }));
+  assert.match(out, /<span class="task-kind">Deal<\/span> <span class="outside">From outside<\/span>/);
+});
+
+test("a top-level list starts with one aria-hidden header line that is not a task row", async () => {
+  const out = (await taskRows([task("a"), task("b")], OPTS, FORM)).value;
+  assert.equal(out.match(/task-rows-head/g)?.length, 1);
+  assert.match(out, /<ul class="task-rows"><li class="task-rows-head" aria-hidden="true"><span>Task<\/span><span>Due<\/span><span>Tied to<\/span><\/li>/);
+  assert.equal(out.match(/data-task-row/g)?.length, 2);
+  assert.doesNotMatch(out, /task-rows-head[^>]*(tabindex|data-task-row)/);
+});
+
+test("the header leaves out Tied to without a belongs column, and is not on a nested or an empty list", async () => {
+  const bare = (await taskRows([task("a")], { ...OPTS, showBelongs: false }, FORM)).value;
+  assert.match(bare, /<li class="task-rows-head no-belongs" aria-hidden="true"><span>Task<\/span><span>Due<\/span><\/li>/);
+  const nested = (await taskRows([task("a", { level: 2 })], OPTS, FORM)).value;
+  assert.doesNotMatch(nested, /task-rows-head/);
+  const withKid = (await taskRows([task("a", { children: [task("b", { level: 2 })] })], OPTS, FORM)).value;
+  assert.equal(withKid.match(/task-rows-head/g)?.length, 1);
+  assert.doesNotMatch((await taskRows([], OPTS, FORM)).value, /task-rows-head/);
 });
 
 test("a list with any sub-tasks row is marked, so every row reserves the same width", async () => {

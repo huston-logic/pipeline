@@ -11,7 +11,7 @@ import { getSettings } from "../db/queries.ts";
 import { isCampaignId } from "../ids.ts";
 import { UserError } from "../services/errors.ts";
 import { parseWhen } from "../time.ts";
-import { type ActionContext, type ActionResult, asOwner, notFound, page, pageContext, redirect, refusal, refusedPage, type Route } from "./action-kit.ts";
+import { type ActionContext, type ActionResult, asOwner, frameFor, notFound, page, pageContext, redirect, refusal, refusedPage, type Route } from "./action-kit.ts";
 import type { PageContext } from "./context.ts";
 import { hidden, postForm } from "./forms.ts";
 import { html } from "./html.ts";
@@ -126,7 +126,7 @@ function confirmPage(ctx: ActionContext, campaign: CampaignRow, action: "cancel"
     title: `Confirm: ${action} a campaign`,
     description: "This stops a campaign, so it asks first. Confirm, or go back.",
     current: CAMPAIGNS_PATH,
-    frame: { look: ctx.look, campaigns: true },
+    frame: { ...frameFor(ctx), campaigns: true },
     body: html`<h1>${stop.title}</h1>
 <p class="lede">${stop.question(campaign.name)}</p>
 ${postForm(

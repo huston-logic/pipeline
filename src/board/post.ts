@@ -11,7 +11,7 @@ import { htmlResponse, liveDone, seeOther, textResponse } from "../http/respond.
 import type { MatchedAction } from "./action-kit.ts";
 import { CSRF_FIELD, type CsrfMode, csrfFromCookies, csrfMatches, isSecureMode } from "./csrf.ts";
 import { html } from "./html.ts";
-import { type Look, lookOf, renderPage } from "./layout.ts";
+import { type Look, renderPage, settingsFrame } from "./layout.ts";
 import { RETURN_FIELD } from "./forms.ts";
 import { boardReturnPath } from "./return-to.ts";
 
@@ -82,14 +82,15 @@ export async function handleBoardPost(
   if ("refused" in body) return body.refused;
   const { form, upload } = body;
 
-  const look = lookOf(await getSettings(env.DB));
+  const frame = settingsFrame(await getSettings(env.DB));
+  const look = frame.look;
   const cookie = csrfFromCookies(request, mode);
   if (cookie === null || !(await csrfMatches(cookie, form.get(CSRF_FIELD)))) {
     return htmlResponse(outOfDatePage(look, boardReturnPath(form.get(RETURN_FIELD)) ?? "/"), 403);
   }
 
   const origin = new URL(request.url).origin;
-  const result = await action.run({ db: env.DB, env, now: new Date(), csrf: cookie, form, ...(upload ? { upload } : {}), look, email: auth.email, origin, secure: isSecureMode(mode) });
+  const result = await action.run({ db: env.DB, env, now: new Date(), csrf: cookie, form, ...(upload ? { upload } : {}), look, frame, email: auth.email, origin, secure: isSecureMode(mode) });
   if (result.kind !== "redirect") return htmlResponse(result.body, result.status);
   return request.headers.get("X-Live") === "1" ? liveDone(result.location, result.headers) : seeOther(result.location, result.headers);
 }

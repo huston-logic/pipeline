@@ -12,7 +12,7 @@ import { renderPage } from "../layout.ts";
 import { addButtons, count, empty, formatNumber, section } from "../parts.ts";
 import { TASK_SHOWS, TASK_SORTS, type TaskShow, type TaskSort, type TaskView, taskView } from "../task-list.ts";
 import { quickAddForm } from "../task-forms.ts";
-import { type RowOptions, taskRow } from "../task-row.ts";
+import { type RowOptions, rowsHead, taskRow } from "../task-row.ts";
 import { dealRow, projectRow } from "../today-rows.ts";
 import { summaryLine } from "./pipeline.ts";
 
@@ -70,9 +70,9 @@ async function groupSections(groups: TodayGroups, ctx: PageContext, tz: string):
     return taskRow({ ...item.task, level: 1, onProject: false }, opts, ctx, nextDone(item));
   };
   const sections = await Promise.all(
-    GROUPS.filter(({ key }) => groups[key].length > 0).map(async ({ key, heading }) => {
+    GROUPS.filter(({ key }) => groups[key].length > 0).map(async ({ key, heading }, index) => {
       const rows = await Promise.all(groups[key].map(row));
-      return section(`today-${key}`, heading, html`<ul class="task-rows">${rows}</ul>`, `today-group today-group-${key}`);
+      return section(`today-${key}`, heading, html`<ul class="task-rows">${index === 0 ? rowsHead(opts) : ""}${rows}</ul>`, `today-group today-group-${key}`);
     }),
   );
   const cut = groups.cut === null ? "" : html`<p class="stage-more">Showing ${formatNumber(groups.cut.shown)} of ${formatNumber(groups.cut.total)} to-dos.</p>`;

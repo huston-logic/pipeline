@@ -296,6 +296,7 @@ test("the picker finds people by name, leaves out archived and picked ones, and 
   assert.match(all.body, /<h1>Pick people<\/h1>/);
   assert.match(all.body, /<form [^>]*action="\/campaigns\/cp_[a-z0-9]+\/people" method="get"/);
   assert.match(all.body, /<label for="[^"]*">Find people<\/label>/);
+  assert.match(all.body, /<fieldset class="choice-panel">\s*<legend>People found<\/legend>/);
   assert.match(all.body, /<input id="people-person-ct_zed" name="person" type="checkbox" value="ct_zed">/);
   assert.doesNotMatch(all.body, /value="ct_old"/);
   assert.doesNotMatch(all.body, /type="checkbox" value="ct_amy"/);

@@ -50,6 +50,13 @@ function appTags(look: Look): Html {
  */
 export type PageFrame = { look: Look; corner?: CornerState; csrf?: string; here?: string; /** Time tracking is on, so More lists Time (decision 0051). */ timeTracking?: boolean; /** Campaigns are on, so More lists Campaigns (decision 0053). */ campaigns?: boolean; /** Projects are on, so More lists Projects (decision 0055). */ projects?: boolean; /** The daily brief is on, so More lists Brief and Notifications (run 12). */ brief?: boolean };
 
+/** The copy's frame without a corner: its look and the nav switches, for a page drawn outside the normal GET (a 404, a refused form). */
+export const frameOf = (on: PageFrame): PageFrame => ({ look: on.look, timeTracking: on.timeTracking, campaigns: on.campaigns, projects: on.projects, brief: on.brief });
+
+/** The same, read straight from the settings row. */
+export const settingsFrame = (settings: SettingsRow): PageFrame =>
+  frameOf({ look: lookOf(settings), timeTracking: settings.time_tracking === 1, campaigns: settings.campaigns === 1, projects: settings.projects === 1, brief: settings.brief === 1 });
+
 export type PageOptions = {
   /** The page's own title; the layout adds " · <business name>". */
   title: string;

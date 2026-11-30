@@ -25,6 +25,8 @@ export type RowTask = TaskRef & {
   dealTitle?: string | null;
   contactId?: string | null;
   contactName?: string | null;
+  /** The person's `person_status` key; only Today reads it (a lead reads "Lead", every other status "Contact"). */
+  contactStatus?: string | null;
   projectId?: string | null;
   projectName?: string | null;
   parentId?: string | null;
@@ -78,7 +80,7 @@ ${postForm(
 ${specFields(taskSpecs(), new Map(), `subtask-${task.id}`)}
 <button class="button button-small" type="submit">Add sub-task${hiddenName(name)}</button>
 </fieldset>`,
-  { novalidate: true, live: {} },
+  { live: {} },
 )}
 </details>`;
 }
@@ -108,21 +110,27 @@ export function dueCell(task: Pick<RowTask, "dueAt" | "dueAtLocal" | "doneAt" | 
   return html`<span class="task-due"><span class="visually-hidden">Due </span>${when(task.dueAt, task.dueAtLocal)}${late}</span>`;
 }
 
+/** A person's kind in the tied-to cell: Lead for a lead, Contact for every other status. */
+export const personKind = (status: string | null | undefined): "Lead" | "Contact" => (status === "lead" ? "Lead" : "Contact");
+
+/** The kind word, then the name, as the tied-to cell and Today's deal row draw them. */
+export const kindAndName = (kind: string, name: Html): Html => html`<span class="task-kind">${kind}</span> ${name}`;
+
 /** Who or what the task is for (its project, deal or person), labelled when it came from outside; null for none. */
-function belongsOf(task: RowTask): Html | null {
-  const named: [string | null | undefined, string][] = [
-    [task.projectName, "projectName"],
-    [task.dealTitle, "dealTitle"],
-    [task.contactName, "contactName"],
+function belongsOf(task: RowTask): { kind: string; name: Html } | null {
+  const named: [string | null | undefined, string, string][] = [
+    [task.projectName, "projectName", "Project"],
+    [task.dealTitle, "dealTitle", "Deal"],
+    [task.contactName, "contactName", personKind(task.contactStatus)],
   ];
   const found = named.find(([value]) => value !== undefined && value !== null && value !== "");
   if (found === undefined || found[0] === undefined || found[0] === null) return null;
-  return labelled(found[0], outsideIn(task, found[1]));
+  return { kind: found[2], name: labelled(found[0], outsideIn(task, found[1])) };
 }
 
 function belongsCell(task: RowTask): Html {
   const who = belongsOf(task);
-  return who === null ? html`<span class="task-belongs"></span>` : html`<span class="task-belongs"><span class="visually-hidden">, for </span>${who}</span>`;
+  return who === null ? html`<span class="task-belongs"></span>` : html`<span class="task-belongs"><span class="visually-hidden">, for </span>${kindAndName(who.kind, who.name)}</span>`;
 }
 
 function linksLine(task: RowTask): Html | "" {
@@ -175,7 +183,7 @@ async function openContent(task: RowTask, opts: RowOptions, form: FormContext): 
   const who = opts.showBelongs ? belongsOf(task) : null;
   return html`<div class="task-open-body"${done ? "" : html` data-actions="${actionsHref(task)}"`}>
 ${long ? html`<p class="task-fulltitle">${labelled(task.title, outsideIn(task, "title"))}</p>` : ""}
-${who === null ? "" : html`<p class="task-for">For ${who}</p>`}
+${who === null ? "" : html`<p class="task-for">For ${who.name}</p>`}
 ${snoozed === null ? "" : html`<p class="task-note">Snoozed until ${when(snoozed, formatLocal(snoozed, opts.tz))}</p>`}
 ${byRule ? html`<p class="task-note">Added by rule ${task.source}</p>` : ""}
 ${descriptionLine(task)}
@@ -214,8 +222,13 @@ ${deeper}
 </li>`;
 }
 
-/** A list of rows in one white panel; a nested list (level 2 and 3) has no border of its own. */
-export async function taskRows(rows: RowTask[], opts: RowOptions, form: FormContext): Promise<Html> {
+/** The quiet header line over a top-level list from 40rem up; its columns sit on the row's grid. Hidden from a screen reader: every cell carries its own words. */
+export function rowsHead(opts: Pick<RowOptions, "showBelongs">): Html {
+  return html`<li class="task-rows-head${opts.showBelongs ? "" : " no-belongs"}" aria-hidden="true"><span>Task</span><span>Due</span>${opts.showBelongs ? html`<span>Tied to</span>` : ""}</li>`;
+}
+
+/** A list of rows in one white panel; a nested list (level 2 and 3) has no border of its own. `head: false` leaves out the header line. */
+export async function taskRows(rows: RowTask[], opts: RowOptions, form: FormContext, head = true): Promise<Html> {
   const nested = (rows[0]?.level ?? 1) > 1;
   const isOpen = (row: RowTask) => row.doneAt === undefined || row.doneAt === null;
   const drawn = await Promise.all(
@@ -225,5 +238,5 @@ export async function taskRows(rows: RowTask[], opts: RowOptions, form: FormCont
     }),
   );
   const subs = rows.some((row) => row.level < MAX_LEVEL && (row.children?.length ?? 0) > 0);
-  return html`<ul class="task-rows${nested ? " task-rows-nested" : ""}${subs ? " has-subs" : ""}">${drawn}</ul>`;
+  return html`<ul class="task-rows${nested ? " task-rows-nested" : ""}${subs ? " has-subs" : ""}">${head && !nested && rows.length > 0 ? rowsHead(opts) : ""}${drawn}</ul>`;
 }

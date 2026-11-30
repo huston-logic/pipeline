@@ -43,7 +43,7 @@ hooks and the commands are in `CLAUDE.md`.
   crashed (Chrome's `NO_NAVSTART`), then checks scores once. Every new page goes in `boardRoutes`; a new kind of page
   also takes a `lighthouseRoutes` slot. `renderPage`'s `region: true` makes `<main>` a live region (`live.js` swaps it
   whole after a corner action), set on list and board pages (their search, sort and Move to forms may be replaced by a corner action's refresh), never on a record edit or entry form. The file also has the nav (`navItems`: tabs are Today, Deals, People, Projects (when on), Marketing (when on; under More on phones), More; `moreItemsFor` lists Time, Templates, Brief and Notifications (while the Brief is on), Rules, Changes, Pending changes, What it caught, Export, Import, Email logging, with Time, Templates and Marketing only while each is on, decisions 0051, 0053, 0055). Pages are
-  GET and HEAD with `Cache-Control: no-store`; a page that finds no CSRF cookie sets one.
+  GET and HEAD with `Cache-Control: no-store`; a page that finds no CSRF cookie sets one. Page not found, refused-form and confirm pages get the same frame (`settingsFrame` and `frameOf` in `src/board/layout.ts`, `frameFor` in `src/board/action-kit.ts`, decision 0063); the last 404 in `src/index.ts` runs the sign-in check only for a request that could be signed in (dev mode, or an Access token present), never for a missing file.
 - **Board edits** (decisions 0014, 0017): every board write path is in the route table in `src/board/actions.ts`; a
   POST to any other path is 405. `src/board/post.ts` checks, in order, the sign-in, the same origin, a form body
   (`application/x-www-form-urlencoded`, at most 16 KB, or 128 KB on a route marked `big`: record forms, Log and every route that takes a task Description) and the
@@ -61,7 +61,7 @@ hooks and the commands are in `CLAUDE.md`.
   changed: each field carries a fingerprint of what its control sends back untouched (`was.<name>`), and a field is
   written only when that fingerprint differs and its value, read the way the service stores it, differs from the
   stored one, because `update_contact` marks every field it sets as the owner's. Never build an edit patch from every
-  posted field. Record forms are `novalidate` (the server checks; outside data can break the browser's rules). A
+  posted field. Record forms are `novalidate` (the server checks; outside data can break the browser's rules). The quick add, Add task and Add a sub-task forms are not: their Title is `required` (decision 0063). A
   refused form is a 422 with the values kept. Dates are a date plus an optional time, read in the owner's timezone.
 - **Browser JavaScript** (decisions 0014, 0062): only first-party files from `public/`, loaded with `defer`, as
   progressive enhancement. `renderPage` loads `/live.js` and `/clock.js` on every page that has a `frame` (signed in), and also
@@ -74,12 +74,12 @@ hooks and the commands are in `CLAUDE.md`.
   local board, `liveDone` in `src/http/respond.ts`), `live.js` fetches that page, and, when it is the page already
   open, swaps its `[data-region]` parts (`DOMParser`, `replaceWith`, `replaceChildren`; the
   corner's live region keeps its element); any refusal, other page or odd answer falls back to the plain post. It also
-  runs the discard confirm and `data-autosubmit` filters, and fills a task row's forms: `src/board/task-row.ts` sends
+  runs the discard confirm and `data-autosubmit` filters (the selects on Leads, Contacts and Projects use the same hook: markup only; the form's `data-count-text` is what the corner says, and a list cut short says "the first N of M", `shownText` in `src/board/view-parts.ts`), and fills a task row's forms: `src/board/task-row.ts` sends
   them inside a `<noscript>` (drawn as they are with scripts off, one text node with them on, never read), and opening
   the row fetches the same forms from `GET /tasks/<id>/actions?tree=&up=&down=&back=` (`src/board/pages/task-actions.ts`,
   not in `boardRoutes`; `back` checked by `boardReturnPath`) and imports its `[data-region^="actions-"]` children, so a
   long list loads light. Only a fetched response is ever parsed as markup, never text read from the page (CodeQL
-  `js/xss-through-dom`). `public/clock.js` runs the timer clock, the Time logged note's expiry and the corner's scroll
+  `js/xss-through-dom`). `public/clock.js` runs the timer clock, the Time logged note's expiry, the notice's Close (`form[data-corner-close]`, a GET form without scripts) and the corner's scroll
   room (`--corner-h`); live.js sends it `board:changed` after it changes the page. Nothing is closed, opened or moved after the first paint (a
   layout shift); a disclosure that differs by width is styled (`::details-content`). It never pushes `history` (only a filter's `replaceState`). After a swap, focus goes to the
   form's `data-after` element, the control's old id, the corner notice (`tabindex="-1"`), then `main`, never the timer chip. `public/board.js`: drag a pipeline card to another stage, which
@@ -244,7 +244,7 @@ hooks and the commands are in `CLAUDE.md`.
   `sort=due|newest|subject` and `show=all|linked|standalone` (a GET form; unknown values are the defaults, and a
   non-default view has its own title and description). Quick add is `POST /tasks/quick` (`quickAddForm` in
   `src/board/task-forms.ts`, route in `edit-actions.ts`): `add_task` as the owner with no deal or contact. The deals
-  due keep their Overdue and Due today sections beneath.
+  due keep their Overdue and Due today sections beneath. A row's belongs cell says the kind first (Project, Deal, Lead or Contact; `personKind` and `kindAndName` in `src/board/task-row.ts`, the person's status riding on the same query, never in MCP output), and a top-level task list starts with an `aria-hidden` header line (Task, Due, Tied to) while its rows are in columns (a container query on `ul.task-rows`; decision 0063).
 - **Time tracking** (decision 0049): off until `settings.time_tracking` (migration 0018; `update_settings timeTracking`);
   while off every time service and tool refuses with `TIME_TRACKING_OFF` (`src/services/settings.ts`). Tables
   `work_types` (`wt_`), `client_rates` (`cr_`, one live per work type and person) and `time_entries` (`te_`). A running

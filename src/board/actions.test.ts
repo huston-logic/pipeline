@@ -164,7 +164,8 @@ test("the status corner shows the summary in a status region with an Undo button
 
   const after = await load(env, undo.res.headers.get("Location") ?? "", moved.cookie);
   assert.match(after.body, /<p class="corner-text">Undone\.<\/p>/);
-  assert.doesNotMatch(after.body, /class="corner-form"/, "an undo can't be undone");
+  assert.doesNotMatch(after.body, /action="\/changes\/[^"]*\/undo"/, "an undo can't be undone");
+  assert.match(after.body, /data-corner-close/, "but it can be closed");
 
   const again = await post(env, `/changes/${changeId}/undo`, { return_to: "/pipeline" });
   assert.equal(again.res.status, 422);
@@ -183,11 +184,11 @@ test("the corner ignores a change id of the wrong shape or one that doesn't exis
   const change = await updateDeal(owner, "dl_seed03", { value: 900 });
   const shown = await load(env, `/contacts?change=${change.changeId}`);
   assert.match(shown.body, /<div class="corner-notice" role="status" tabindex="-1">\n<p class="corner-text">/);
-  assert.match(shown.body, /class="corner-form"/);
+  assert.match(shown.body, /action="\/changes\/[^"]*\/undo"/);
   db.exec(`UPDATE audit_log SET undone_at = '2026-01-01T00:00:00.000Z', undone_by = 'chg_other' WHERE id = '${change.changeId}'`);
   const undone = await load(env, `/contacts?change=${change.changeId}`);
   assert.match(undone.body, /<p class="corner-text">Undone\.<\/p>/);
-  assert.doesNotMatch(undone.body, /class="corner-form"/);
+  assert.doesNotMatch(undone.body, /action="\/changes\/[^"]*\/undo"/);
 });
 
 test("a move to Won, Lost or Not now asks first and writes nothing; with confirm=yes it closes the deal", async () => {

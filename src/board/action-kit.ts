@@ -6,7 +6,7 @@ import { UserError } from "../services/errors.ts";
 import type { PageContext } from "./context.ts";
 import { RETURN_FIELD } from "./forms.ts";
 import { html, type Html } from "./html.ts";
-import { type Look, renderPage } from "./layout.ts";
+import { type Look, type PageFrame, renderPage } from "./layout.ts";
 import { notFoundPage } from "./pages/not-found.ts";
 import type { FormState } from "./pages/record-page.ts";
 import type { Collected } from "./record-form.ts";
@@ -23,6 +23,8 @@ export interface ActionContext {
   /** The parsed multipart body, on the one upload route (decision 0036); its text fields are in `form` too. */
   upload?: FormData;
   look: Look;
+  /** The copy's frame (look and nav switches) for pages drawn in answer to a post; `frameFor` falls back to the look alone. */
+  frame?: PageFrame;
   /** The signed-in owner's email (from the sign-in check). */
   email: string;
   /** The request's origin, for links a handler writes into stored data (an approved campaign's base URL). */
@@ -59,7 +61,9 @@ export function redirectBack(ctx: ActionContext, location: string): ActionResult
 
 export const page = (status: 200 | 404 | 422, body: string): ActionResult => ({ kind: "page", status, body });
 
-export const notFound = (ctx: ActionContext): ActionResult => page(404, notFoundPage({ look: ctx.look }));
+export const frameFor = (ctx: ActionContext): PageFrame => ctx.frame ?? { look: ctx.look };
+
+export const notFound = (ctx: ActionContext): ActionResult => page(404, notFoundPage(frameFor(ctx)));
 
 /** Where to come back to: the form's return_to when it is a board page, else the record's own page. */
 export const backTo = (ctx: ActionContext, fallback: string): string => boardReturnPath(ctx.form.get(RETURN_FIELD)) ?? fallback;
@@ -71,7 +75,7 @@ export const pageContext = (ctx: ActionContext, here: string): PageContext => ({
   query: new URLSearchParams(),
   here,
   csrf: ctx.csrf,
-  look: ctx.look,
+  ...frameFor(ctx),
 });
 
 /** A collected form as a refused page draws it, with any extra messages that belong to no one field. */
@@ -103,7 +107,7 @@ export function refusedPage(ctx: ActionContext, title: string, message: string, 
     title,
     description: "The change was refused, so nothing was changed. The reason is on the page.",
     current,
-    frame: { look: ctx.look },
+    frame: frameFor(ctx),
     body: html`<h1>${title}</h1>
 <p class="lede refusal">${message}</p>
 ${form === "" ? "" : html`<div class="card refused-form">${form}</div>`}
@@ -117,7 +121,7 @@ export function refusedFormPage(ctx: ActionContext, title: string, form: Html, b
     title: `Error: ${title}`,
     description: "The form was refused, so nothing was changed. What to fix is on the page.",
     current,
-    frame: { look: ctx.look },
+    frame: frameFor(ctx),
     body: html`<h1>${title}</h1>
 ${form}
 <p class="back-link"><a href="${back}">Back to the page</a></p>`,

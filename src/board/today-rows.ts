@@ -9,17 +9,17 @@ import type { FormContext } from "./forms.ts";
 import { type Html, html } from "./html.ts";
 import { count, dealHref, labelled, projectHref } from "./parts.ts";
 import { taskList } from "./project-tree.ts";
-import { dueCell, type RowOptions } from "./task-row.ts";
+import { dueCell, kindAndName, personKind, type RowOptions } from "./task-row.ts";
 
 const emptyCell = html`<span class="task-done-cell" aria-hidden="true"></span>`;
 
 /** A deal due: the deal's title, when its next step is due, the person; open, the next step and a link to the deal. */
-export function dealRow(deal: DealItem, opts: RowOptions): Html {
+export function dealRow(deal: DealItem & { contactStatus?: string | null }, opts: RowOptions): Html {
   const due = dueCell({ dueAt: deal.nextAt, dueAtLocal: deal.nextAt === null ? null : dueText(deal.nextAt, opts.tz), doneAt: null, snoozedUntil: null }, opts);
   return html`<li class="task-row next-step-row" data-task-row id="d-${deal.id}">
 ${emptyCell}
 <details class="task-open" id="open-d-${deal.id}">
-<summary><span class="task-title">${labelled(deal.title, deal.untrusted_fields.includes("title"))}</span> ${due} <span class="task-belongs"><span class="visually-hidden">, for </span>${labelled(deal.contactName, deal.untrusted_fields.includes("contactName"))}</span></summary>
+<summary><span class="task-title">${labelled(deal.title, deal.untrusted_fields.includes("title"))}</span> ${due} <span class="task-belongs"><span class="visually-hidden">, for </span>${kindAndName(personKind(deal.contactStatus), labelled(deal.contactName, deal.untrusted_fields.includes("contactName")))}</span></summary>
 <div class="task-open-body">
 <p class="task-for">For ${labelled(deal.contactName, deal.untrusted_fields.includes("contactName"))}</p>
 <p>Next step: ${deal.nextStep === null ? "Not written down" : labelled(deal.nextStep, deal.untrusted_fields.includes("nextStep"))}</p>
@@ -36,7 +36,7 @@ export async function projectRow(project: TodayProject, opts: RowOptions, form: 
 <details class="task-open" id="open-p-${project.id}">
 <summary><span class="task-title">${labelled(project.name, project.untrusted_fields.includes("name"))}</span> ${due} <span class="task-belongs"><span class="visually-hidden">, </span>${count(project.topLevel, "task")}, ${project.overdue} overdue</span></summary>
 <div class="task-open-body project-tasks">
-${await taskList(project.tasks, 1, opts.now, opts.tz, form)}
+${await taskList(project.tasks, 1, opts.now, opts.tz, form, false)}
 ${project.truncated ? html`<p class="field-hint task-more-note">Showing the first ${PROJECT_TASK_LIMIT} tasks of your projects. Open the project to see the rest.</p>` : ""}
 <p class="task-links"><a href="${projectHref(project.id)}">Open the project</a></p>
 </div>

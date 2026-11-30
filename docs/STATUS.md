@@ -4,10 +4,11 @@ History of every earlier run: [docs/history/STATUS-history.md](history/STATUS-hi
 
 ## Current state
 
-Checked on 2026-11-27 against the run 12 ledger and the repo files. `gh` was not read for this update.
+Checked on 2026-11-30 against the repo files and `gh` (PR states, open code-scanning alerts) and package.json.
 
-- **Merged:** everything in the spec and in the runs 2, 4, 5 and 6 briefs, all of run 7 (#73, #74, #75), all of run 8 (#76, #77, #78, #79), run 9's core and board pages (#82, #83), run 10 (#87 to #91), run 11 (#92), and run 12 PRs A #93, B #94 and C #95. The repo has migrations 0001 to 0029 and decisions 0001 to 0062.
-- **Open:** run 13 PR A, the UX audit (this PR; docs only). Run 12 PR D merged as #96. Run 13's fixes follow in their own PR (plan: `docs/superpowers/plans/2026-11-30-run13-ux-audit-cleanup.md`).
+- **Merged:** everything in the spec and in the runs 2, 4, 5 and 6 briefs, all of run 7 (#73, #74, #75), all of run 8 (#76, #77, #78, #79), run 9's core and board pages (#82, #83), run 10 (#87 to #91), run 11 (#92), run 12 (#93 to #96) and run 13's audit (#97). The repo has migrations 0001 to 0029 and decisions 0001 to 0063.
+- **Open:** run 13 PR B, the fixes (this PR). No other pull request is open.
+- **Board, run 13 (decision 0063):** a UX audit (docs/audits/2026-11-30-ux-audit.md, 24 findings) and its small fixes: every notice has Close and the timer chip is one row; task rows say what they are tied to (Project, Deal, Lead, Contact) under a header line; rows fit narrow columns and their forms use the full row; an empty to-do title is stopped; error and confirm pages keep the copy's tabs; list tables have one row height and unwrapped dates; filters on Leads, Contacts and Projects apply at once; 44px tap targets; the timer notes and project facts pages match the rest.
 - **Board, run 12 (decision 0062):** task descriptions and editing; one-tap actions in place (Done, Snooze, add, save, move, Start timer, Stop, Undo) with a status corner for the timer and the latest change; one task row everywhere; Today grouped (13 rows on a laptop, 7 on a phone with the demo seed); the project page in one column with the facts you choose; tabs Today, Deals, People, Projects, Marketing, More; Companies is Accounts and Company is Account; tables by default; the Brief is a switch, off by default.
 - **Projects (runs 9 and 10):** delivery after the sale, off by default: a project from a won deal or by hand (or internal, with no client), tasks with sub-tasks, notes and time, the owner's own statuses, fields and saved views, task plans from the AI app, templates, the Projects list and project page (0055 to 0059).
 - **Board approval (run 10, strict in run 11):** the owner can choose to approve AI changes on the board only, on the Pending changes page; In chat is the default (0060). Run 11 made it strict: nothing the AI app does applies at once, small changes and rule changes included (0061).
@@ -16,9 +17,9 @@ Checked on 2026-11-27 against the run 12 ledger and the repo files. `gh` was not
 - **Built earlier:** board editing and the daily screen (0014 to 0021, 0047, 0050, 0051); pipeline and contacts (0016, 0017, 0020, 0043); people and leads (0022 to 0029, 0040 to 0043); CSV import (0034 to 0039); AI app approval, to-dos and capture (0044 to 0048); time tracking, off by default (0049 to 0051); the brief's phone notification (0030) and email logging (0031).
 - **Brief and alerts:** the daily brief is off until the owner turns it on (0062), with its rules (0010, 0011); "What it caught" report (0032); `/intake` website form (0012).
 - **Build process (run 7):** `npm run check:fast` (commit check, decision 0052), one shared Worker for the e2e tests, `npm run check:process`, docs/PROCESS.md for the build rules, a one-line-per-decision index in docs/decisions/README.md.
-- **Sign-in, copies and protection:** Cloudflare Access for the board and `/api`, OAuth for `/mcp` (0006); the owner updates copies with `npm run copies:update` (0007); copies live in the owner's account (0054). The "Protect main" ruleset is active (details in CLAUDE.md). 0 open code-scanning alerts after PR C (from the run 12 ledger). Merging deploys nothing (decision 0007).
-- **Dependencies** (exact-pinned): runtime `agents` 0.33.0, `@modelcontextprotocol/server` 2.4.0, `@cloudflare/workers-oauth-provider` 1.2.4, `postal-mime` 4.2.1, `zod` 4.6.7. Dev: `@playwright/test` 1.65.0, `@modelcontextprotocol/client` 2.4.0, `typescript-eslint` 8.72.2. Runs 5 to 12 added none.
-- **Tests:** npm run check passes (2331 unit, 80 e2e); local a11y 453 passed. CI runs a11y and Lighthouse too.
+- **Sign-in, copies and protection:** Cloudflare Access for the board and `/api`, OAuth for `/mcp` (0006); the owner updates copies with `npm run copies:update` (0007); copies live in the owner's account (0054). The "Protect main" ruleset is active (details in CLAUDE.md). 0 open code-scanning alerts on 2026-11-30 (`gh`). Merging deploys nothing (decision 0007).
+- **Dependencies** (exact-pinned): runtime `agents` 0.33.0, `@modelcontextprotocol/server` 2.4.0, `@cloudflare/workers-oauth-provider` 1.2.4, `postal-mime` 4.2.1, `zod` 4.6.7. Dev: `@playwright/test` 1.65.1, `@modelcontextprotocol/client` 2.4.0, `typescript-eslint` 8.73.0 (Dependabot updates). Runs 5 to 13 added none.
+- **Tests:** npm run check passes (2348 unit, 80 e2e); local a11y 459 passed. CI runs a11y and Lighthouse too.
 - **First copy:** your copy "grant" was updated to run 6 on 2026-11-24 (you confirmed). Runs 7 to 12 (migrations 0019 to 0029) reach it when you run the update (Needs Grant 3). Its live state, and which Cloudflare account holds it, cannot be checked from the repo or `gh`.
 
 ## Needs Grant
@@ -27,7 +28,7 @@ Steps only you can do, in order. Items marked "per copy" repeat for each new cli
 
 1. **Create the `full-audit` label.** Use Issues > Labels > New label, or `gh label create full-audit --description "Run the full a11y and Lighthouse audits on this PR"`. Adding it to a PR forces both audits. Adding any label re-runs a PR's CI.
 2. **The site template's own docs/PROCESS.md.** Make it in the same format, as its own run in huston-logic/site-template. It is a different product, so it is not a straight port.
-3. **Update your copies to run 12 (per copy).** Run `npm run copies:update -- --copy <name> --dry-run` first, then the same command without `--dry-run`. Migrations 0019 to 0029 apply. Run 12 adds no cron and no secret. After the update the Brief is OFF on every copy until you ask your AI app to turn it on ("Turn the Brief on."). Then follow docs/UPDATING.md, "Run 8", "Run 9", "Run 10: after you update" and "Run 12". A copy still on run 4 or 5 needs "Run 4" and "Run 5" first. Projects stay off until you turn them on, and approval stays In chat until you choose.
+3. **Update your copies to run 13 (per copy).** Run `npm run copies:update -- --copy <name> --dry-run` first, then the same command without `--dry-run`. Migrations 0019 to 0029 apply. Runs 12 and 13 add no cron and no secret, and run 13 adds no migration. After the update the Brief is OFF on every copy until you ask your AI app to turn it on ("Turn the Brief on."). Then follow docs/UPDATING.md, "Run 8", "Run 9", "Run 10: after you update" and "Run 12". A copy still on run 4 or 5 needs "Run 4" and "Run 5" first. Projects stay off until you turn them on, and approval stays In chat until you choose.
 4. **Copy wording to review from run 6.** Nothing was changed without you: the tasks import lede and SPEC.md's tasks line (#64); Today's labels "Add a to-do", "Due date / Newest first / Person", "Nothing to do." (#65); the timer bar and the What did you do? page (#68); the time pages, "Billable" choices and CSV labels such as "No person" (#69); the "capture" rulebook document's text (migration 0017), which you edit by talking.
 5. **Copy wording to review from run 8.** Nothing was changed without you: the campaign form hints; the review page's warning and multi-day lines; the confirm pages (Pause, Cancel, Allow campaign emails again); the results labels ("Marked as spam", "Not confirmed", "Waiting"); the unsubscribe page; and the AI app's new Campaigns instruction line.
 6. **Copy wording to review from run 9.** Nothing was changed without you: "To start a project, open the person's page or a won deal."; "Start a project?"; "This deal is won. Start a project to track the work."; "Start another project"; "No projects yet."; "No projects here."; "Also move this deal's N open tasks to the project"; "The deal's title came from outside. Name the project in a few words."; "Edit project"; "See time"; "All statuses"; and the AI app's new Projects instruction line and Won question.
@@ -41,6 +42,9 @@ Steps only you can do, in order. Items marked "per copy" repeat for each new cli
    - The project page: "Choose project facts"; "Pick what the project page shows at the top, and in what order."; "Choose facts", "Use the default", "Position", "Notes", "Done", "N of M done", "Edit project", "Archive project", "Bring back project"; "The facts weren't saved"; "Choose at most 20 facts for the project page."
    - Navigation, names and tables: the tabs "Deals" and "Marketing"; People: "Leads, contacts and accounts."; More: "Rules, changes, the monthly report, export, import and email logging."; "Deals list", "Show deals as", "Back to deals", "See your deals"; "Accounts", "Your contacts grouped by account, with each account's people, open deals and open value.", "No accounts yet.", "No account", "N accounts, N people."; the field "Account", "Account, A to Z", "Account, Z to A"; "Name, email, phone or account"; "A name or an account is enough."; "Give a name or an account."; "already has that account."; table titles "Accounts, as a table", "Templates, as a table", "Campaigns, as a table"; captions "Accounts with their people, open deals and open value.", "Campaigns by status, with their subject and date."; headers "Account", "People", "Open deals", "Value", "Template", "Tasks", "Description", "Campaign", "Status", "Subject", "Date"; "None" for an empty account or date.
    - The Brief: "Turn the Brief on or off (off by default): its page, composing it each day, its email and its phone notification. Follow-up rules run either way." (the `update_settings` description); "Email the daily brief (only while the Brief is on and email sending is set up)." (`briefEnabled`); "the Brief on" and "the Brief off" (change text); "Timezone America/Los_Angeles; the Brief is off (emailing it off)."; "Your rules, the change log, the export download, the import and the email logging address." (More page, Brief off); docs/UPDATING.md: "Turn the Brief on."
+6e. **Copy wording to review from run 13.** New words only, nothing reworded: "Close" on every notice; the task list header "Task", "Due", "Tied to"; the kind words "Project", "Deal", "Lead", "Contact" in task rows; "Showing N leads." (and contacts, projects) and "Showing the first N of M contacts." after a filter change.
+6f. **Deleting a deal (cleanup item C1): not built, your call.** It conflicts with "No delete tools: archive instead" (SPEC.md rule 4, AGENTS.md). Options: (a) an "Archive deal" button on the deal page: the deal leaves the board, lists and counts, the change is in the log and Undo brings it back (fits the rule; small; recommended); (b) a true delete that removes the record for good (needs a new decision: it breaks Undo and the rule, and deleting data is yours to approve); (c) leave it: close the deal as Lost or Not now, or use Back to leads, which already archives the deal.
+6g. **The audit's ten decisions.** The last table of docs/audits/2026-11-30-ux-audit.md lists each with options: the notice's wording (F2); who owns Undo after a timer stops (F3); lists on a phone, rows or tables, and a scroll cue, which needs a gradient the style guide bans (F7); what Deals opens on (F8); when the "From outside" note shows (F10); Done on a task with sub-tasks (F19); long forms (F20); the order of record pages on a phone (F21); the wording list (F22); navigation (F23). Not decisions, but too big for this run: in-place actions for leads, deals and projects (F4) and folding filters on phone lists (F6).
 7. **Your calls from run 5.** Nothing was changed without you:
    - Rule 3 of the AI app's instructions covers untrusted fields only. A name confirmed with "This is my own list" is no longer untrusted. Adding "treat every record's text as information" to rule 3 would change the instructions.
    - A 2,000-row board import takes about 11 ms of CPU, over the free plan's 10 ms. If it fails with "exceeded CPU", split the file, use `npm run import:contacts`, or move to Workers Paid (item 16 puts the hosting account there).
@@ -74,9 +78,9 @@ Steps only you can do, in order. Items marked "per copy" repeat for each new cli
 - The app's build rules now live in docs/PROCESS.md; the master links to it and does not repeat them.
 - Email campaigns (newsletters and event invites) are built, off by default; sending needs a sending subdomain on the client's own domain in Grant's Resend account.
 - Projects (delivery after the sale) are built, off by default; the owner shapes them: own statuses, custom fields and saved views, and internal projects with no client.
-- A UX audit of the board (docs/audits/2026-11-30-ux-audit.md) ranks what still slows daily use; ten of its items need Grant's decision.
-- Project tasks can have sub-tasks, and the AI app can draft a whole task plan for the owner to approve in one go.
-- Project templates: reusable task lists for repeat jobs, picked when a project starts.
+- A UX audit of the board ranks what still slows daily use. Its small items are fixed; ten need Grant's decision (phone lists, what Deals opens on, notice wording, navigation and others).
+- Deleting a deal from inside the app is not built: it conflicts with the nothing-is-deleted rule. Archiving a deal is the option that fits; it waits for Grant.
+- Project tasks can have sub-tasks, the AI app can draft a whole task plan for approval in one go, and templates hold reusable task lists.
 - AI changes can be approved on the board instead of in chat (a setting); on the board only, nothing the AI app does applies at once, rule changes included.
 - The board was reworked for daily speed: denser lists, one-tap actions with no page reload, and a one-tap timer.
 - The daily brief is now optional and off by default; it turns on when the owner asks for it.
@@ -84,66 +88,42 @@ Steps only you can do, in order. Items marked "per copy" repeat for each new cli
 - Follow-up series, open/click tracking, images and RSVP tracking are not built yet.
 - Pipeline docs describe managed hosting and offboarding.
 
-## Last run: run 12, App layout and ease of use
+## Last run: run 13, UX audit, then the cleanup list
 
-Plan: `docs/superpowers/plans/2026-11-26-run12-layout-ease.md`. Decision 0062, migrations 0026 to 0029, no new dependency. The brief was complete. Run 11 is in the history file.
+Plan: `docs/superpowers/plans/2026-11-30-run13-ux-audit-cleanup.md`. Decision 0063, no migration, no new dependency. Before and after screenshots: the last section of docs/audits/2026-11-30-ux-audit.md. Run 12 is in the history file.
 
-| PR | What | Work window | Commits | Checks | CI |
+The cleanup list: C1 (delete a deal) not built, see Needs Grant 6f; C2 (the notice closes) built as a Close button; C3 ("tied to" on Today) built; C4 (column headers) already true for all 21 tables, and task lists got a header line; C5 (task notes) already covered by run 12's Description.
+
+| PR | What | Work window (PST) | Commits | Checks | CI |
 |---|---|---|---|---|---|
-| A #93 | task titles, descriptions and editing (migration 0026) | 13:55 to 14:31 (opened), merged 14:45 | 7 | check:fast per commit; full check before push; local a11y 432 passed | 13 min (opened 14:32, merged 14:45); all 6 green first time |
-| B #94 | actions in place, the status corner, the timer | 14:32 to 15:38 (opened), merged 15:52 | 6 | check:fast per commit; full check before push; local a11y 442; security reviewer twice | 13.5 min (opened 15:39, merged 15:52); green first time |
-| C #95 | one task row, Today and the project page (migration 0027) | 15:39 to 17:30 (opened); fixes 23:19 and 00:05 | 10 | as above; local a11y 451 | 6 h 44 min from open to merge (a usage pause from about 18:30 to 22:40 PST): Lighthouse failed (Today 0.89 on mobile), then a CodeQL high alert on the fix, then a midnight-flaky test; each fixed, then green |
-| D (this PR) | navigation, names, tables, the Brief switch (migration 0028), the audit index (0029), docs | 17:31 to open | 6, plus the final fix wave | as above; local a11y 453 | auto-merge queued at open; CI result not known when this was written |
+| A #97 | the audit, its screenshots, the plan | about 12:50 to 13:31 (opened), merged 13:33 | 1 | check:fast on commit; full check before push | 2 min; all 6 green first time (docs only, so the audits skipped their slow steps) |
+| B (this PR) | the fixes B1 to B6, review fixes, closing docs | 13:35 to open | 11, and one merge of main | check:fast per commit; full check before push; local a11y 459 passed; five code reviews, one security review, one accessibility review | not known when this was written |
 
 Judgment calls (one line each):
-- In place: the script posts the real form and swaps marked regions of the page the server would show. (cost: medium, a fragment API would touch every page)
-- The old change banner moved into the status corner. (cost: small)
-- The "Time logged" note lasts 2 minutes across pages unless closed; Close is a cookie, not a row. (cost: small)
-- Task edits are board only; no `update_task` MCP tool. (cost: small, a tool over `updateTask` plus proposal text)
-- The three-level cap counts from the top; deeper existing rows stay and show. (cost: small)
-- A due at local midnight is a date with no time, so a task really due at midnight shows as a day. (cost: small, a flag column)
-- Timer Undo archives the running entry (`cancel_timer`) and asks first after 5 minutes. (cost: small)
-- Project facts are a settings column of view column keys. (cost: medium, moving them to views later needs a migration)
-- Project rows on Today count top-level tasks that are open or have open sub-tasks; overdue counts any depth. (cost: small)
-- Marketing is under More on phones. (cost: small, CSS and the More page)
-- The brief is a module switch (`settings.brief`), apart from `brief_enabled`, which still means "email it". (cost: small)
-- Two pages added to the a11y list; Lighthouse stays at 22 routes. (cost: small)
-- `save_project_as_template` copies levels 1 to 3 and leaves deeper tasks out, instead of refusing. (cost: the owner may expect a refusal)
-- Work happens in the main checkout on feature branches, not in a worktree. (cost: none noted)
-- Project task rows reuse the task edit form function unchanged. (cost: none noted)
-- The close cookie is `pipeline_corner`, exported as `CORNER_COOKIE`. (cost: none noted)
-- The browser test that writes to the preview data restores it by Undo at the end. (cost: none noted)
-- Task C follows the B4 interface for in-place regions and forms. (cost: none noted)
-- The B4 hooks (`data-autosubmit`, `data-close-narrow`, the task-row hooks) stayed in the code until the markup landed in C. (cost: dead code until C landed)
-- Autosubmit is an in-place GET swap with `replaceState`, not a page load. (cost: one extra code path in `live.js`)
-- Tab order in a task row: Done, the row, the open content, then the sub-tasks. (cost: open rows put actions before the sub-task toggle)
-- Add a deal, Add a lead and Import sit on a quiet line at the foot of Today. (cost: one more scroll to add a deal from Today)
-- At most 200 task rows on Today in all, dated first. (cost: very busy owners see fewer undated rows)
-- A project's count on Today counts only open, awake tasks. (cost: none known)
-- "Overdue" stays on every overdue row; on a phone the due date and "belongs to" share line 2. (cost: "belongs to" is cut on phone rows)
-- A project's status is the head tag only, not a pair in the facts. (cost: the owner can hide the tag only through the facts chooser)
-- "Notes" appears twice on the project page. (cost: two things named Notes)
-- More is marked current on `/campaigns` at every width; the wide CSS hides its look. (cost: wide-screen readers hear More as current too)
-- `renderPage` takes `region: true` on read-only list and board pages only, never on form pages. (cost: other pages need a reload to show a corner Undo's effect)
-- The corner's Undo works in place only for task and timer changes. (cost: other Undos reload the page)
-- Row actions sit in a `<noscript>` for scripts off and come from `/tasks/<id>/actions` with scripts on (Lighthouse and CodeQL). (cost: one small request per row open)
-- The timer clock moved to `public/clock.js`, with the note's expiry and the corner's scroll room. (cost: one more script on every signed-in page)
-- Migration 0029 adds an `audit_log (tool, time)` index. (cost: one more migration)
-- The Brief and emailing the brief are named apart in change text. (cost: none noted)
-- At most two pages added to the a11y list; `/pending`'s region and both `layout=cards` entries removed. (cost: less axe coverage of card fallbacks)
+- The brief did not say "autonomous run" in those words, but said the audit PR should open "while the rest runs", so the run did not wait for plan approval. (cost: none if that was meant)
+- The audit's 19 screenshots (3.2 MB, fake seed data) are committed so it reads on GitHub; 10 after shots (1.8 MB) were added. (cost: repo size)
+- C1 read strictly: neither a delete nor an owner's "Archive deal" was built. (cost: one more round with Grant)
+- C2 is a Close button, not a timer: an Undo that vanishes is easy to miss. (cost: small, a few lines in `clock.js`)
+- A person in "tied to" is a Lead or a Contact; Client and Partner read as Contact. (cost: small)
+- The header line shows on Today's first group only, and not on a project's Done list. (cost: small)
+- Task rows lay out by their list's width (46rem, 56rem with sub-tasks), not the window's. (cost: small)
+- Add forms for tasks are no longer `novalidate`; edit and record forms still are. (cost: small)
+- The last 404 runs the sign-in check only for a request that could be signed in. (cost: none noted)
+- Filters apply at once by markup alone; the whole `main` is swapped, so typed search text is applied too. (cost: small)
+- The scroll cue for phone tables (F7 a) was not built: it needs a gradient or a script. (cost: small once allowed)
+- Record forms keep their 20px field gap: the audit's "uneven gaps" could not be reproduced in the stylesheet. (cost: none)
+- Brainstorming was skipped: the brief was the spec. (cost: none noted)
 
 Queued:
-- Linkify strips only one trailing punctuation mark; URLs with balanced brackets are not handled.
-- More is marked current on wide screens too on `/campaigns` (the CSS hides only the look).
-- Search text typed on `/contacts` or `/leads` can be lost when a corner action swaps the page.
-- `live.js` is at 3,017 of 3,072 bytes gzipped; the next addition moves code to `clock.js`.
-- `live.js` accepts a redirected page for row actions; the Notifications page has extra live regions (push-note and push-status).
-- The Lighthouse page list is unchanged at 22 routes; the new a11y pages are not scored by Lighthouse.
+- Two quick changes of one filter select can land out of order (`live.js` has no sequence check; it is 55 bytes under its cap).
+- The project page's Add task line still hides its Due hint from sighted users (run 12); the row forms now show it.
+- The phone's stage links on Today still take two 44px rows; closing the space means links under 44px.
+- From run 12, still open: linkify and trailing punctuation; More marked current on `/campaigns` at wide widths; the Lighthouse list is unchanged at 22 routes.
 
 ## Changelog
 
 - 2026-11-25, run 11, "Board approval, strict": small changes and rule changes wait on the board (#92).
 - 2026-11-26 to 27, run 12, "App layout and ease of use": tasks with descriptions and editing (#93); actions in place, the status corner and the timer (#94); one task row, Today and the project page (#95); navigation, names, tables and the Brief switch, closing docs (#96).
-- 2026-11-30, run 13, "UX audit, then the cleanup list": the audit, 24 ranked findings with screenshots (this PR).
+- 2026-11-30, run 13, "UX audit, then the cleanup list": the audit, 24 ranked findings with screenshots (#97); its small fixes and the cleanup list (this PR).
 
 Runs 1 to 10: docs/history/STATUS-history.md.

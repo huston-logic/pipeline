@@ -13,7 +13,7 @@ import { type Removal, undoChange, undoRemovals } from "../services/undo.ts";
 import { joinAnd } from "../services/describe.ts";
 import { canUndo, undoAction } from "./banner.ts";
 import { MAX_BODY_BYTES, RECORD_FORM_MAX_BYTES, UPLOAD_MAX_BYTES } from "../http/limits.ts";
-import { type ActionContext, type ActionResult, asOwner, backTo, type MatchedAction, notFound, page, redirect, redirectBack, refusedPage, type Route } from "./action-kit.ts";
+import { type ActionContext, type ActionResult, asOwner, backTo, frameFor, type MatchedAction, notFound, page, redirect, redirectBack, refusedPage, type Route } from "./action-kit.ts";
 import { isUnqualified } from "../services/lead-status.ts";
 import { EDIT_ROUTES } from "./edit-actions.ts";
 import { IMPORT_ROUTES } from "./import-actions.ts";
@@ -39,7 +39,7 @@ function confirmPage(ctx: ActionContext, deal: DealRow, label: string, stage: St
     title: `Confirm: mark as ${stage.label}`,
     description: "Closing a deal asks first. Confirm the move, or cancel to go back.",
     current: dealHref(deal.id),
-    frame: { look: ctx.look },
+    frame: frameFor(ctx),
     body: html`<h1>Mark ${label} as ${stage.label}?</h1>
 <p class="lede">This closes the deal. You can undo it straight after.</p>
 ${postForm(
@@ -105,7 +105,7 @@ function undoConfirmPage(ctx: ActionContext, changeId: string, removals: Removal
   return renderPage({
     title: "Confirm: undo a change",
     description: "Undoing this change removes records, so it asks first. Confirm the undo, or cancel to go back.",
-    frame: { look: ctx.look },
+    frame: frameFor(ctx),
     body: html`<h1>Undo this change?</h1>
 <p class="lede">It removes ${removedText(removals)}. This can't be reversed.</p>
 ${postForm(

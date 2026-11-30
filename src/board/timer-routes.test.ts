@@ -110,7 +110,9 @@ test("the notes page shows the saved entry's fields, its span and Ask Claude", a
   assert.match(body, new RegExp(`name="entry" value="${entry}"`));
   assert.match(body, /name="back" value="\/contacts\/ct_seed01"/);
   assert.match(body, />Save<\/button>/);
-  assert.match(body, /<a class="confirm-cancel" href="\/contacts\/ct_seed01">Cancel<\/a>/);
+  assert.match(body, /<a class="form-cancel" href="\/contacts\/ct_seed01">Cancel<\/a>/);
+  assert.match(body, /<form class="record-form notes-form" method="post" action="\/timer\/notes"[^>]*>[^]*<div class="card form-card">[^]*name="notes"[^]*name="ended\.time"[^]*<\/div>\s*<div class="form-actions">\s*<button class="button" type="submit">Save<\/button>/);
+  assert.match(body, /<div class="check">\s*<input id="notes-billable"/);
   assert.match(body, /Ask Claude to turn these notes into updates/);
 });
 

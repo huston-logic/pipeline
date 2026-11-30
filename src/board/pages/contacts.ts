@@ -11,6 +11,7 @@ import { renderPage } from "../layout.ts";
 import { peopleSwitch } from "../people-switch.ts";
 import { dataTable, type Layout, layoutDescription, layoutSwitch, layoutTitle, pickLayout, type TableColumn, withParams } from "../table.ts";
 import { contactLink, count, dealLink, empty, formatNumber, labelled, addButtons, pairs, when } from "../parts.ts";
+import { shownText } from "../view-parts.ts";
 
 type Dir = "asc" | "desc";
 
@@ -101,8 +102,8 @@ function contactsTable(contacts: ContactListItem[], params: URLSearchParams, cur
   return dataTable({ label: "Contacts, as a table", caption: `Contacts: ${SORTS.find((s) => s.value === `${current.sort}-${current.dir}`)?.label ?? "Name, A to Z"}.`, columns, rows: contacts });
 }
 
-function searchForm(query: string, sortValue: string, layout: Layout): Html {
-  return html`<form class="search" action="/contacts" method="get" role="search" aria-label="Search contacts">
+function searchForm(query: string, sortValue: string, layout: Layout, shown: string): Html {
+  return html`<form class="search" action="/contacts" method="get" role="search" aria-label="Search contacts" data-autosubmit data-count-text="${shown}">
 <div class="field field-grow">
 <label for="contacts-q">Search contacts</label>
 <p id="contacts-q-hint" class="field-hint">Name, email, phone or account</p>
@@ -169,7 +170,7 @@ ${layout === "table" ? contactsTable(contacts, params, { sort, dir }) : html`<ul
 ${await peopleSwitch(ctx.db, "contacts")}
 ${layoutSwitch("/contacts", params, layout)}
 ${addButtons("contacts", ["deal", "contact", "lead", "import"])}
-${total === 0 && query === "" ? "" : searchForm(query, sortValue, layout)}
+${total === 0 && query === "" ? "" : searchForm(query, sortValue, layout, shownText(contacts.length, total, "contact"))}
 ${results}`,
   });
 }
