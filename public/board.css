@@ -1641,7 +1641,7 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
 
 .form-card {
   display: grid;
-  gap: 1.5rem;
+  gap: 1.25rem;
 }
 
 /* A grouped choice (radios or ticks under a legend) drawn as a panel, like a card; the legend is a real <legend>, floated

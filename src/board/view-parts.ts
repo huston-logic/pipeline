@@ -10,7 +10,15 @@ export function countLine(shown: number, total: number, one: string, many: strin
   return `${count(total, one, many)}.`;
 }
 
-const dateOr = (iso: string | null, local: string | null, none: string): Html | string =>
+/**
+ * What live.js says after a filter changes the list ("Showing <this>."): "3 people", or "the first 200 of 1,240 people"
+ * when the list is cut short, so the announcement never passes a capped list off as the whole of it.
+ */
+export function shownText(shown: number, total: number, one: string, many: string = `${one}s`): string {
+  return shown < total ? `the first ${formatNumber(shown)} of ${formatNumber(total)} ${many}` : count(shown, one, many);
+}
+
+const dateOr =(iso: string | null, local: string | null, none: string): Html | string =>
   iso === null || local === null ? none : when(iso, local);
 
 export function personCard(person: PersonViewItem): Html {

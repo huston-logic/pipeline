@@ -13,6 +13,7 @@ import { renderPage } from "../layout.ts";
 import { peopleSwitch } from "../people-switch.ts";
 import { dataTable, type Layout, layoutDescription, layoutSwitch, layoutTitle, pickLayout, type TableColumn, withParams } from "../table.ts";
 import { addButtons, contactLink, count, empty, formatNumber, labelled, pairs, when } from "../parts.ts";
+import { shownText } from "../view-parts.ts";
 
 const QUERY_MAX = 100;
 
@@ -207,7 +208,7 @@ ${layout === "table" ? leadsTable(list.items, tz, params, asked.sort) : html`<ul
 ${await peopleSwitch(ctx.db, "leads")}
 ${layoutSwitch("/leads", params, layout)}
 ${addButtons("leads", ["lead", "import"])}
-${searchForm(asked, list.sources, token, await statusLabels(db), layout, count(list.items.length, "lead"))}
+${searchForm(asked, list.sources, token, await statusLabels(db), layout, shownText(list.items.length, list.total, "lead"))}
 ${results}`,
   });
 }

@@ -11,6 +11,7 @@ import { renderPage } from "../layout.ts";
 import { peopleSwitch } from "../people-switch.ts";
 import { dataTable, type Layout, layoutDescription, layoutSwitch, layoutTitle, pickLayout, type TableColumn, withParams } from "../table.ts";
 import { contactLink, count, dealLink, empty, formatNumber, labelled, addButtons, pairs, when } from "../parts.ts";
+import { shownText } from "../view-parts.ts";
 
 type Dir = "asc" | "desc";
 
@@ -169,7 +170,7 @@ ${layout === "table" ? contactsTable(contacts, params, { sort, dir }) : html`<ul
 ${await peopleSwitch(ctx.db, "contacts")}
 ${layoutSwitch("/contacts", params, layout)}
 ${addButtons("contacts", ["deal", "contact", "lead", "import"])}
-${total === 0 && query === "" ? "" : searchForm(query, sortValue, layout, count(contacts.length, "contact"))}
+${total === 0 && query === "" ? "" : searchForm(query, sortValue, layout, shownText(contacts.length, total, "contact"))}
 ${results}`,
   });
 }

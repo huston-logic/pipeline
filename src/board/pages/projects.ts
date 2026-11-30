@@ -9,11 +9,11 @@ import { listProjects, type ProjectItem, type ProjectListOptions, type ProjectSo
 import type { PageContext } from "../context.ts";
 import { type Html, html } from "../html.ts";
 import { renderPage } from "../layout.ts";
-import { count, empty } from "../parts.ts";
+import { empty } from "../parts.ts";
 import { viewSwitch } from "../people-switch.ts";
 import { dateOr, itemLink, personOf, projectCard, statusText } from "../project-parts.ts";
 import { dataTable, type Layout, layoutDescription, layoutSwitch, layoutTitle, pickLayout, type TableColumn, withParams } from "../table.ts";
-import { countLine } from "../view-parts.ts";
+import { countLine, shownText } from "../view-parts.ts";
 import { projectsViewPage } from "./projects-view.ts";
 
 export const PROJECTS_PATH = "/projects";
@@ -123,7 +123,7 @@ export async function projectsPage(ctx: PageContext): Promise<string | null> {
 <p class="card-actions"><a class="button button-small" href="/projects/new">Start a project</a>
 <a class="button button-quiet button-small" href="/templates">Templates</a></p>
 ${await viewSwitch(db, "projects", shown)}
-${tools(choices, status, sort, layout, count(items.length, "project"))}
+${tools(choices, status, sort, layout, shownText(items.length, found.total, "project"))}
 ${layoutSwitch(PROJECTS_PATH, query, layout)}
 ${items.length === 0 ? "" : html`<p class="stage-more">${summary}</p>`}
 ${body}`,
