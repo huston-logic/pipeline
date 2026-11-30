@@ -24,8 +24,8 @@ export async function projectFactsPage(ctx: PageContext): Promise<string | null>
     const label = factLabel(key, labels);
     return html`<tr>
 <th scope="row">${label}</th>
-<td><input type="checkbox" id="show-${key}" name="show.${key}" value="yes"${chosen.includes(key) ? " checked" : ""}> <label for="show-${key}">Show<span class="visually-hidden"> ${label}</span></label></td>
-<td><input type="number" id="pos-${key}" name="pos.${key}" min="1" max="${MAX_POSITION}" value="${Math.min(index + 1, MAX_POSITION)}" inputmode="numeric"> <label for="pos-${key}">Position<span class="visually-hidden"> of ${label}</span></label></td>
+<td><label class="facts-tick" for="show-${key}"><input type="checkbox" id="show-${key}" name="show.${key}" value="yes"${chosen.includes(key) ? " checked" : ""}><span class="visually-hidden">Show ${label}</span></label></td>
+<td><input type="number" id="pos-${key}" name="pos.${key}" min="1" max="${MAX_POSITION}" value="${Math.min(index + 1, MAX_POSITION)}" inputmode="numeric"> <label for="pos-${key}"><span class="visually-hidden">Position of ${label}</span></label></td>
 </tr>`;
   });
   return renderPage({
@@ -35,7 +35,7 @@ export async function projectFactsPage(ctx: PageContext): Promise<string | null>
     frame: ctx,
     body: html`<h1>Choose project facts</h1>
 <p class="lede">Pick what the project page shows at the top, and in what order.</p>
-${postForm(
+<div class="facts-forms">${postForm(
   "facts-form",
   PROJECT_FACTS_PATH,
   ctx,
@@ -46,6 +46,6 @@ ${postForm(
 </table></div>
 <p class="form-actions"><button class="button" type="submit">Save</button> <a class="form-cancel" href="/projects">Cancel</a></p>`,
 )}
-${postForm("facts-default", PROJECT_FACTS_PATH, ctx, html`${hidden("default", "1")}<button class="button button-quiet button-small" type="submit">Use the default</button>`)}`,
+${postForm("facts-default", PROJECT_FACTS_PATH, ctx, html`${hidden("default", "1")}<button class="button button-quiet button-small" type="submit">Use the default</button>`)}</div>`,
   });
 }

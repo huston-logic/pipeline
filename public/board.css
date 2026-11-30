@@ -1641,7 +1641,83 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
 
 .form-card {
   display: grid;
-  gap: 1.25rem;
+  gap: 1.5rem;
+}
+
+/* A grouped choice (radios or ticks under a legend) drawn as a panel, like a card; the legend is a real <legend>, floated
+   out of the border line so it sits inside the box, and what follows it clears the float. */
+.choice-panel {
+  min-width: 0;
+  max-width: 40rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-card);
+  background: var(--white);
+}
+
+.choice-panel legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.choice-panel legend + * {
+  clear: left;
+}
+
+.choice-panel + .button {
+  margin-top: 1rem;
+}
+
+/* The template choice sits above the project form's card. */
+.template-choice {
+  margin: 0 0 1.5rem;
+}
+
+@media (min-width: 40rem) {
+  .choice-panel {
+    padding: 1.25rem;
+  }
+}
+
+/* A row of page buttons followed by a switch: one 16px gap, whichever page. */
+:is(.page-action, .card-actions) + .view-switch {
+  margin-top: 1rem;
+}
+
+.page-action:has(+ .view-switch) {
+  margin-bottom: 0;
+}
+
+/* The buttons of a row are forms and links: one height, centres aligned, no form margin pushing one down. */
+.page-action {
+  align-items: center;
+}
+
+.page-action .row-form {
+  margin: 0;
+}
+
+/* A button row that follows a section or a block of lines, not a lede. */
+.page-action-after {
+  margin-top: 1rem;
+}
+
+/* More, from 60rem: every card in a row as tall as its tallest, the link filling its cell. */
+.more-list {
+  align-items: stretch;
+}
+
+.more-list > li {
+  display: flex;
+}
+
+.more-list > li > .card-link {
+  flex: 1 1 auto;
 }
 
 .form-section h2 {
@@ -3329,7 +3405,7 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   }
 
   /* The side bar has the Marketing item; the More page's card is for phones. */
-  .more-phone-only {
+  .more-list > .more-phone-only {
     display: none;
   }
 
@@ -3646,22 +3722,44 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
 
 .facts-table th,
 .facts-table td {
-  padding: 0.5rem 0.75rem 0.5rem 0;
+  padding: 0.75rem 1rem;
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: middle;
 }
 
-.facts-table td label {
+/* The tick and its (hidden) words in one label: the 44px tap area. */
+.facts-table .facts-tick {
   display: inline-flex;
   align-items: center;
+  min-width: 44px;
   min-height: 44px;
 }
 
 .facts-table input[type="checkbox"] {
   width: 1.5rem;
   height: 1.5rem;
+  margin: 0;
+  accent-color: var(--accent);
   vertical-align: middle;
+}
+
+/* Save, Cancel and Use the default (a form of its own) in one wrapping row under the table. */
+.facts-forms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 0.75rem;
+}
+
+.facts-forms form,
+.facts-forms .form-actions {
+  display: contents;
+}
+
+.facts-forms .table-scroll {
+  flex: 0 0 100%;
+  margin: 0;
 }
 
 .facts-table input[type="number"] {

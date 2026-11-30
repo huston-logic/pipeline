@@ -27,7 +27,7 @@ test("every Start a project screen offers None (checked) and each live template,
     const { res, body } = await load(devEnv(db), path);
     assert.equal(res.status, 200, path);
     assert.match(body, new RegExp(`<form class="template-choice" method="get" action="${path}">`));
-    assert.match(body, /<legend>Start from a template<\/legend>/);
+    assert.match(body, /<fieldset class="choice-panel" aria-describedby="template-hint">\s*<legend>Start from a template<\/legend>/);
     assert.match(body, /<input id="template-none" name="template" type="radio" value="" checked><label for="template-none">None<\/label>/);
     assert.match(body, new RegExp(`value="${website}"><label for="template-${website}">Website build</label>`));
     assert.match(body, />Show tasks<\/button>/);

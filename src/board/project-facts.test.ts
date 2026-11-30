@@ -39,8 +39,10 @@ test("the page lists every fact with a Show box and a Position, in the current o
   assert.match(body, /<input type="checkbox" id="show-open_tasks" name="show\.open_tasks" value="yes">/);
   assert.match(body, /<input type="number" id="pos-status" name="pos\.status" min="1" max="20" value="1"/);
   assert.match(body, /<input type="checkbox" id="show-fields\.site" name="show\.fields\.site" value="yes" checked>/);
-  assert.match(body, /<label for="show-status">Show<span class="visually-hidden"> Status<\/span><\/label>/);
-  assert.match(body, /<label for="pos-status">Position<span class="visually-hidden"> of Status<\/span><\/label>/);
+  assert.match(body, /<label class="facts-tick" for="show-status"><input type="checkbox" id="show-status"[^>]*><span class="visually-hidden">Show Status<\/span><\/label>/);
+  assert.match(body, /<label for="pos-status"><span class="visually-hidden">Position of Status<\/span><\/label>/);
+  assert.match(body, /<th scope="col">Show<\/th><th scope="col">Position<\/th>/);
+  assert.match(body, /<div class="facts-forms"><form class="facts-form"[^]*>Save<\/button>[^]*Cancel<\/a>[^]*<form class="facts-default"[^]*Use the default<\/button><\/form><\/div>/);
   assert.match(body, /<button class="button" type="submit">Save<\/button>/);
   assert.match(body, /<a class="form-cancel" href="\/projects">Cancel<\/a>/);
   assert.match(body, /action="\/projects\/facts"[^]*name="default" value="1"[^]*Use the default/);

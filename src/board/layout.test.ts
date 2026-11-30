@@ -76,6 +76,14 @@ test("on a campaign page the hidden Marketing tab is current and so is More, for
   assert.match(css, /\.more-phone-only \{\s*display: none;/, "the More page's Marketing card is hidden from 60rem");
 });
 
+test("the stylesheet draws grouped choices as panels and keeps the More cards level", () => {
+  const css = readFileSync(new URL("../../public/board.css", import.meta.url), "utf8");
+  assert.match(css, /\.choice-panel \{[^}]*border: 1px solid var\(--edge\);[^}]*border-radius: var\(--r-card\);[^}]*background: var\(--white\);/);
+  assert.match(css, /\.choice-panel legend \{\s*float: left;\s*width: 100%;/);
+  assert.match(css, /\.more-list > li \{\s*display: flex;/);
+  assert.match(css, /\.facts-table input\[type="checkbox"\] \{[^}]*accent-color: var\(--accent\);/);
+});
+
 test("People links /leads and is current on the contact, lead, account and people-view pages", () => {
   for (const path of ["/contacts", "/contacts/ct_abc", "/leads/new", "/companies", "/people", "/leads/ld_abc"]) {
     assert.match(framed(path, {}), /<a href="\/leads" aria-current="true">/, path);

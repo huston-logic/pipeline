@@ -35,7 +35,7 @@ ${offsets ? html`<p class="field-hint">Starts today unless you set a start date.
 ${view.tasks.length === 0 ? empty("This template has no tasks.") : templateTaskList(view.id, view.tasks, { form: { csrf: "", here: path }, timeTracking, editable: false })}
 </section>`;
   const above = html`<form class="template-choice" method="get" action="${path}">
-${change !== null && CHANGE_ID.test(change) ? hidden("change", change) : ""}<fieldset class="field" aria-describedby="template-hint">
+${change !== null && CHANGE_ID.test(change) ? hidden("change", change) : ""}<fieldset class="choice-panel" aria-describedby="template-hint">
 <legend>Start from a template</legend>
 <p class="field-hint" id="template-hint">Choose a template, then press Show tasks to use it.</p>
 ${radio("template-none", "", "None", view === null)}

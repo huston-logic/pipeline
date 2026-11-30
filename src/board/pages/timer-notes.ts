@@ -65,10 +65,11 @@ export async function timerNotesPage(ctx: PageContext, state?: NotesState): Prom
 <p class="lede">Time logged: ${sinceText(entry.started_at, now, tz)} to ${sinceText(entry.ended_at, now, tz)}</p>
 ${errors.length === 0 ? "" : formErrorSummary(errors, specs, PREFIX)}
 ${postForm(
-  "notes-form",
+  "record-form notes-form",
   TIMER_NOTES_PATH,
   { csrf: ctx.csrf, here: back },
   html`${hidden("entry", id)}${hidden("back", back)}
+<div class="card form-card">
 ${field("notes")}
 ${field("work_type")}
 ${checkbox({ id: "notes-billable", name: "billable", label: "Billable", value: "yes", checked: billable })}
@@ -76,9 +77,10 @@ ${hidden("was.billable", wasBillable)}
 ${field("next_step")}
 ${field("started")}
 ${field("ended")}
-<div class="confirm-actions">
+</div>
+<div class="form-actions">
 <button class="button" type="submit">Save</button>
-<a class="confirm-cancel" href="${back}">Cancel</a>
+<a class="form-cancel" href="${back}">Cancel</a>
 </div>`,
   { novalidate: true },
 )}

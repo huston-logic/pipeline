@@ -2,6 +2,7 @@
 // tabs and More items that are on, like the page they replace. Nobody who is not signed in learns the name.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { countingDb } from "../../tests/helpers/counting-db.ts";
 import { devEnv, load, post, seededDb, send } from "../../tests/helpers/board.ts";
 import type { SqliteD1 } from "../db/sqlite-d1.ts";
 import type { Env } from "../env.ts";
@@ -36,6 +37,19 @@ test("a 404 for someone who is not signed in does not gain the business name", a
   const body = await res.text();
   assert.doesNotMatch(body, /Example Plumbing/);
   assert.doesNotMatch(navOf(body), /href="\/projects"/);
+});
+
+test("a 404 with no Access token, or for a missing file, never reads the database", async () => {
+  const { db } = await configured();
+  const counted = countingDb(db);
+  const env: Env = { ...devEnv(db), DB: counted, AUTH_MODE: undefined };
+  for (const path of ["/this-page-does-not-exist", "/missing-file.png"]) {
+    const res = await send(env, path);
+    const body = await res.text();
+    assert.equal(res.status, 404, path);
+    assert.doesNotMatch(body, /Example Plumbing/, path);
+  }
+  assert.equal(counted.calls, 0, counted.log.join("; "));
 });
 
 test("the Won confirm page keeps the copy's name and its tabs", async () => {

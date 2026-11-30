@@ -72,7 +72,7 @@ export async function campaignPeoplePage(ctx: PageContext, id: string, errors: s
           "people-add",
           `${path}/add`,
           form,
-          html`${keep}<fieldset>
+          html`${keep}<fieldset class="choice-panel">
 <legend>People found</legend>
 ${found.people.map(choice)}</fieldset>
 <div class="form-actions"><button class="button" type="submit">Add selected</button></div>`,

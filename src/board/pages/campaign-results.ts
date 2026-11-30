@@ -88,7 +88,7 @@ ${item(null, "All", counts.all)}${KINDS.filter((kind) => (counts.by.get(kind.key
 function actions(ctx: PageContext, campaign: CampaignRow): Html {
   const id = campaign.id;
   const { status } = campaign;
-  return html`<div class="page-action">${status === "sending" ? smallForm(ctx, id, "pause", "Pause campaign") : ""}${
+  return html`<div class="page-action page-action-after">${status === "sending" ? smallForm(ctx, id, "pause", "Pause campaign") : ""}${
     status === "paused" ? smallForm(ctx, id, "resume", "Resume") : ""
   }${status === "sending" || status === "paused" ? smallForm(ctx, id, "cancel", "Cancel campaign") : ""}${smallForm(ctx, id, "duplicate", "Duplicate")}</div>`;
 }
