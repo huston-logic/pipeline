@@ -3806,7 +3806,7 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   }
 
   .search.search-filters .field.field-status {
-    flex: 0 1 18rem;
+    flex: 0 1 19.5rem;
     min-width: 18rem;
   }
 
