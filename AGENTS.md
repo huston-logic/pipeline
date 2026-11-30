@@ -404,7 +404,7 @@ hooks and the commands are in `CLAUDE.md`.
 
 - Every write runs in one D1 batch that also writes its `audit_log` row, and returns a one-line summary plus a change
   id. `undo_change` reverses exactly one change and refuses if it was already undone or the record changed since.
-- No delete tools: archive instead. No MCP tool sends email or moves data out of the system.
+- No delete tools: archive instead. A deal is archived on its page (`archiveDeal`, board only, decision 0064). No MCP tool sends email or moves data out of the system.
 - Outside text (form submissions, imported rows; except what the board's "This is my own list" box confirms,
   decision 0038) is untrusted. It is stored and returned inside fields named
   `untrusted_text` or listed in `untrusted_fields`, never mixed into trusted fields, and the board labels it. Never
