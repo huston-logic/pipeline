@@ -79,7 +79,7 @@ hooks and the commands are in `CLAUDE.md`.
   the row fetches the same forms from `GET /tasks/<id>/actions?tree=&up=&down=&back=` (`src/board/pages/task-actions.ts`,
   not in `boardRoutes`; `back` checked by `boardReturnPath`) and imports its `[data-region^="actions-"]` children, so a
   long list loads light. Only a fetched response is ever parsed as markup, never text read from the page (CodeQL
-  `js/xss-through-dom`). `public/clock.js` runs the timer clock, the Time logged note's expiry and the corner's scroll
+  `js/xss-through-dom`). `public/clock.js` runs the timer clock, the Time logged note's expiry, the notice's Close (`form[data-corner-close]`, a GET form without scripts) and the corner's scroll
   room (`--corner-h`); live.js sends it `board:changed` after it changes the page. Nothing is closed, opened or moved after the first paint (a
   layout shift); a disclosure that differs by width is styled (`::details-content`). It never pushes `history` (only a filter's `replaceState`). After a swap, focus goes to the
   form's `data-after` element, the control's old id, the corner notice (`tabindex="-1"`), then `main`, never the timer chip. `public/board.js`: drag a pipeline card to another stage, which

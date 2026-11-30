@@ -370,16 +370,20 @@ a click or pushes the page down; it takes no focus and traps none, and tab order
   `--shadow-bar`, 8px 12px padding, at most `min(100%, 28rem)` wide. Buttons inside are 44px tall, white text with a
   1px inset `--on-accent` edge and no fill (a quiet button inverted), with the slow underline on hover and focus.
 - **Timer chip** (only while a timer runs, outside the live region): "since 9:10 AM" in a `<time>` with tabular
-  figures, the who (cut to 32 characters with "…"), Stop and Undo, each its own form.
+  figures, the who (cut to 32 characters with "…"), Stop and Undo, each its own form. Under 40rem the chip is one
+  row (clock, who, Stop, Undo): the who shrinks to an ellipsis and the buttons never wrap.
 - **Notice** (`role="status"`, always present, empty when there is nothing): the change in a few words ("Done: Send
-  the plan") with Undo, or after a timer stops, "Time logged: 1:16 PM to 1:58 PM" with Edit or add notes, Undo and
-  Close. The Time logged note wins when both apply and goes after two minutes or on Close.
+  the plan") with Undo and Close, or after a timer stops, "Time logged: 1:16 PM to 1:58 PM" with Edit or add notes,
+  Undo and Close. Every notice has Close (a GET form back to this page without `change`; with scripts on it empties
+  the notice in place). A change notice stays until it is closed or the next page; the Time logged note wins when
+  both apply and goes after two minutes or on Close.
 - **Focus ring (the one exception to the rust ring, §1):** rust on the accent fill is about 1.1:1, so inside the
   corner the ring is 2px `--white` at a 2px offset (on the fill, 4.5:1 or better for any accepted accent).
 - **Scroll room:** `html:has(.corner-chip, .corner-notice:not(:empty))` sets `scroll-padding-top: 21rem`, the tallest
   case at 320px (the wrapped Time logged note under the wrapped chip), so Tab never leaves a focused control under
   the sticky corner (WCAG 2.4.11). An empty corner adds none.
-- No animation, nothing that disappears on its own other than the two-minute rule above.
+- No animation, nothing that disappears on its own other than the two-minute rule above. The notice's buttons wrap
+  as a row with 8px gaps.
 
 ## 8. Line art and icons
 

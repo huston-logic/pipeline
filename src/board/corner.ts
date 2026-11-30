@@ -68,12 +68,22 @@ ${postForm("corner-form", "/corner/close", form, html`${hidden("change", logged.
 </div>`;
 }
 
+/** Close without scripts: a GET to this page less its `change`, every other parameter kept (clock.js empties the notice in place). */
+function closeForm(form: FormContext): Html {
+  const here = new URL(form.here, "https://board.invalid");
+  const kept = Array.from(here.searchParams).filter(([key]) => key !== "change");
+  const fields = kept.map(([key, value]) => hidden(key, value));
+  return html`<form class="corner-form" method="get" action="${here.pathname}" data-corner-close>${fields}<button class="button corner-button" type="submit">Close</button></form>`;
+}
+
 function changeNotice({ change, name }: Notice, form: FormContext): Html {
-  if (change.undone) return html`<p class="corner-text">${name === null ? "Undone." : `Undone: ${name}`}</p>`;
+  const text = change.undone ? (name === null ? "Undone." : `Undone: ${name}`) : noticeText(change, name);
   // In place only for changes the corner has a verb for (tasks and timers); any other page may now be stale, so it reloads.
-  const after = canUndo(change) ? undoForm(change.changeId, form, "corner-form", change.tool in VERBS) : "";
-  return html`<p class="corner-text">${noticeText(change, name)}</p>
-${after}`;
+  const undo = change.undone || !canUndo(change) ? "" : undoForm(change.changeId, form, "corner-form", change.tool in VERBS);
+  return html`<p class="corner-text">${text}</p>
+<div class="corner-actions">
+${undo}${closeForm(form)}
+</div>`;
 }
 
 /** The corner: the timer chip (outside the live region), then the live region with the Time logged note or the change notice. */

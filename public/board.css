@@ -1212,6 +1212,33 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   overflow-wrap: anywhere;
 }
 
+/* On a phone the chip is one row: clock, who, Stop, Undo. Who shrinks to an ellipsis; the buttons never wrap. */
+@media (max-width: 39.99rem) {
+  .corner-chip {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .corner-chip .corner-what {
+    flex: 1 1 0;
+    overflow: hidden;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .corner-chip .corner-clock,
+  .corner-chip .corner-form {
+    flex: none;
+  }
+
+  .corner-chip .button {
+    min-width: 44px;
+    padding: 0 0.75rem;
+    white-space: nowrap;
+  }
+}
+
 .corner-text,
 .corner-note {
   margin: 0;
