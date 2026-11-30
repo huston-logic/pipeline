@@ -7,7 +7,7 @@ History of every earlier run: [docs/history/STATUS-history.md](history/STATUS-hi
 Checked on 2026-11-27 against the run 12 ledger and the repo files. `gh` was not read for this update.
 
 - **Merged:** everything in the spec and in the runs 2, 4, 5 and 6 briefs, all of run 7 (#73, #74, #75), all of run 8 (#76, #77, #78, #79), run 9's core and board pages (#82, #83), run 10 (#87 to #91), run 11 (#92), and run 12 PRs A #93, B #94 and C #95. The repo has migrations 0001 to 0029 and decisions 0001 to 0062.
-- **Open:** run 12 PR D (this PR).
+- **Open:** run 13 PR A, the UX audit (this PR; docs only). Run 12 PR D merged as #96. Run 13's fixes follow in their own PR (plan: `docs/superpowers/plans/2026-11-30-run13-ux-audit-cleanup.md`).
 - **Board, run 12 (decision 0062):** task descriptions and editing; one-tap actions in place (Done, Snooze, add, save, move, Start timer, Stop, Undo) with a status corner for the timer and the latest change; one task row everywhere; Today grouped (13 rows on a laptop, 7 on a phone with the demo seed); the project page in one column with the facts you choose; tabs Today, Deals, People, Projects, Marketing, More; Companies is Accounts and Company is Account; tables by default; the Brief is a switch, off by default.
 - **Projects (runs 9 and 10):** delivery after the sale, off by default: a project from a won deal or by hand (or internal, with no client), tasks with sub-tasks, notes and time, the owner's own statuses, fields and saved views, task plans from the AI app, templates, the Projects list and project page (0055 to 0059).
 - **Board approval (run 10, strict in run 11):** the owner can choose to approve AI changes on the board only, on the Pending changes page; In chat is the default (0060). Run 11 made it strict: nothing the AI app does applies at once, small changes and rule changes included (0061).
@@ -73,8 +73,8 @@ Steps only you can do, in order. Items marked "per copy" repeat for each new cli
 
 - The app's build rules now live in docs/PROCESS.md; the master links to it and does not repeat them.
 - Email campaigns (newsletters and event invites) are built, off by default; sending needs a sending subdomain on the client's own domain in Grant's Resend account.
-- Projects (delivery after the sale) are built, off by default.
-- Projects can now be shaped by the owner: their own statuses, custom fields and saved views; internal projects with no client.
+- Projects (delivery after the sale) are built, off by default; the owner shapes them: own statuses, custom fields and saved views, and internal projects with no client.
+- A UX audit of the board (docs/audits/2026-11-30-ux-audit.md) ranks what still slows daily use; ten of its items need Grant's decision.
 - Project tasks can have sub-tasks, and the AI app can draft a whole task plan for the owner to approve in one go.
 - Project templates: reusable task lists for repeat jobs, picked when a project starts.
 - AI changes can be approved on the board instead of in chat (a setting); on the board only, nothing the AI app does applies at once, rule changes included.
@@ -143,6 +143,7 @@ Queued:
 ## Changelog
 
 - 2026-11-25, run 11, "Board approval, strict": small changes and rule changes wait on the board (#92).
-- 2026-11-26 to 27, run 12, "App layout and ease of use": tasks with descriptions and editing (#93); actions in place, the status corner and the timer (#94); one task row, Today and the project page (#95); navigation, names, tables and the Brief switch, closing docs (this PR).
+- 2026-11-26 to 27, run 12, "App layout and ease of use": tasks with descriptions and editing (#93); actions in place, the status corner and the timer (#94); one task row, Today and the project page (#95); navigation, names, tables and the Brief switch, closing docs (#96).
+- 2026-11-30, run 13, "UX audit, then the cleanup list": the audit, 24 ranked findings with screenshots (this PR).
 
 Runs 1 to 10: docs/history/STATUS-history.md.
