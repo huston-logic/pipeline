@@ -919,10 +919,25 @@ ol.panel {
   background: var(--silver-2);
 }
 
+/* One row height for every list: a one-line row is 53px (52px of content and padding, 1px rule), whether its first cell
+   is a link or plain text. A link keeps its 44px tap target; its 4px negative margins let it sit in the cell's padding. */
+.data-table tbody th,
+.data-table tbody td {
+  box-sizing: border-box;
+  height: 53px;
+}
+
+.data-table time {
+  white-space: nowrap;
+}
+
 .data-table a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
+  margin-block: -4px;
   overflow-wrap: anywhere;
 }
 
@@ -1362,6 +1377,8 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
 
 .move-details summary {
   display: list-item;
+  box-sizing: border-box;
+  min-height: 44px;
   padding: 0.625rem 0 0.5rem;
   color: var(--ink-2);
   font-size: 0.9375rem;
@@ -2144,7 +2161,6 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
 
 .task-open-body .task-actions > details[open] {
   flex: 1 0 100%;
-  order: 1;
 }
 
 .task-open-body .task-actions > details > summary {
@@ -3676,6 +3692,28 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
 @media (min-width: 60rem) {
   .add-task-line .inline-form {
     grid-template-columns: minmax(12rem, 2fr) auto minmax(12rem, 2fr) auto;
+  }
+
+  /* The filter form on Leads and Projects is one row: search grows, Status keeps room for its longest option, the
+     button sits level with the controls. It wraps rather than overflows when the page is narrow. */
+  .search.search-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    max-width: 80rem;
+  }
+
+  .search.search-filters .field {
+    flex: 0 1 12rem;
+  }
+
+  .search.search-filters .field.field-status {
+    flex: 0 1 20rem;
+    min-width: 18rem;
+  }
+
+  .search.search-filters .field.field-grow {
+    flex: 1 1 14rem;
   }
 }
 

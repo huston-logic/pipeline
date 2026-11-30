@@ -336,7 +336,7 @@ test("the contacts page shows every contact that is not archived, by name, with 
 test("the contacts page has a search form that works without JavaScript: a labelled search box and a sort control", async () => {
   const db = await seededDb();
   const body = mainOf((await get(db, "/contacts")).body);
-  assert.match(body, /<form class="search" action="\/contacts" method="get" role="search" aria-label="Search contacts">/);
+  assert.match(body, /<form class="search" action="\/contacts" method="get" role="search" aria-label="Search contacts" data-autosubmit data-count-text="\d+ contacts?">/);
   assert.match(body, /<label for="contacts-q">Search contacts<\/label>/);
   assert.match(body, /<input id="contacts-q" type="search" name="q" value="" aria-describedby="contacts-q-hint"/);
   assert.match(body, /<p id="contacts-q-hint" class="field-hint">Name, email, phone or account<\/p>/);
@@ -844,7 +844,7 @@ test("the leads form is a labelled GET search form that works without JavaScript
   const db = await seededDb();
   await setLead(db, "ct_seed01", "new");
   const main = mainOf((await getCards(db, "/leads")).body);
-  assert.match(main, /<form class="search search-filters" action="\/leads" method="get" role="search" aria-label="Search leads">/);
+  assert.match(main, /<form class="search search-filters" action="\/leads" method="get" role="search" aria-label="Search leads" data-autosubmit data-count-text="\d+ leads?">/);
   for (const [id, label] of [["leads-q", "Search leads"], ["leads-status", "Status"], ["leads-source", "Source"], ["leads-sort", "Sort"]]) {
     assert.match(main, new RegExp(`<label for="${id}">${label}</label>`), id);
   }

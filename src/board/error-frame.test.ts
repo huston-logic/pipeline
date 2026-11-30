@@ -38,6 +38,17 @@ test("a 404 for someone who is not signed in does not gain the business name", a
   assert.doesNotMatch(navOf(body), /href="\/projects"/);
 });
 
+test("the Won confirm page keeps the copy's name and its tabs", async () => {
+  const { env } = await configured();
+  const normal = await load(env, "/pipeline");
+  const ask = await post(env, "/deals/dl_seed01/move", { stage: "won", return_to: "/pipeline" });
+  assert.equal(ask.res.status, 200);
+  assert.match(ask.body, /<form class="confirm"/);
+  assert.match(titleOf(ask.body), /Example Plumbing/);
+  assert.equal(plainNav(ask.body), plainNav(normal.body));
+  assert.match(navOf(ask.body), /href="\/projects"/);
+});
+
 test("a refused quick add and a refused record form keep the nav of the page they came from", async () => {
   const { env } = await configured();
   const today = await load(env, "/");

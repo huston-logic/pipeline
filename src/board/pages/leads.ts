@@ -119,14 +119,14 @@ function filterLabel(filter: (typeof STATUS_FILTERS)[number], labels: StatusLabe
   return names;
 }
 
-function searchForm(asked: ReturnType<typeof leadsQuery>, sources: LeadSource[], selectedToken: string, labels: StatusLabels, layout: Layout): Html {
-  return html`<form class="search search-filters" action="/leads" method="get" role="search" aria-label="Search leads">
+function searchForm(asked: ReturnType<typeof leadsQuery>, sources: LeadSource[], selectedToken: string, labels: StatusLabels, layout: Layout, shown: string): Html {
+  return html`<form class="search search-filters" action="/leads" method="get" role="search" aria-label="Search leads" data-autosubmit data-count-text="${shown}">
 <div class="field field-grow">
 <label for="leads-q">Search leads</label>
 <p id="leads-q-hint" class="field-hint">Name, email, phone or account</p>
 <input id="leads-q" type="search" name="q" value="${asked.query}" aria-describedby="leads-q-hint" maxlength="${QUERY_MAX}" autocomplete="off" enterkeyhint="search">
 </div>
-<div class="field">
+<div class="field field-status">
 <label for="leads-status">Status</label>
 <select id="leads-status" name="status">
 ${STATUS_FILTERS.map((f) => html`<option value="${f.value}"${f.value === asked.filter.value ? " selected" : ""}>${filterLabel(f, labels)}</option>\n`)}</select>
@@ -207,7 +207,7 @@ ${layout === "table" ? leadsTable(list.items, tz, params, asked.sort) : html`<ul
 ${await peopleSwitch(ctx.db, "leads")}
 ${layoutSwitch("/leads", params, layout)}
 ${addButtons("leads", ["lead", "import"])}
-${searchForm(asked, list.sources, token, await statusLabels(db), layout)}
+${searchForm(asked, list.sources, token, await statusLabels(db), layout, count(list.items.length, "lead"))}
 ${results}`,
   });
 }

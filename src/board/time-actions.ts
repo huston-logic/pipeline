@@ -11,7 +11,7 @@ import { addTimeEntry, runningTimer, type TimeEntryInput, type TimeEntryPatch, u
 import { ownerTimezone, timeEntryById } from "../services/lookup.ts";
 import { stopChangeOf } from "../services/read.ts";
 import { amendTime, cancelTimer, startTimer, type StopInput, stopTimer } from "../services/timer.ts";
-import { type ActionContext, type ActionResult, asOwner, AT_PATTERN, backTo, fieldError, notFound, page, pageContext, redirect, redirectBack, refusal, refusedPage, type Route, stateOf } from "./action-kit.ts";
+import { type ActionContext, type ActionResult, asOwner, AT_PATTERN, backTo, fieldError, frameFor, notFound, page, pageContext, redirect, redirectBack, refusal, refusedPage, type Route, stateOf } from "./action-kit.ts";
 import { timerStopPage, stopSpecs, TIMER_STOP_PATH } from "./pages/timer-stop.ts";
 import { notesBack, timerNotesPage, TIMER_NOTES_PATH } from "./pages/timer-notes.ts";
 import { closeCookie } from "./corner-actions.ts";
@@ -96,7 +96,7 @@ function discardPage(ctx: ActionContext, minutes: number, back: string): string 
   return renderPage({
     title: "Confirm: discard the timer",
     description: "Discarding the timer logs nothing. Confirm, or keep the timer running.",
-    frame: { look: ctx.look },
+    frame: frameFor(ctx),
     body: html`<h1>Discard the timer?</h1>
 <p class="lede">It has run ${formatDuration(minutes)}. Nothing will be logged.</p>
 ${postForm(

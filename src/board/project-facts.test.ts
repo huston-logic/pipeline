@@ -42,7 +42,7 @@ test("the page lists every fact with a Show box and a Position, in the current o
   assert.match(body, /<label for="show-status">Show<span class="visually-hidden"> Status<\/span><\/label>/);
   assert.match(body, /<label for="pos-status">Position<span class="visually-hidden"> of Status<\/span><\/label>/);
   assert.match(body, /<button class="button" type="submit">Save<\/button>/);
-  assert.match(body, /<a href="\/projects">Cancel<\/a>/);
+  assert.match(body, /<a class="form-cancel" href="\/projects">Cancel<\/a>/);
   assert.match(body, /action="\/projects\/facts"[^]*name="default" value="1"[^]*Use the default/);
 });
 

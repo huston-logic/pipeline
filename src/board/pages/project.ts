@@ -53,7 +53,7 @@ function headRow(project: ProjectDetail, form: FormContext, showStatus: boolean)
   return html`<div class="project-head">
 <h1>${labelled(project.name, project.untrusted_fields.includes("name"))}</h1>
 ${showStatus ? tag(status) : ""}
-<div class="project-actions"><a href="${projectEditPath(project.id)}">Edit<span class="visually-hidden"> project</span></a>${archiveForm(project, form)}</div>
+<div class="project-actions"><a class="button button-quiet button-small" href="${projectEditPath(project.id)}">Edit<span class="visually-hidden"> project</span></a>${archiveForm(project, form)}</div>
 </div>`;
 }
 

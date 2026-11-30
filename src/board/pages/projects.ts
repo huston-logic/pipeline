@@ -9,7 +9,7 @@ import { listProjects, type ProjectItem, type ProjectListOptions, type ProjectSo
 import type { PageContext } from "../context.ts";
 import { type Html, html } from "../html.ts";
 import { renderPage } from "../layout.ts";
-import { empty } from "../parts.ts";
+import { count, empty } from "../parts.ts";
 import { viewSwitch } from "../people-switch.ts";
 import { dateOr, itemLink, personOf, projectCard, statusText } from "../project-parts.ts";
 import { dataTable, type Layout, layoutDescription, layoutSwitch, layoutTitle, pickLayout, type TableColumn, withParams } from "../table.ts";
@@ -69,8 +69,8 @@ function option(value: string, label: string, chosen: string): Html {
 }
 
 /** Status and sort as a plain GET form; the layout rides along as a hidden field so the form keeps it. */
-function tools(choices: { value: string; label: string }[], status: string, sort: ProjectSort, layout: Layout): Html {
-  return html`<form class="search search-filters todo-filter" action="${PROJECTS_PATH}" method="get" aria-label="Filter and sort projects">
+function tools(choices: { value: string; label: string }[], status: string, sort: ProjectSort, layout: Layout, shown: string): Html {
+  return html`<form class="search search-filters todo-filter" action="${PROJECTS_PATH}" method="get" aria-label="Filter and sort projects" data-autosubmit data-count-text="${shown}">
 <div class="field">
 <label for="project-status">Show</label>
 <select id="project-status" name="status">
@@ -123,7 +123,7 @@ export async function projectsPage(ctx: PageContext): Promise<string | null> {
 <p class="card-actions"><a class="button button-small" href="/projects/new">Start a project</a>
 <a class="button button-quiet button-small" href="/templates">Templates</a></p>
 ${await viewSwitch(db, "projects", shown)}
-${tools(choices, status, sort, layout)}
+${tools(choices, status, sort, layout, count(items.length, "project"))}
 ${layoutSwitch(PROJECTS_PATH, query, layout)}
 ${items.length === 0 ? "" : html`<p class="stage-more">${summary}</p>`}
 ${body}`,

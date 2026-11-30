@@ -44,7 +44,7 @@ ${postForm(
 <thead><tr><th scope="col">Fact</th><th scope="col">Show</th><th scope="col">Position</th></tr></thead>
 <tbody>${rows}</tbody>
 </table></div>
-<p class="form-actions"><button class="button" type="submit">Save</button> <a href="/projects">Cancel</a></p>`,
+<p class="form-actions"><button class="button" type="submit">Save</button> <a class="form-cancel" href="/projects">Cancel</a></p>`,
 )}
 ${postForm("facts-default", PROJECT_FACTS_PATH, ctx, html`${hidden("default", "1")}<button class="button button-quiet button-small" type="submit">Use the default</button>`)}`,
   });

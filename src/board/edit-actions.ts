@@ -22,6 +22,7 @@ import {
   type Route,
   backTo,
   fieldError,
+  frameFor,
   notFound,
   page,
   pageContext,
@@ -252,7 +253,7 @@ function subTasksPage(ctx: ActionContext, id: string, task: { title: string; unt
   return renderPage({
     title: "Complete its sub-tasks too?",
     description: "This task has open sub-tasks. Complete them too, or only this task, or cancel to go back.",
-    frame: { look: ctx.look },
+    frame: frameFor(ctx),
     body: html`<h1>Complete its sub-tasks too?</h1>
 <p class="lede">${name} has ${count(open, "open sub-task")}.</p>
 <div class="confirm-actions">
