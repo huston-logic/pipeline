@@ -4,6 +4,7 @@
 import type { DealRow, StageRow } from "../db/db.ts";
 import { getContact, getDeal, getSettings, listStages } from "../db/queries.ts";
 import { isChangeId, isDealId } from "../ids.ts";
+import { archiveDeal } from "../services/archive-deal.ts";
 import { updateDeal } from "../services/deals.ts";
 import { UserError } from "../services/errors.ts";
 import { dealLabel, dealTitle, isTrusted } from "../services/labels.ts";
@@ -13,7 +14,7 @@ import { type Removal, undoChange, undoRemovals } from "../services/undo.ts";
 import { joinAnd } from "../services/describe.ts";
 import { canUndo, undoAction } from "./banner.ts";
 import { MAX_BODY_BYTES, RECORD_FORM_MAX_BYTES, UPLOAD_MAX_BYTES } from "../http/limits.ts";
-import { type ActionContext, type ActionResult, asOwner, backTo, frameFor, type MatchedAction, notFound, page, redirect, redirectBack, refusedPage, type Route } from "./action-kit.ts";
+import { type ActionContext, type ActionResult, asOwner, backTo, frameFor, type MatchedAction, notFound, page, redirect, redirectBack, refusal, refusedPage, type Route } from "./action-kit.ts";
 import { isUnqualified } from "../services/lead-status.ts";
 import { EDIT_ROUTES } from "./edit-actions.ts";
 import { IMPORT_ROUTES } from "./import-actions.ts";
@@ -87,6 +88,19 @@ async function moveDeal(ctx: ActionContext, id: string): Promise<ActionResult> {
     const name = safeDealName(deal.id, deal.title, !isTrusted(deal, "title"));
     const form = moveForm({ id: deal.id, name, stageKey: deal.stage_key }, stages, { csrf: ctx.csrf, here: back }, { selected: asked });
     return page(422, refusedPage(ctx, "The deal wasn't moved", error.message, back, form, dealHref(deal.id)));
+  }
+}
+
+/** POST /deals/<id>/archive: archive_deal as the owner. One tap; the corner's Undo is the way back. */
+async function archiveDealPost(ctx: ActionContext, id: string): Promise<ActionResult> {
+  const deal = isDealId(id) ? await getDeal(ctx.db, id) : null;
+  if (deal === null) return notFound(ctx);
+  const back = backTo(ctx, dealHref(deal.id));
+  try {
+    const result = await archiveDeal(asOwner(ctx, "archive_deal"), deal.id);
+    return redirect(withChange(back, result.changeId));
+  } catch (error) {
+    return page(422, refusedPage(ctx, "The deal wasn't archived", refusal(error, "deal"), back, "", dealHref(deal.id)));
   }
 }
 
@@ -168,6 +182,7 @@ async function homeIfRemoved(ctx: ActionContext, back: string): Promise<() => Pr
 
 const ROUTES: Route[] = [
   { path: /^\/deals\/([^/]+)\/move$/, handle: moveDeal },
+  { path: /^\/deals\/([^/]+)\/archive$/, handle: archiveDealPost },
   { path: /^\/changes\/([^/]+)\/undo$/, handle: undo },
   ...EDIT_ROUTES,
   ...TIME_ROUTES,

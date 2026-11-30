@@ -12,7 +12,7 @@ import { contactHref, empty, formatNumber, labelled, type Pair, pairs, projectLi
 import { newProjectOfDealPath } from "../project-form.ts";
 import { logForm } from "../log-form.ts";
 import { askSection } from "../ask-claude.ts";
-import { backToLeadsForm, offersBackToLeads } from "../lead-forms.ts";
+import { archiveDealForm, backToLeadsForm, offersBackToLeads } from "../lead-forms.ts";
 import { reachActions } from "../reach.ts";
 import { customRows, openTaskRows, outsideNote, STATUS, timelineItem } from "../records.ts";
 import { addTaskForm, type Subject } from "../task-forms.ts";
@@ -67,7 +67,7 @@ ${deal.archived ? html`<p class="note">This deal is archived.</p>` : ""}
 <p class="card-actions"><a href="${dealEditPath(deal.id)}">Edit deal</a></p>
 ${deal.archived ? "" : startTimerForm({ kind: "deal", id: deal.id }, form, name)}
 ${deal.archived ? "" : html`<div class="card-move">${moveForm({ id: deal.id, name, stageKey: stage.key }, stages, form)}</div>`}
-${backToLeads ? html`<div class="card-return">${backToLeadsForm(deal.id, form)}</div>` : ""}
+${deal.archived ? "" : html`<div class="card-return">${archiveDealForm(deal.id, form)}${backToLeads ? backToLeadsForm(deal.id, form) : ""}</div>`}
 </div>`,
   );
 }

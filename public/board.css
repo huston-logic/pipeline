@@ -1802,6 +1802,9 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   margin: 1rem 0 0;
   padding-top: 1rem;
   border-top: 1px solid var(--divider);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .confirm-field {
