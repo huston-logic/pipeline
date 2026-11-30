@@ -2414,8 +2414,8 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
     min-height: 3rem;
   }
 
-  /* The hint stays for a screen reader but takes no room; "Date" and "Time" stay as accessible names under the Due legend. */
-  :is(.task-edit, .task-subadd) .field-hint,
+  /* "Date" and "Time" stay as accessible names under the Due legend; the hint stays visible, so everyone reads that the
+     due is optional. */
   :is(.task-edit, .task-subadd) .when-part label {
     position: absolute;
     width: 1px;
@@ -3802,16 +3802,17 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   }
 
   .search.search-filters .field {
-    flex: 0 1 12rem;
+    flex: 0 1 11rem;
   }
 
   .search.search-filters .field.field-status {
-    flex: 0 1 20rem;
+    flex: 0 1 18rem;
     min-width: 18rem;
   }
 
+  /* Sized so the search box, three selects and the button share one row in a 67rem column (a 1440px window). */
   .search.search-filters .field.field-grow {
-    flex: 1 1 14rem;
+    flex: 1 1 12rem;
   }
 }
 

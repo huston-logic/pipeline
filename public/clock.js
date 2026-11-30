@@ -70,6 +70,8 @@
     e.preventDefault();
     close();
   });
+  // A turned phone or a zoom changes the corner's height.
+  addEventListener("resize", room);
   document.addEventListener("board:changed", closable);
   document.addEventListener("board:changed", watch);
   watch();

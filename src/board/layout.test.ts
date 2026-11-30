@@ -73,7 +73,7 @@ test("on a campaign page the hidden Marketing tab is current and so is More, for
   const css = readFileSync(new URL("../../public/board.css", import.meta.url), "utf8");
   const wide = css.slice(css.lastIndexOf(".nav-wide-only {\n    display: list-item;"));
   assert.match(wide, /\.nav-main a\.is-current-phone \{[^}]*background: none;/, "from 60rem the More tab does not show as current");
-  assert.match(css, /\.more-phone-only \{\s*display: none;/, "the More page's Marketing card is hidden from 60rem");
+  assert.match(css, /\.more-list > \.more-phone-only \{\s*display: none;/, "the More page's Marketing card is hidden from 60rem");
 });
 
 test("the stylesheet draws grouped choices as panels and keeps the More cards level", () => {
