@@ -106,8 +106,13 @@ export async function offersBackToLeads(db: Db, deal: { id: string; contactId: s
 }
 
 /** Archive deal on a live deal's page: one tap, undone from the corner. */
-export const archiveDealForm = (dealId: string, form: FormContext): Html =>
-  postForm("archive-form", `${dealHref(dealId)}/archive`, form, html`<button class="button button-quiet button-small" type="submit">Archive deal</button>`);
+export const archiveDealForm = (deal: { id: string; name: string }, form: FormContext): Html =>
+  postForm(
+    "archive-form",
+    `${dealHref(deal.id)}/archive`,
+    form,
+    html`<button class="button button-quiet button-small" type="submit">Archive deal<span class="visually-hidden">: ${deal.name}</span></button>`,
+  );
 
 /** Back to leads on a deal page: posting it without confirm=yes asks first. */
 export const backToLeadsForm = (dealId: string, form: FormContext): Html =>

@@ -321,7 +321,7 @@ test("Archive deal shows on a live deal's page, archives with ?change= and Undo,
   const env = devEnv(db);
   const page = await load(env, "/deals/dl_seed01");
   assert.match(page.body, /<form[^>]*action="\/deals\/dl_seed01\/archive"/);
-  assert.match(page.body, /class="button button-quiet button-small" type="submit">Archive deal<\/button>/);
+  assert.match(page.body, /class="button button-quiet button-small" type="submit">Archive deal<span class="visually-hidden">: Website refresh for Example Plumbing<\/span><\/button>/);
 
   const before = await auditCount(db);
   const done = await post(env, "/deals/dl_seed01/archive", {});
@@ -334,7 +334,7 @@ test("Archive deal shows on a live deal's page, archives with ?change= and Undo,
 
   const archived = await load(env, "/deals/dl_seed01");
   assert.match(archived.body, /This deal is archived\./);
-  assert.doesNotMatch(archived.body, /Archive deal<\/button>/);
+  assert.doesNotMatch(archived.body, /Archive deal/);
   assert.doesNotMatch(archived.body, /\/deals\/dl_seed01\/move/);
 
   const again = await post(env, "/deals/dl_seed01/archive", {});

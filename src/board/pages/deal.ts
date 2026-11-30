@@ -67,7 +67,7 @@ ${deal.archived ? html`<p class="note">This deal is archived.</p>` : ""}
 <p class="card-actions"><a href="${dealEditPath(deal.id)}">Edit deal</a></p>
 ${deal.archived ? "" : startTimerForm({ kind: "deal", id: deal.id }, form, name)}
 ${deal.archived ? "" : html`<div class="card-move">${moveForm({ id: deal.id, name, stageKey: stage.key }, stages, form)}</div>`}
-${deal.archived ? "" : html`<div class="card-return">${archiveDealForm(deal.id, form)}${backToLeads ? backToLeadsForm(deal.id, form) : ""}</div>`}
+${deal.archived ? "" : html`<div class="card-return">${archiveDealForm({ id: deal.id, name }, form)}${backToLeads ? backToLeadsForm(deal.id, form) : ""}</div>`}
 </div>`,
   );
 }
