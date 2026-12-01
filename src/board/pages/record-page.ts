@@ -34,6 +34,8 @@ export type RecordPageOptions = {
   below?: Html;
   /** More markup between the intro and the form, outside it (the template choice on Start a project: its own GET form). */
   above?: Html | "";
+  /** In a panel that stays on its page: the id the focus goes to once saved (postForm's `focusAfter`). */
+  focusAfter?: string;
 };
 
 export function recordFormPage(ctx: PageContext, options: RecordPageOptions): string {
@@ -53,6 +55,7 @@ ${group.after ?? ""}</div>`;
     body: html`<p class="back"><a href="${options.back.href}">${options.back.text}</a></p>
 <h1>${options.heading}</h1>
 <p class="lede">${options.lede}</p>
+<div data-panel-body>
 ${formErrorSummary(options.errors, specs, options.prefix)}
 ${anyOutside(options.shown) ? outsideNote() : ""}
 ${options.above ?? ""}${postForm(
@@ -66,7 +69,8 @@ ${cards}
 <a class="form-cancel" href="${options.cancel}">Cancel</a>
 </div>
 `,
-  { novalidate: true },
-)}${options.below ?? ""}`,
+  { novalidate: true, ...(options.focusAfter === undefined ? {} : { focusAfter: options.focusAfter }) },
+)}${options.below ?? ""}
+</div>`,
   });
 }

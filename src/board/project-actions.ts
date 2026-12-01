@@ -12,10 +12,10 @@ import { addProject, type ProjectPatch, updateProject } from "../services/projec
 import { moveTask } from "../services/subtasks.ts";
 import { addTask } from "../services/tasks.ts";
 import { taskSpecs } from "./task-forms.ts";
-import { type ActionContext, type ActionResult, asOwner, backTo, notFound, page, pageContext, redirect, redirectBack, refusal, refusedPage, type Route, stateOf } from "./action-kit.ts";
+import { type ActionContext, type ActionResult, asOwner, backTo, notFound, page, pageContext, redirect, redirectBack, refusal, refusedPage, type Route, stateOf, stayOr } from "./action-kit.ts";
 import type { PageContext } from "./context.ts";
 import { addTaskTo, logOn } from "./edit-actions.ts";
-import { projectHref } from "./parts.ts";
+import { contactHref, dealHref, projectHref } from "./parts.ts";
 import { projectEditPage } from "./pages/project-edit.ts";
 import { newInternalProjectPage, newProjectOfContactPage, newProjectOfDealPage, wonDeal } from "./pages/project-new.ts";
 import { projectEditPath, statusForm } from "./pages/project.ts";
@@ -40,7 +40,7 @@ async function saveStatus(ctx: ActionContext, id: string): Promise<ActionResult>
     return redirect(withChange(back, result.changeId));
   } catch (error) {
     const statuses = await statusChoices(ctx.db, project.status_key);
-    const form = statusForm(project.id, statuses, { csrf: ctx.csrf, here: back }, asked);
+    const form = statusForm(project.id, statuses, { csrf: ctx.csrf, here: back }, asked, false);
     return page(422, refusedPage(ctx, "The status wasn't saved", refusal(error, "project"), back, form, projectHref(project.id)));
   }
 }
@@ -103,7 +103,7 @@ async function addOfContact(ctx: ActionContext, id: string): Promise<ActionResul
   if (collected.errors.length > 0) return refused();
   try {
     const result = await addProject(asOwner(ctx, "add_project"), { ...(collected.input as FormInput), contact: contact.id, ...templateOf(ctx) });
-    return redirect(withChange(projectHref(result.projectId), result.changeId));
+    return stayOr(withChange(projectHref(result.projectId), result.changeId), withChange(contactHref(contact.id), result.changeId));
   } catch (error) {
     return refused([refusal(error, "project")]);
   }
@@ -123,7 +123,7 @@ async function addOfDeal(ctx: ActionContext, id: string): Promise<ActionResult> 
   try {
     const tasks = complete ? { completeOpenTasks: true } : move ? { moveOpenTasks: true } : {};
     const result = await addProject(asOwner(ctx, "add_project"), { ...(collected.input as FormInput), deal: deal.id, ...tasks, ...templateOf(ctx) });
-    return redirect(withChange(projectHref(result.projectId), result.changeId));
+    return stayOr(withChange(projectHref(result.projectId), result.changeId), withChange(dealHref(deal.id), result.changeId));
   } catch (error) {
     return refused([refusal(error, "project")]);
   }

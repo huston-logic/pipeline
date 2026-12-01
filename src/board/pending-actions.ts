@@ -7,7 +7,7 @@ import { UserError } from "../services/errors.ts";
 import { AGAIN, applyChanges, discardProposal } from "../services/proposals.ts";
 import { startProjectOffers } from "../services/won-offers.ts";
 import { updateSettings } from "../services/settings.ts";
-import { type ActionContext, type ActionResult, asOwner, notFound, page, redirect, refusedPage, type Route } from "./action-kit.ts";
+import { type ActionContext, type ActionResult, asOwner, notFound, page, redirect, refusedPage, type Route, stayOr } from "./action-kit.ts";
 import { PENDING_PATH } from "./pages/pending.ts";
 import { newProjectOfDealPath } from "./project-form.ts";
 import { withChange } from "./return-to.ts";
@@ -33,7 +33,8 @@ async function approve(ctx: ActionContext, id: string): Promise<ActionResult> {
     // One deal won and no live project: go on to Start a project, as moving a deal to Won does.
     const [won] = result.wonDeals;
     if (won !== undefined && result.wonDeals.length === 1 && (await startProjectOffers(ctx.db, [won])).length === 1) {
-      return redirect(withChange(newProjectOfDealPath(won), result.changeId));
+      const project = newProjectOfDealPath(won);
+      return stayOr(withChange(project, result.changeId), withChange(PENDING_PATH, result.changeId), project);
     }
     return redirect(withChange(PENDING_PATH, result.changeId));
   } catch (error) {

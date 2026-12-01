@@ -78,8 +78,9 @@ function closeForm(form: FormContext): Html {
 
 function changeNotice({ change, name }: Notice, form: FormContext): Html {
   const text = change.undone ? (name === null ? "Undone." : `Undone: ${name}`) : noticeText(change, name);
-  // In place only for changes the corner has a verb for (tasks and timers); any other page may now be stale, so it reloads.
-  const undo = change.undone || !canUndo(change) ? "" : undoForm(change.changeId, form, "corner-form", change.tool in VERBS);
+  // Always in place; for a change the corner has no verb for (not a task or timer) a page with no region but the corner
+  // may be stale, so it is marked `data-fresh` and live.js loads it.
+  const undo = change.undone || !canUndo(change) ? "" : undoForm(change.changeId, form, "corner-form", true, !(change.tool in VERBS));
   return html`<p class="corner-text">${text}</p>
 <div class="corner-actions">
 ${undo}${closeForm(form)}

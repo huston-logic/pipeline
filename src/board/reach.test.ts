@@ -132,7 +132,7 @@ test("one tap logs it: a POST form per channel to the subject's log route, with 
   for (const [key, type, summary, label, via] of expected) {
     assert.ok(
       deal.includes(
-        `<form class="reach-log-form" method="post" action="/deals/dl_seed01/log"><input type="hidden" name="csrf" value="${form.csrf}"><input type="hidden" name="return_to" value="/deals/dl_seed01"><input type="hidden" name="type" value="${type}"><input type="hidden" name="summary" value="${summary}">${via}<button class="button button-quiet reach-log-button" id="reach-log-${key}" type="submit">${label}</button></form>`,
+        `<form class="reach-log-form" method="post" action="/deals/dl_seed01/log" data-live><input type="hidden" name="csrf" value="${form.csrf}"><input type="hidden" name="return_to" value="/deals/dl_seed01"><input type="hidden" name="type" value="${type}"><input type="hidden" name="summary" value="${summary}">${via}<button class="button button-quiet reach-log-button" id="reach-log-${key}" type="submit">${label}</button></form>`,
       ),
       key,
     );

@@ -56,9 +56,11 @@ test("a card's Move to disclosure opens a labelled select; Won asks first; Cance
   await check(page, "write-move-open");
   await select.selectOption("won");
   await page.locator("details.move-details[open] button[type=submit]").click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("as Won?");
+  // The question takes the form's place on the same page (decision 0065).
+  await expect(page.locator("section.inline-panel").getByRole("heading", { level: 2 })).toContainText("as Won?");
   await check(page, "write-confirm");
-  await page.getByRole("link", { name: "Cancel" }).click();
+  await page.locator("section.inline-panel").getByRole("link", { name: "Cancel" }).click();
+  await expect(page.locator("section.inline-panel")).toHaveCount(0);
   await expect(page).toHaveURL(/\/pipeline$/);
 });
 
@@ -68,7 +70,7 @@ test("a refused move shows the reason and the form again", async ({ page }) => {
   await page.locator("details.move-details summary").last().click();
   // The deal's own stage is selected: moving there changes nothing, so the server refuses.
   await page.locator("details.move-details[open] button[type=submit]").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("The deal wasn't moved");
+  await expect(page.locator("section.inline-panel").getByRole("heading", { level: 2 })).toHaveText("The deal wasn't moved");
   await check(page, "write-refused");
 });
 
@@ -84,8 +86,9 @@ test("drag a card to the next column: it moves, the banner shows, and Undo puts 
   );
   const to = stages[stages.indexOf(from) + 1] ?? "";
   await drag(page, card, page.locator(`[data-board] [data-drop-stage="${to}"]`));
-  await expect(page).toHaveURL(/\/pipeline\?change=chg_/);
+  // The drop is in place: the address does not change (decision 0065).
   await expect(page.locator(`[data-deal="${dealId}"]`)).toHaveAttribute("data-stage", to);
+  await expect(page).toHaveURL(/\/pipeline$/);
   await check(page, "write-after-drag");
   // The change banner is in the status corner now, not under the heading.
   await page.locator(".corner-notice").getByRole("button", { name: /^Undo/ }).click();
@@ -95,13 +98,14 @@ test("drag a card to the next column: it moves, the banner shows, and Undo puts 
 
   // Dropping on Won goes through the same confirm step as the form.
   await drag(page, page.locator(`[data-deal="${dealId}"]`), page.locator('.closed [data-drop-stage="won"]'));
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("as Won?");
+  await expect(page.locator("section.inline-panel").getByRole("heading", { level: 2 })).toContainText("as Won?");
 });
 
 test("an Undo that would remove records asks first; Cancel goes back", async ({ page }) => {
   // The seeded change that added a task: undoing it would remove the task.
   await page.goto("/changes");
   await page.getByRole("button", { name: "Undo change chg_seed00000012" }).click();
+  // The Undo buttons on Changes are plain forms (only the corner's post in place), so this question is its own page.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Undo this change?");
   await expect(page.locator(".lede")).toContainText("It removes 1 task.");
   await check(page, "write-undo-confirm");

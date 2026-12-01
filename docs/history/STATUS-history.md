@@ -208,6 +208,38 @@ Changes to scope, product or a decision since run 3, one line each:
 - 2026-11-25, run 9, "Projects": core, data and the AI app (#82); the board pages (#83); exports, acceptance 35 to 38 and the final-review fixes.
 - 2026-11-25, run 10, "Projects, finished": projects shaped by the owner (#87); sub-tasks (#88); AI task plans (#89); project templates (#90); approve on the board and the closing docs (#91).
 
+## Run 13, UX audit, then the cleanup list (2026-11-30)
+
+Plan: `docs/superpowers/plans/2026-11-30-run13-ux-audit-cleanup.md`. Decision 0063, no migration, no new dependency. Before and after screenshots: the last section of docs/audits/2026-11-30-ux-audit.md. Run 12 is in the history file.
+
+The cleanup list: C1 (delete a deal) not built in run 13; Archive deal followed (0064); C2 (the notice closes) built as a Close button; C3 ("tied to" on Today) built; C4 (column headers) already true for all 21 tables, and task lists got a header line; C5 (task notes) already covered by run 12's Description.
+
+| PR | What | Work window (PST) | Commits | Checks | CI |
+|---|---|---|---|---|---|
+| A #97 | the audit, its screenshots, the plan | about 12:50 to 13:31 (opened), merged 13:33 | 1 | check:fast on commit; full check before push | 2 min; all 6 green first time (docs only, so the audits skipped their slow steps) |
+| B #98 | the fixes B1 to B6, review fixes, closing docs | 13:35 to open | 11, and one merge of main | check:fast per commit; full check before push; local a11y 459 passed; five code reviews, one security review, one accessibility review | 13 min; all green first time |
+
+Judgment calls (one line each):
+- The brief did not say "autonomous run" in those words, but said the audit PR should open "while the rest runs", so the run did not wait for plan approval. (cost: none if that was meant)
+- The audit's 19 screenshots (3.2 MB, fake seed data) are committed so it reads on GitHub; 10 after shots (1.8 MB) were added. (cost: repo size)
+- C1 read strictly: neither a delete nor an owner's "Archive deal" was built. (cost: one more round with Grant)
+- C2 is a Close button, not a timer: an Undo that vanishes is easy to miss. (cost: small, a few lines in `clock.js`)
+- A person in "tied to" is a Lead or a Contact; Client and Partner read as Contact. (cost: small)
+- The header line shows on Today's first group only, and not on a project's Done list. (cost: small)
+- Task rows lay out by their list's width (46rem, 56rem with sub-tasks), not the window's. (cost: small)
+- Add forms for tasks are no longer `novalidate`; edit and record forms still are. (cost: small)
+- The last 404 runs the sign-in check only for a request that could be signed in. (cost: none noted)
+- Filters apply at once by markup alone; the whole `main` is swapped, so typed search text is applied too. (cost: small)
+- The scroll cue for phone tables (F7 a) was not built: it needs a gradient or a script. (cost: small once allowed)
+- Record forms keep their 20px field gap: the audit's "uneven gaps" could not be reproduced in the stylesheet. (cost: none)
+- Brainstorming was skipped: the brief was the spec. (cost: none noted)
+
+Queued:
+- Two quick changes of one filter select can land out of order (`live.js` has no sequence check; it is 55 bytes under its cap).
+- The project page's Add task line still hides its Due hint from sighted users (run 12); the row forms now show it.
+- The phone's stage links on Today still take two 44px rows; closing the space means links under 44px.
+- From run 12, still open: linkify and trailing punctuation; More marked current on `/campaigns` at wide widths; the Lighthouse list is unchanged at 22 routes.
+
 ## Run 12, App layout and ease of use (2026-11-26 to 27)
 
 Plan: `docs/superpowers/plans/2026-11-26-run12-layout-ease.md`. Decision 0062, migrations 0026 to 0029, no new dependency. The brief was complete. Run 11 is in the history file.

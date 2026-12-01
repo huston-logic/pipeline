@@ -60,11 +60,12 @@ const navOf = (body: string) => /<nav class="app-nav"[\s\S]*?<\/nav>/.exec(body)
 /** The one script the board ships (decision 0014), loaded only by the pipeline's board view. */
 // Opening tags only: any extra or inline script still shows up as another (or a different) opening tag.
 const BOARD_JS = '<script src="/board.js" defer>';
-/** Every signed-in page also loads /live.js and /clock.js (decision 0062). */
+/** Every signed-in page also loads /live.js, /clock.js and /panel.js (decisions 0062, 0065). */
 const LIVE_JS = '<script src="/live.js" defer>';
 const CLOCK_JS = '<script src="/clock.js" defer>';
+const PANEL_JS = '<script src="/panel.js" defer>';
 const scriptsOf = (body: string) => [...body.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]);
-const withoutLive = (body: string) => body.replace(`${LIVE_JS}</script>\n${CLOCK_JS}</script>\n`, "");
+const withoutLive = (body: string) => body.replace(`${LIVE_JS}</script>\n${CLOCK_JS}</script>\n${PANEL_JS}</script>\n`, "");
 const cardTitles = (body: string) => [...body.matchAll(/<h2 class="card-title">([\s\S]*?)<\/h2>/g)].map((m) => m[1] ?? "");
 
 function assertPage(body: string, path: string) {
@@ -76,7 +77,7 @@ function assertPage(body: string, path: string) {
   // /board.js: dragging on the pipeline board, the phone actions and Copy prompt on deal and contact pages (decision 0021).
   // /deals/new and /contacts/new are the Add a deal and Add contact forms, not record pages.
   const scripted = path === "/pipeline" || /^\/deals\/(?!new$)[^/]+$/.test(path) || /^\/contacts\/(?!new$)[^/]+$/.test(path) || path.startsWith("/timer/done") || path.startsWith("/timer/notes");
-  assert.deepEqual(scriptsOf(body), scripted ? [LIVE_JS, CLOCK_JS, BOARD_JS] : [LIVE_JS, CLOCK_JS], `${path}: scripts`);
+  assert.deepEqual(scriptsOf(body), scripted ? [LIVE_JS, CLOCK_JS, PANEL_JS, BOARD_JS] : [LIVE_JS, CLOCK_JS, PANEL_JS], `${path}: scripts`);
   assert.doesNotMatch(body, /\sstyle=/i, `${path}: no inline styles (the CSP refuses them)`);
 }
 
@@ -211,7 +212,7 @@ test("the pipeline page lists open deals by stage, each stage with its count and
 });
 
 const moveForms = (body: string) =>
-  [...body.matchAll(/<form class="move" method="post" action="\/deals\/([^/"]+)\/move">([\s\S]*?)<\/form>/g)].map((m) => ({
+  [...body.matchAll(/<form class="move" method="post" action="\/deals\/([^/"]+)\/move"(?: data-live data-after="move(?:-sum)?-[^"]+")?>([\s\S]*?)<\/form>/g)].map((m) => ({
     id: m[1] ?? "",
     inner: m[2] ?? "",
   }));
@@ -240,7 +241,7 @@ test("the pipeline board: one column per open stage in order, with its count and
     ["not_now", "Not now", "0 deals"],
   ]);
   assert.doesNotMatch(main, /Salon booking site/, "closed deals are not cards");
-  assert.deepEqual(scriptsOf(body), [LIVE_JS, CLOCK_JS, BOARD_JS]);
+  assert.deepEqual(scriptsOf(body), [LIVE_JS, CLOCK_JS, PANEL_JS, BOARD_JS]);
 });
 
 test("pipeline cards show title, contact, value and next date, overdue in words, and a Move to form that works without JavaScript", async () => {
@@ -256,7 +257,7 @@ test("pipeline cards show title, contact, value and next date, overdue in words,
   const pat = forms.find((form) => form.id === "dl_seed01")?.inner ?? "";
   assert.match(pat, /<input type="hidden" name="csrf" value="[A-Za-z0-9_-]{43}"><input type="hidden" name="return_to" value="\/pipeline">/);
   // On a card the form sits under a native disclosure (no script needed), so its label is read, not shown.
-  assert.match(main, /data-deal="dl_seed01"[\s\S]*?<details class="move-details">\n<summary>Move to another stage<span class="visually-hidden">: Website refresh for Example Plumbing<\/span><\/summary>\n<form class="move" method="post" action="\/deals\/dl_seed01\/move">/);
+  assert.match(main, /data-deal="dl_seed01"[\s\S]*?<details class="move-details">\n<summary id="move-sum-dl_seed01">Move to another stage<span class="visually-hidden">: Website refresh for Example Plumbing<\/span><\/summary>\n<form class="move" method="post" action="\/deals\/dl_seed01\/move" data-live data-after="move-sum-dl_seed01">/);
   assert.match(pat, /<label class="move-label visually-hidden" for="move-dl_seed01">Move to<span class="visually-hidden"> \(Website refresh for Example Plumbing\)<\/span><\/label>/);
   assert.match(pat, /<select id="move-dl_seed01" name="stage">/);
   const options = [...pat.matchAll(/<option value="([a-z_]+)"( selected)?>([^<]+)<\/option>/g)].map((m) => [m[1], m[2] === " selected", m[3]]);

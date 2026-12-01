@@ -33,7 +33,13 @@ export interface ActionContext {
   secure: boolean;
 }
 
-export type ActionResult = { kind: "redirect"; location: string; headers?: Record<string, string> } | { kind: "page"; status: 200 | 404 | 422; body: string };
+/**
+ * `stay` (a board path with `?change=`) and `panel` (a board path) ride only on a live post's 204, as X-Stay and X-Panel
+ * (decision 0062): the script stays on the page it is on and opens `panel`. The 303 never carries them.
+ */
+export type ActionResult =
+  | { kind: "redirect"; location: string; headers?: Record<string, string>; stay?: string; panel?: string }
+  | { kind: "page"; status: 200 | 404 | 422; body: string };
 
 /** The anchors a form's hidden `at` field may name: the row to come back to (a plain id-like word). */
 export const AT_PATTERN = /^[a-z][a-z0-9_-]{0,80}$/;
@@ -52,6 +58,14 @@ export type Route = { path: RegExp; handle: (ctx: ActionContext, id: string) => 
 export const asOwner = (ctx: ActionContext, tool: string): Ctx => ({ db: ctx.db, now: ctx.now, actor: "owner", tool });
 
 export const redirect = (location: string): ActionResult => ({ kind: "redirect", location });
+
+/** A redirect to `location` that a live post may answer instead with `stay` (and open `panel`). Built from ids and fixed paths. */
+export const stayOr = (location: string, stay: string, panel?: string): ActionResult => ({
+  kind: "redirect",
+  location,
+  stay,
+  ...(panel === undefined ? {} : { panel }),
+});
 
 /** A redirect back to where the form was, at the row it came from: `#<at>` when the form posted a valid `at`. */
 export function redirectBack(ctx: ActionContext, location: string): ActionResult {
@@ -110,8 +124,10 @@ export function refusedPage(ctx: ActionContext, title: string, message: string, 
     frame: frameFor(ctx),
     body: html`<h1>${title}</h1>
 <p class="lede refusal">${message}</p>
+<div data-panel-body>
 ${form === "" ? "" : html`<div class="card refused-form">${form}</div>`}
-<p class="back-link"><a href="${back}">Back to the page</a></p>`,
+<p class="back-link"><a href="${back}">Back to the page</a></p>
+</div>`,
   });
 }
 
@@ -123,7 +139,9 @@ export function refusedFormPage(ctx: ActionContext, title: string, form: Html, b
     current,
     frame: frameFor(ctx),
     body: html`<h1>${title}</h1>
+<div data-panel-body>
 ${form}
-<p class="back-link"><a href="${back}">Back to the page</a></p>`,
+<p class="back-link"><a href="${back}">Back to the page</a></p>
+</div>`,
   });
 }
