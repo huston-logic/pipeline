@@ -178,11 +178,12 @@ test("undo of an entry", async () => {
   const archived = await updateTimeEntry(ctxFor(db, "update_time_entry"), added.entryId, { archived: true });
   assert.match(archived.summary, /^Archived time entry te_[a-z2-7]{12} \(30 min, Design, /);
   await assert.rejects(updateTimeEntry(ctxFor(db, "update_time_entry"), added.entryId, { minutes: 20 }), /is archived\. Restore it first \(archived false\)\./);
+  // The add itself can't be undone while a later change stands; once each was undone, or none was made, it can.
+  await assert.rejects(undo(added.changeId), /time entry te_[a-z2-7]{12} changed since/);
   await undo(archived.changeId);
   assert.equal((await entry(db, added.entryId))?.archived, 0);
-
-  // The add itself can't be undone once the entry changed since; a fresh one can.
-  await assert.rejects(undo(added.changeId), /time entry te_[a-z2-7]{12} changed since/);
+  assert.match((await undo(added.changeId)).summary, /^Undid chg_[a-z0-9]{12}: Removed time entry te_/);
+  assert.equal(await entry(db, added.entryId), null);
   const fresh = await addTimeEntry(ctxFor(db), { startedAt: "2026-11-19T09:00", minutes: 15 });
   assert.match((await undo(fresh.changeId)).summary, /^Undid chg_[a-z0-9]{12}: Removed time entry te_/);
   assert.equal(await entry(db, fresh.entryId), null);
