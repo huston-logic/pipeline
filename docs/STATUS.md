@@ -98,7 +98,7 @@ The target: a new lead to a started project took 9 page loads on main and takes 
 | PR | What | Work window (PST) | Commits | Checks | CI |
 |---|---|---|---|---|---|
 | Archive deal #99 | the button, its service, decision 0064 | 14:35 to 14:53 (opened), merged 15:05 | 3 | check:fast per commit; full check before push; local a11y 459 passed; one code and one accessibility review | 12 min; all green first time |
-| Run 14 (this PR) | scripts, panels, regions, live forms, tests, docs | 14:54 to 15:00, paused for usage, 18:32 to open | 8 | check:fast per commit; full check before push; local a11y 475 passed; two code, two security and one accessibility review | not known when this was written |
+| Run 14 (this PR) | scripts, panels, regions, live forms, tests, docs | 14:54 to 15:00, paused for usage, 18:32 to open | 8 | check:fast per commit; full check before push; local a11y 475 passed; three code, two security and one accessibility review | not known when this was written |
 
 Judgment calls (one line each):
 - A project started from a deal or a person stays on that page with scripts on; before, its own page opened. (cost: small, drop `stay`)
