@@ -34,6 +34,8 @@ export type RecordPageOptions = {
   below?: Html;
   /** More markup between the intro and the form, outside it (the template choice on Start a project: its own GET form). */
   above?: Html | "";
+  /** In a panel that stays on its page: the id the focus goes to once saved (postForm's `panelAfter`). */
+  panelAfter?: string;
 };
 
 export function recordFormPage(ctx: PageContext, options: RecordPageOptions): string {
@@ -67,7 +69,7 @@ ${cards}
 <a class="form-cancel" href="${options.cancel}">Cancel</a>
 </div>
 `,
-  { novalidate: true },
+  { novalidate: true, ...(options.panelAfter === undefined ? {} : { panelAfter: options.panelAfter }) },
 )}${options.below ?? ""}
 </div>`,
   });

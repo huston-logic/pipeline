@@ -64,6 +64,8 @@
     clear();
     if (!select || !form) return;
     select.value = stage;
+    // After a drop the page stays where it is: the focus goes to the notice, not down to the moved card.
+    form.removeAttribute("data-after");
     if (select.value === stage) form.requestSubmit();
   });
 

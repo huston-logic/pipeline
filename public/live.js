@@ -68,6 +68,7 @@
       .filter((cur) => !cur.hasAttribute("data-keep") || (!auto && cur.contains(form)))
       .map((cur) => [cur, next.find((x) => x.dataset.region === cur.dataset.region)]);
     if (board.leave) board.leave(form);
+    document.title = doc.title;
     for (const [cur, n] of pairs) {
       if (!n) continue;
       if (cur.dataset.region === "corner") swapCorner(cur, n);

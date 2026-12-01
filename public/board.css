@@ -1616,6 +1616,48 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
   flex-basis: auto;
 }
 
+/* A panel (decision 0065): a page's form opened on the page the owner is on, or a question where its form was. */
+.inline-panel {
+  clear: both;
+  margin: 1rem 0 1.5rem;
+}
+
+section.inline-panel > h2 {
+  margin: 0 0 0.25rem;
+}
+
+/* The focus goes to the heading, which is not a control: the ring shows for a keyboard, not for a tap. */
+.inline-panel > h2:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.inline-panel > .lede {
+  margin: 0 0 1rem;
+  font-size: 1.0625rem;
+}
+
+.inline-panel .confirm-actions {
+  margin-top: 0;
+}
+
+/* Inside a card the panel needs no card of its own. */
+.card .inline-panel {
+  margin-bottom: 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--divider);
+}
+
+.card .inline-panel > h2 {
+  font-size: 1.125rem;
+}
+
+.card .inline-panel :is(.form-card, .refused-form, .choice-panel) {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
 /* ---------- Editing (decision 0018) ---------- */
 
 /* Add a deal and Add a lead under a page's lede (decision 0028). */
@@ -3851,7 +3893,8 @@ html:has(.corner-chip, .corner-notice:not(:empty)) {
     animation: arrive var(--motion-fast) var(--ease);
   }
 
-  details[open] > :not(summary) {
+  details[open] > :not(summary),
+  .inline-panel {
     animation: unfold var(--motion-fast) var(--ease);
   }
 

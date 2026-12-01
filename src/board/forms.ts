@@ -24,7 +24,7 @@ export function postForm(
   action: string,
   form: FormContext,
   inner: Html,
-  options: { novalidate?: boolean; multipart?: boolean; live?: LiveOptions } = {},
+  options: { novalidate?: boolean; multipart?: boolean; live?: LiveOptions; /** Where the focus goes when the form is sent from a panel (panel.js) and stays on the page. */ panelAfter?: string } = {},
 ): Html {
   const novalidate = options.novalidate ? html` novalidate` : "";
   const enctype = options.multipart ? html` enctype="multipart/form-data"` : "";
@@ -32,7 +32,8 @@ export function postForm(
   const fresh = live?.fresh ? html` data-fresh` : "";
   const marks = live === undefined ? "" : live.after === undefined ? html` data-live${fresh}` : html` data-live data-after="${live.after}"${fresh}`;
   const at = live?.after === undefined ? "" : hidden(AT_FIELD, live.after);
-  return html`<form class="${className}" method="post" action="${action}"${marks}${enctype}${novalidate}>${formBasics(form)}${at}${inner}</form>`;
+  const panelAfter = options.panelAfter === undefined ? "" : html` data-after="${options.panelAfter}"`;
+  return html`<form class="${className}" method="post" action="${action}"${marks}${panelAfter}${enctype}${novalidate}>${formBasics(form)}${at}${inner}</form>`;
 }
 
 /** The form posts in place (public/live.js, decision 0062). `after` is the id the focus goes to, and, with scripts off, the page's #hash. */
