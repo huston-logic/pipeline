@@ -50,7 +50,7 @@ ${pairs([
 ])}
 ${contact.archived ? html`<p class="note">This contact is archived.</p>` : ""}
 ${reachActions(contact, subject, form)}
-<p class="card-actions"><a href="${contactEditPath(contact.id)}">Edit details</a></p>
+<p class="card-actions"><a id="edit-contact" data-panel href="${contactEditPath(contact.id)}">Edit details</a></p>
 ${contact.archived ? "" : startTimerForm({ kind: "contact", id: contact.id }, form, outside.has("name") ? `contact ${contact.id}` : contact.name)}
 </div>`,
   );
@@ -65,7 +65,7 @@ async function leadSection(contact: ContactRow, tz: string, form: FormContext, l
   const line = statusLine(contact.lead_status, contact.lead_status_at, tz, labels);
   const controls = canQualify(contact)
     ? html`${await statusMenu(contact.id, contact.lead_status, form, labels)}
-<p class="lead-qualify"><a class="button" href="${qualifyPath(contact.id)}">Qualify</a></p>`
+<p class="lead-qualify"><a class="button" id="qualify" data-panel href="${qualifyPath(contact.id)}">Qualify</a></p>`
     : "";
   return section("lead-heading", "Lead", html`<div class="card lead-card">
 ${line}
@@ -104,7 +104,7 @@ function dealsSection(detail: ContactDetail): Html {
         ? empty("No deals yet.")
         : html`<ul class="cards cards-single">${detail.deals.map(dealCard)}</ul>`
     }
-${detail.contact.archived ? "" : html`<p class="section-action"><a href="${newDealPath(detail.contact.id)}">Add a deal</a></p>`}`,
+${detail.contact.archived ? "" : html`<p class="section-action"><a id="add-deal-of-contact" data-panel href="${newDealPath(detail.contact.id)}">Add a deal</a></p>`}`,
   );
 }
 
@@ -124,7 +124,7 @@ ${tag(project.statusLabel)}
 </li>`,
           )}</ul>`
     }
-${contact.archived ? "" : html`<p class="section-action"><a href="${newProjectOfContactPath(contact.id)}">Start a project</a></p>`}`,
+${contact.archived ? "" : html`<p class="section-action"><a id="start-project-of-contact" data-panel href="${newProjectOfContactPath(contact.id)}">Start a project</a></p>`}`,
   );
 }
 

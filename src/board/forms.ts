@@ -29,12 +29,17 @@ export function postForm(
   const novalidate = options.novalidate ? html` novalidate` : "";
   const enctype = options.multipart ? html` enctype="multipart/form-data"` : "";
   const { live } = options;
-  const marks = live === undefined ? "" : live.after === undefined ? html` data-live` : html` data-live data-after="${live.after}"`;
+  const fresh = live?.fresh ? html` data-fresh` : "";
+  const marks = live === undefined ? "" : live.after === undefined ? html` data-live${fresh}` : html` data-live data-after="${live.after}"${fresh}`;
   const at = live?.after === undefined ? "" : hidden(AT_FIELD, live.after);
   return html`<form class="${className}" method="post" action="${action}"${marks}${enctype}${novalidate}>${formBasics(form)}${at}${inner}</form>`;
 }
 
 /** The form posts in place (public/live.js, decision 0062). `after` is the id the focus goes to, and, with scripts off, the page's #hash. */
-export type LiveOptions = { after?: string };
+export type LiveOptions = {
+  after?: string;
+  /** The page may be stale after this post (a change with no region to swap): live.js loads it when the page has only the corner. */
+  fresh?: boolean;
+};
 
 export const AT_FIELD = "at";

@@ -53,6 +53,7 @@ ${group.after ?? ""}</div>`;
     body: html`<p class="back"><a href="${options.back.href}">${options.back.text}</a></p>
 <h1>${options.heading}</h1>
 <p class="lede">${options.lede}</p>
+<div data-panel-body>
 ${formErrorSummary(options.errors, specs, options.prefix)}
 ${anyOutside(options.shown) ? outsideNote() : ""}
 ${options.above ?? ""}${postForm(
@@ -67,6 +68,7 @@ ${cards}
 </div>
 `,
   { novalidate: true },
-)}${options.below ?? ""}`,
+)}${options.below ?? ""}
+</div>`,
   });
 }

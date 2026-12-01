@@ -59,7 +59,7 @@ test("the page is one column: head, facts, Add a task, Open tasks, Done and Note
   assert.match(body, /Permit pending\./);
   assert.match(body, /<a href="\/contacts\/ct_seed01">Pat Example<\/a>/);
   assert.match(body, /Sat Dec 5/);
-  assert.match(body, /<a class="button button-quiet button-small" href="\/projects\/pj_retro\/edit">Edit<span class="visually-hidden"> project<\/span><\/a>/);
+  assert.match(body, /<a class="button button-quiet button-small" id="edit-project" data-panel href="\/projects\/pj_retro\/edit">Edit<span class="visually-hidden"> project<\/span><\/a>/);
   assert.match(body, /Order anchors/);
   assert.match(body, /action="\/tasks\/[^"]*\/complete"/);
   assert.match(body, /<option value="on_hold">/);
@@ -70,7 +70,7 @@ test("the page is one column: head, facts, Add a task, Open tasks, Done and Note
 
 test("the head row has the name, the status tag and, on the right, Edit and Archive", async () => {
   const { body } = await load(devEnv(await projectDb()), "/projects/pj_retro");
-  assert.match(body, /<div class="project-head">\s*<h1>Retrofit<\/h1>\s*<span class="tag">Active<\/span>[^]*?<div class="project-actions"><a class="button button-quiet button-small" href="\/projects\/pj_retro\/edit">Edit<span class="visually-hidden"> project<\/span><\/a>[^]*?action="\/projects\/pj_retro\/archive"[^]*?Archive<span class="visually-hidden"> project<\/span>/);
+  assert.match(body, /<div class="project-head" data-panel-spot>\s*<h1>Retrofit<\/h1>\s*<span class="tag">Active<\/span>[^]*?<div class="project-actions"><a class="button button-quiet button-small" id="edit-project" data-panel href="\/projects\/pj_retro\/edit">Edit<span class="visually-hidden"> project<\/span><\/a>[^]*?action="\/projects\/pj_retro\/archive"[^]*?Archive<span class="visually-hidden"> project<\/span>/);
 });
 
 test("the facts are label and value pairs in the default order, with Choose facts and the status form at the end", async () => {

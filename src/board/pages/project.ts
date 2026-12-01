@@ -50,10 +50,10 @@ function archiveForm(project: ProjectDetail, form: FormContext): Html {
 /** The head: the name, the status tag (the `status` fact), and Edit and Archive on the right. */
 function headRow(project: ProjectDetail, form: FormContext, showStatus: boolean): Html {
   const status = project.archived ? `${project.statusLabel}, archived` : project.statusLabel;
-  return html`<div class="project-head">
+  return html`<div class="project-head" data-panel-spot>
 <h1>${labelled(project.name, project.untrusted_fields.includes("name"))}</h1>
 ${showStatus ? tag(status) : ""}
-<div class="project-actions"><a class="button button-quiet button-small" href="${projectEditPath(project.id)}">Edit<span class="visually-hidden"> project</span></a>${archiveForm(project, form)}</div>
+<div class="project-actions"><a class="button button-quiet button-small" id="edit-project" data-panel href="${projectEditPath(project.id)}">Edit<span class="visually-hidden"> project</span></a>${archiveForm(project, form)}</div>
 </div>`;
 }
 

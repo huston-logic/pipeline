@@ -17,13 +17,13 @@ export const canUndo = (change: Pick<ChangeItem, "undone" | "undoOf" | "tool">):
   !change.undone && change.undoOf === null && !(CAMPAIGN_FINAL_TOOLS as readonly string[]).includes(change.tool);
 
 /** The Undo button as its own form (in place when `live`, as in the corner). The hidden words tell a screen reader which change it undoes. */
-export function undoForm(changeId: string, form: FormContext, className: string, live = false): Html {
+export function undoForm(changeId: string, form: FormContext, className: string, live = false, fresh = false): Html {
   return postForm(
     className,
     undoAction(changeId),
     form,
     html`<button class="button button-quiet" type="submit">Undo<span class="visually-hidden"> change ${changeId}</span></button>`,
-    live ? { live: {} } : {},
+    live ? { live: fresh ? { fresh } : {} } : {},
   );
 }
 

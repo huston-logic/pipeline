@@ -64,7 +64,7 @@ ${pairs([
   ...customRows(deal.fields, labels, new Set()),
 ])}
 ${deal.archived ? html`<p class="note">This deal is archived.</p>` : ""}
-<p class="card-actions"><a href="${dealEditPath(deal.id)}">Edit deal</a></p>
+<p class="card-actions"><a id="edit-deal" data-panel href="${dealEditPath(deal.id)}">Edit deal</a></p>
 ${deal.archived ? "" : startTimerForm({ kind: "deal", id: deal.id }, form, name)}
 ${deal.archived ? "" : html`<div class="card-move">${moveForm({ id: deal.id, name, stageKey: stage.key }, stages, form)}</div>`}
 ${deal.archived ? "" : html`<div class="card-return">${archiveDealForm({ id: deal.id, name }, form)}${backToLeads ? backToLeadsForm(deal.id, form) : ""}</div>`}
@@ -81,7 +81,7 @@ function startOffer(brief: DealBrief): Html | "" {
     "start-project-heading",
     "Start a project?",
     html`<p>This deal is won. Start a project to track the work.</p>
-<p class="section-action"><a href="${newProjectOfDealPath(brief.deal.id)}">Start a project</a></p>`,
+<p class="section-action"><a id="start-project" data-panel href="${newProjectOfDealPath(brief.deal.id)}">Start a project</a></p>`,
   );
 }
 
@@ -99,12 +99,12 @@ ${tag(project.statusLabel)}
 </div>
 </li>`,
     )}</ul>
-${canStartProject(brief) ? html`<p class="section-action"><a href="${newProjectOfDealPath(brief.deal.id)}">Start another project</a></p>` : ""}`,
+${canStartProject(brief) ? html`<p class="section-action"><a id="start-another-project" data-panel href="${newProjectOfDealPath(brief.deal.id)}">Start another project</a></p>` : ""}`,
   );
 }
 
 function nextSection(brief: DealBrief): Html {
-  const edit = html`<p class="card-actions"><a href="${dealEditPath(brief.deal.id)}">${brief.next.step === null && brief.next.at === null ? "Set a next step" : "Change the next step"}</a></p>`;
+  const edit = html`<p class="card-actions"><a id="edit-next-step" data-panel href="${dealEditPath(brief.deal.id)}">${brief.next.step === null && brief.next.at === null ? "Set a next step" : "Change the next step"}</a></p>`;
   const { next, deal } = brief;
   const body =
     next.step === null && next.at === null

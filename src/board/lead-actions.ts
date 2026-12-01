@@ -177,7 +177,7 @@ function returnConfirmPage(ctx: ActionContext, deal: DealRow, back: string, labe
     frame: frameFor(ctx),
     body: html`<h1>Move back to leads?</h1>
 <p class="lede">This archives the deal and makes the person a lead again. Their notes, timeline and tasks stay. You can undo it.</p>
-${postForm(
+<div data-panel-body>${postForm(
   "confirm",
   returnAction(deal.id),
   { csrf: ctx.csrf, here: back },
@@ -187,7 +187,7 @@ ${postForm(
 <button class="button" type="submit">Move back to leads</button>
 <a class="confirm-cancel" href="${back}">Keep the deal</a>
 </div>`,
-)}`,
+)}</div>`,
   });
 }
 

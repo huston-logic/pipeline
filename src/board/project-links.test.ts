@@ -22,7 +22,7 @@ const personProject = (db: SqliteD1) =>
   db.exec(`INSERT INTO projects (id, name, contact_id, status_key, created_at, updated_at)
     VALUES ('pj_retro', 'Retrofit', 'ct_seed01', 'active', '2026-11-10T00:00:00.000Z', '2026-11-10T00:00:00.000Z')`);
 
-const OFFER = /<h2[^>]*>Start a project\?<\/h2>[^]*This deal is won\. Start a project to track the work\.[^]*<a href="\/deals\/dl_seed07\/projects\/new">Start a project<\/a>/;
+const OFFER = /<h2[^>]*>Start a project\?<\/h2>[^]*This deal is won\. Start a project to track the work\.[^]*<a id="start-project" data-panel href="\/deals\/dl_seed07\/projects\/new">Start a project<\/a>/;
 
 test("a won deal with no project offers Start a project, once, in the right column", async () => {
   const { body } = await load(devEnv(await projectDb()), "/deals/dl_seed07");
@@ -37,7 +37,7 @@ test("once the deal has a project, the offer is gone and Projects lists it with 
   dealProject(db);
   const { body } = await load(devEnv(db), "/deals/dl_seed07");
   assert.doesNotMatch(body, /Start a project\?/);
-  assert.match(body, /<h2[^>]*>Projects<\/h2>[^]*<a href="\/projects\/pj_deal">Retrofit<\/a>[^]*Active[^]*<a href="\/deals\/dl_seed07\/projects\/new">Start another project<\/a>/);
+  assert.match(body, /<h2[^>]*>Projects<\/h2>[^]*<a href="\/projects\/pj_deal">Retrofit<\/a>[^]*Active[^]*<a id="start-another-project" data-panel href="\/deals\/dl_seed07\/projects\/new">Start another project<\/a>/);
   assert.ok(body.indexOf(">Deal</h2>") < body.indexOf(">Projects</h2>"));
 });
 
@@ -79,14 +79,14 @@ test("the person page lists their projects and offers Start a project", async ()
   const db = await projectDb();
   personProject(db);
   const { body } = await load(devEnv(db), "/contacts/ct_seed01");
-  assert.match(body, /<h2[^>]*>Projects<\/h2>[^]*<a href="\/projects\/pj_retro">Retrofit<\/a>[^]*Active[^]*<a href="\/contacts\/ct_seed01\/projects\/new">Start a project<\/a>/);
+  assert.match(body, /<h2[^>]*>Projects<\/h2>[^]*<a href="\/projects\/pj_retro">Retrofit<\/a>[^]*Active[^]*<a id="start-project-of-contact" data-panel href="\/contacts\/ct_seed01\/projects\/new">Start a project<\/a>/);
   assert.ok(body.indexOf(">Deals</h2>") < body.indexOf(">Projects</h2>"));
 });
 
 test("a person with no project sees No projects yet. and the link; an archived person gets no link", async () => {
   const db = await projectDb();
   const { body } = await load(devEnv(db), "/contacts/ct_seed01");
-  assert.match(body, /<h2[^>]*>Projects<\/h2>[^]*No projects yet\.[^]*<a href="\/contacts\/ct_seed01\/projects\/new">Start a project<\/a>/);
+  assert.match(body, /<h2[^>]*>Projects<\/h2>[^]*No projects yet\.[^]*<a id="start-project-of-contact" data-panel href="\/contacts\/ct_seed01\/projects\/new">Start a project<\/a>/);
   db.exec("UPDATE contacts SET archived = 1 WHERE id = 'ct_seed01'");
   const archived = (await load(devEnv(db), "/contacts/ct_seed01")).body;
   assert.match(archived, /No projects yet\./);
