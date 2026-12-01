@@ -16,6 +16,8 @@ import { count, empty, region, when } from "../parts.ts";
 export const PENDING_PATH = "/pending";
 export const pendingAction = (id: string, verb: "approve" | "discard") => `${PENDING_PATH}/${encodeURIComponent(id)}/${verb}`;
 export const APPROVAL_PATH = "/pending/approval";
+/** The lists, or the line that says there are none: Discard has no notice, so the focus goes here and that is read. */
+const LISTS_ID = "pending-lists";
 
 const timeOnly = (iso: string, tz: string) => formatLocal(iso, tz).split(", ").at(-1) ?? iso;
 
@@ -83,7 +85,7 @@ function proposalCard(row: ProposalRow, name: string, form: FormContext, tz: str
 ${listBody(row.text)}
 <div class="confirm-actions">
 ${postForm("row-form", pendingAction(row.id, "approve"), form, html`<button class="button" type="submit">Approve<span class="visually-hidden"> the list from ${name}</span></button>`, { live: {} })}
-${postForm("row-form", pendingAction(row.id, "discard"), form, html`<button class="button button-quiet" type="submit" aria-describedby="discard-${row.id}">Discard<span class="visually-hidden"> the list from ${name}</span></button>`, { live: {} })}
+${postForm("row-form", pendingAction(row.id, "discard"), form, html`<button class="button button-quiet" type="submit" aria-describedby="discard-${row.id}">Discard<span class="visually-hidden"> the list from ${name}</span></button>`, { live: {}, focusAfter: LISTS_ID })}
 <p class="field-hint" id="discard-${row.id}">Discard throws this list away. It can't be undone, but your AI app can suggest it again.</p>
 </div>
 </li>`;
@@ -105,7 +107,10 @@ export async function pendingPage(ctx: PageContext): Promise<string> {
     frame: ctx,
     body: html`<h1>Pending changes</h1>
 <p class="lede">Lists of changes from your AI app. Nothing in a list is saved until you approve it.</p>
-${region("pending", rows.length === 0 ? empty("Nothing is waiting for you.") : html`<ul class="cards">${rows.map((row, i) => proposalCard(row, names[i] ?? "", form, tz))}</ul>`)}
+${region(
+  "pending",
+  html`<div id="${LISTS_ID}" tabindex="-1">${rows.length === 0 ? empty("Nothing is waiting for you.") : html`<ul class="cards">${rows.map((row, i) => proposalCard(row, names[i] ?? "", form, tz))}</ul>`}</div>`,
+)}
 ${region(
   "approval",
   html`<section class="section">

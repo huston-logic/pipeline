@@ -288,7 +288,7 @@ link.
 ### 7.19 Confirm and refused pages
 The confirm page (closing a deal, or an undo that removes records): the question as the h1 ("Mark … as Won?"), one lede line, then the primary button
 ("Mark as Won") and a Cancel link side by side, 44px tall. The refused page: an h1 saying what didn't happen, the
-service's message as the lede in `ink`, the form again in a card at most 28rem wide, and "Back to the page". Confirm, refused and Page not found pages are drawn in the copy's own frame (its name, monogram and tabs), like every other page (decision 0063).
+service's message as the lede in `ink`, the form again in a card at most 28rem wide, and "Back to the page". Confirm, refused and Page not found pages are drawn in the copy's own frame (its name, monogram and tabs), like every other page (decision 0063). With scripts on the question and the refusal show where the form was (7.26).
 
 ### 7.20 Record forms (`.record-form`, `.field`, `.error-summary`; decision 0018)
 Add a lead, Add a deal, a new deal for a contact, Qualify, Edit contact and Edit deal are pages: a "Back to …" link,
@@ -301,7 +301,7 @@ A value that came from outside has the "From outside" pill under its label, at i
 optional. Forms are `novalidate`: the server checks and answers. The quick add, Add task and Add a sub-task forms are the exception: their Title is `required` and the browser stops an empty one (decision 0063). A refused form: an error summary at the top, focused
 on load (white, 2px rust edge, `--r-card`, an h2 such as "2 things to fix", each message a rust link to its field), and
 above each wrong control its message in rust 600, with the control's edge 2px rust. The words carry the state, never
-colour alone.
+colour alone. With scripts on, Add, Edit, Qualify and Start a project open as panels on the page they are linked from (7.26).
 
 A grouped choice outside a card (Start from a template, Where AI changes are approved, People found) is a `fieldset.choice-panel`: white, 1px `--edge`, `--r-card`, 16px padding (20 from 40rem), its legend a 17px 600 label inside the box, at most 40rem wide.
 
@@ -391,6 +391,9 @@ a click or pushes the page down; it takes no focus and traps none, and tab order
 - No animation, nothing that disappears on its own other than the two-minute rule above. The notice's buttons wrap
   as a row with 8px gaps.
 
+### 7.26 Panel (`.inline-panel`; run 14)
+A page's form opened on the page, after its link's line, or a question or refusal where its form was. The panel's h2 takes the focus, then the lede at 17px, then the form. On the page itself a panel has no card of its own. Inside a card it has a `--divider` line above, an 18px heading, and its inner cards lose their border, padding and shadow. Cancel, "Back to the page" and Escape (when nothing was typed) close it and give the focus back. It opens with the 160ms fade (none under reduced motion).
+
 ## 8. Line art and icons
 
 Inline SVG in `src/board/icons.ts`, 24 × 24 viewBox, `stroke: currentColor`, stroke 1.75, round caps and joins, no
@@ -434,10 +437,10 @@ Checked at 375 and 1280px wide with no horizontal scroll (`npm run screenshots`)
 ## 12. Performance budget (the `lighthouse` check: 90 or higher on mobile, all four categories)
 
 - No font files, no images. Two small stylesheets (`/board.css` static, `/theme.css` from the Worker). Small scripts,
-  each under 3 KB gzipped and `defer`: `/live.js` and `/clock.js` on every signed-in page (decision 0062), `/board.js` on the
+  each under 3 KB gzipped and `defer`: `/live.js`, `/clock.js` and `/panel.js` on every signed-in page (decisions 0062, 0065), `/board.js` on the
   pipeline board, deal pages and contact pages (decision 0021), `/push.js` on Notifications (decision 0030); a page
   outside the sign-in has none.
-- Long lists load light: a task row's forms come inside a `<noscript>` for scripts off; with scripts on, `/live.js`
+- Long lists load light: a task row's forms come inside a `<noscript>` for scripts off; with scripts on, `/panel.js`
   fetches them from `/tasks/<id>/actions` when the row opens (Today with the demo seed is about 1,650 elements with scripts on). No script changes the layout after the first
   paint: Today's Sort and filter is sent closed and shown from 40rem by `::details-content`.
 - The glow is one CSS radial gradient; no `filter`, no `backdrop-filter`.

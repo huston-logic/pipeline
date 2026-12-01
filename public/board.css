@@ -791,9 +791,9 @@ ol.panel {
   gap: 0.5rem 0.75rem;
 }
 
-.deal-columns > div > section:first-child h2,
-.deal-columns > div > [data-region]:first-child > section:first-child h2,
-.deal-columns > div > [data-region]:first-child:empty + [data-region] > section:first-child h2 {
+.deal-columns > div > section:first-child > h2,
+.deal-columns > div > [data-region]:first-child > section:first-child > h2,
+.deal-columns > div > [data-region]:first-child:empty + [data-region] > section:first-child > h2 {
   margin-top: 1.5rem;
 }
 
@@ -812,10 +812,10 @@ ol.panel {
   font-weight: 600;
 }
 
-.detail-columns > div > section:first-child h2,
-.detail-columns > div > [data-region]:first-child > section:first-child h2,
-.detail-columns > div > [data-region]:first-child:empty + [data-region] > section:first-child h2,
-.detail-columns > div > [data-region]:first-child:empty + section h2 {
+.detail-columns > div > section:first-child > h2,
+.detail-columns > div > [data-region]:first-child > section:first-child > h2,
+.detail-columns > div > [data-region]:first-child:empty + [data-region] > section:first-child > h2,
+.detail-columns > div > [data-region]:first-child:empty + section > h2 {
   margin-top: 1.5rem;
 }
 

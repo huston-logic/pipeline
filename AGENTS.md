@@ -52,7 +52,7 @@ hooks and the commands are in `CLAUDE.md`.
   `UPLOAD_MAX_BYTES` (1 MB plus 64 KB) before it is parsed, and the CSRF token is read from its form part. A handler calls the same service function as the matching MCP tool (actor `owner`, tool = that
   tool's name), never SQL of its own, so every edit is audited and undoable; it answers 303 to the form's `return_to`
   (checked by `src/board/return-to.ts`) with `?change=<id>`, which the page shows in the change banner with an Undo
-  button. A `UserError` is a 422 page with the message. Closing a deal (Won, Lost, Not now), and an Undo that would
+  button. A redirect may also carry `stay` and `panel`, sent as `X-Stay` and `X-Panel` only on the 204 for a live form (with scripts off the 303 is as before; decision 0065). A `UserError` is a 422 page with the message. Closing a deal (Won, Lost, Not now), and an Undo that would
   remove records, ask for confirmation first. Forms use `postForm`/`formBasics` from `src/board/forms.ts`.
 - **Board forms** (decision 0018): the editing routes are in `src/board/edit-actions.ts` (listed in the same table);
   shared handler pieces are in `src/board/action-kit.ts`. Record forms are built from specs (`src/board/record-form.ts`)
@@ -63,8 +63,8 @@ hooks and the commands are in `CLAUDE.md`.
   stored one, because `update_contact` marks every field it sets as the owner's. Never build an edit patch from every
   posted field. Record forms are `novalidate` (the server checks; outside data can break the browser's rules). The quick add, Add task and Add a sub-task forms are not: their Title is `required` (decision 0063). A
   refused form is a 422 with the values kept. Dates are a date plus an optional time, read in the owner's timezone.
-- **Browser JavaScript** (decisions 0014, 0062): only first-party files from `public/`, loaded with `defer`, as
-  progressive enhancement. `renderPage` loads `/live.js` and `/clock.js` on every page that has a `frame` (signed in), and also
+- **Browser JavaScript** (decisions 0014, 0062, 0065): only first-party files from `public/`, loaded with `defer`, as
+  progressive enhancement. `renderPage` loads `/live.js`, `/clock.js` and `/panel.js` (after `clock.js`, decision 0065) on every page that has a `frame` (signed in), and also
   `/board.js` or `/push.js` when the page passes `script` (`true` or `"push"`). Every action must also work as a plain
   form with JavaScript off, except turning notifications on, which needs the browser (the page then says so in one
   line). No framework, no build step, no third-party code, no eval, never `innerHTML`/`outerHTML`, each file at most
@@ -73,15 +73,15 @@ hooks and the commands are in `CLAUDE.md`.
   page to load in `X-Location` instead of the 303 (a followed redirect is upgraded to https and fails on a plain-http
   local board, `liveDone` in `src/http/respond.ts`), `live.js` fetches that page, and, when it is the page already
   open, swaps its `[data-region]` parts (`DOMParser`, `replaceWith`, `replaceChildren`; the
-  corner's live region keeps its element); any refusal, other page or odd answer falls back to the plain post. It also
-  runs the discard confirm and `data-autosubmit` filters (the selects on Leads, Contacts and Projects use the same hook: markup only; the form's `data-count-text` is what the corner says, and a list cut short says "the first N of M", `shownText` in `src/board/view-parts.ts`), and fills a task row's forms: `src/board/task-row.ts` sends
+  corner's live region keeps its element); a refusal shows that page's `[data-panel-body]` where the form was (decision 0065); another page or an odd answer falls back to the plain post. It also
+  runs `data-autosubmit` filters (the selects on Leads, Contacts and Projects use the same hook: markup only; the form's `data-count-text` is what the corner says, and a list cut short says "the first N of M", `shownText` in `src/board/view-parts.ts`), and the row forms moved to `public/panel.js` (decision 0065), which fills a task row's forms: `src/board/task-row.ts` sends
   them inside a `<noscript>` (drawn as they are with scripts off, one text node with them on, never read), and opening
   the row fetches the same forms from `GET /tasks/<id>/actions?tree=&up=&down=&back=` (`src/board/pages/task-actions.ts`,
   not in `boardRoutes`; `back` checked by `boardReturnPath`) and imports its `[data-region^="actions-"]` children, so a
   long list loads light. Only a fetched response is ever parsed as markup, never text read from the page (CodeQL
   `js/xss-through-dom`). `public/clock.js` runs the timer clock, the Time logged note's expiry, the notice's Close (`form[data-corner-close]`, a GET form without scripts) and the corner's scroll
-  room (`--corner-h`); live.js sends it `board:changed` after it changes the page. Nothing is closed, opened or moved after the first paint (a
-  layout shift); a disclosure that differs by width is styled (`::details-content`). It never pushes `history` (only a filter's `replaceState`). After a swap, focus goes to the
+  room (`--corner-h`) and the discard question (decision 0065); live.js sends it `board:changed` after it changes the page. Nothing is closed, opened or moved after the first paint (a
+  layout shift); a disclosure that differs by width is styled (`::details-content`). It never pushes `history` (only a filter's `replaceState`). Record pages mark each part an action can change as a `data-region`, drawn even when empty (decision 0065); a region with a form the owner may be typing in has `data-keep`, and only its own form swaps it. A link with `data-panel` (Add a lead, Add a deal, Add contact, Qualify, Edit, Start a project) opens its page's `[data-panel-body]` as a panel, with the page's h1 as the panel's h2; a panel with typed text is never replaced, and opening another one puts the focus on it. `X-Stay` keeps the owner on the page after a live action and `X-Panel` names the panel to open. `data-fresh` marks the one corner Undo that still loads the page: a change outside tasks and timers on a page with no region but the corner. Page reads are numbered, so an older answer never replaces a newer one. After a server error or no answer the script never posts the form again: it says "Couldn't save. Check your connection and try again." and keeps the page. After a swap, focus goes to the
   form's `data-after` element, the control's old id, the corner notice (`tabindex="-1"`), then `main`, never the timer chip. `public/board.js`: drag a pipeline card to another stage, which
   submits the card's Move to form; on deal and contact pages, after Call, Text or Email, focus the matching one-tap
   Log button, and Copy prompt for Ask Claude (decision 0021). `public/push.js` (Notifications page only, decision

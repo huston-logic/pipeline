@@ -147,9 +147,9 @@
     if (opened && opened.el === el) opened.dirty = true;
   });
 
-  // Escape closes a panel nothing was typed in.
+  // Escape closes a panel nothing was typed in (in a select it only closes the select's own list).
   document.addEventListener("keydown", (e) => {
-    const el = e.key === "Escape" && e.target.closest(".inline-panel");
+    const el = e.key === "Escape" && !e.defaultPrevented && e.target.tagName !== "SELECT" && e.target.closest(".inline-panel");
     if (el && !("dirty" in el.dataset)) close(el, true);
   });
 

@@ -117,6 +117,7 @@
       }).catch(() => null);
       // No answer, or a server error, which may have come after the write: never sent again by itself.
       if (!sent || sent.status >= 500) return note("Couldn't save. Check your connection and try again.");
+      if (sent.redirected) return location.reload();
       // Not 204: nothing was written (a refusal, a question): panel.js shows it here, else the plain post does.
       if (sent.status !== 204) {
         text = await sent.text().catch(() => "");
