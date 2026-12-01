@@ -19,7 +19,7 @@ Add a line here for every new decision (`npm run check:process` fails on a decis
 - [0006](0006-production-auth.md) Production sign-in: Cloudflare Access guards the board and `/api`; `/mcp` uses OAuth with Access upstream, so one identity covers both.
 - [0007](0007-update-mechanism.md) Many copies: provisioning, the update command, import and export: only the owner's own login reaches client accounts, so no client credential or identifier is stored outside it. (partly replaced by 0054)
 - [0008](0008-data-layer.md) Data layer details (schema, test database, dev seed, clock changes): tests that run the real SQL catch constraint and query mistakes that mocks would hide.
-- [0009](0009-change-records-and-undo.md) Change records and undo: one write function means no write can skip the audit row or the guard, and undo needs no per-tool code.
+- [0009](0009-change-records-and-undo.md) Change records and undo: one write function means no write can skip the audit row or the guard, and undo needs no per-tool code. (partly replaced by 0066)
 - [0010](0010-rules-engine.md) The rules engine: pure functions make every rule testable without a database; one change per firing keeps the audit log honest. (partly replaced by 0020)
 - [0011](0011-daily-brief.md) The daily brief: composing every day keeps the board's latest brief honest, and sending stays opt-in, so nothing leaves by default.
 - [0012](0012-intake.md) `POST /intake` for website forms: cheap checks first keep floods from costing database work; constant-time compare avoids leaking the secret through timing.
@@ -76,3 +76,4 @@ Add a line here for every new decision (`npm run check:process` fails on a decis
 - [0063](0063-run13-audit-fixes-and-cleanup.md) Run 13, the UX audit's small fixes and the cleanup list: Close on every notice and nothing closes itself, task rows say what they are tied to, task lists get a header line, and a deal is not deleted because the no-delete rule stands until the owner chooses. (partly replaced by 0064)
 - [0064](0064-archive-deal.md) Archive deal, and the owner's answers to run 13: a deal is archived from its page with Undo, never deleted; the Board stays the deal view and the scroll cue is dropped.
 - [0065](0065-in-place-records.md) Lead, deal and project actions in place (run 14): a panel shows a page's own form where the owner is, and a refusal takes its place, so a new lead to a started project takes 2 page loads, not 9.
+- [0066](0066-undo-chains.md) Undoing a chain of changes to one record, newest first: a later change that was itself undone no longer counts as "changed since", checked step by step against the log; an edit that stands still refuses.
