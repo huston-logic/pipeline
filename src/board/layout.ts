@@ -68,16 +68,16 @@ export type PageOptions = {
    * says "Pipeline" and links no /theme.css, which needs a sign-in. */
   frame?: PageFrame;
   /** Loads /board.js (decision 0014): only pages whose forms it enhances. "push" loads /push.js instead, on the
-   * Notifications page only (decision 0030). Every page with a `frame` also loads /live.js and /clock.js (decision 0062). */
+   * Notifications page only (decision 0030). Every page with a `frame` also loads /live.js, /clock.js and /panel.js (decisions 0062, 0065). */
   script?: boolean | "push";
   /** Makes <main> a live region (live.js swaps it whole after a corner action). Only for read-only list and board pages:
    * a page with a form would lose what was typed. */
   region?: true;
 };
 
-/** /live.js and /clock.js (decision 0062) on every signed-in page, then the page's own script, if any. */
+/** /live.js, /clock.js and /panel.js (decisions 0062, 0065) on every signed-in page, then the page's own script, if any. */
 function scriptTag(script: boolean | "push", framed: boolean): Html | "" {
-  const live = framed ? html`<script src="/live.js" defer></script>\n<script src="/clock.js" defer></script>\n` : "";
+  const live = framed ? html`<script src="/live.js" defer></script>\n<script src="/clock.js" defer></script>\n<script src="/panel.js" defer></script>\n` : "";
   if (script === "push") return html`${live}<script src="/push.js" defer></script>\n`;
   return script ? html`${live}<script src="/board.js" defer></script>\n` : live;
 }

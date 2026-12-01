@@ -74,32 +74,37 @@
 // this script the Log buttons are always there and each prompt can be copied by hand from its "Show the prompt" box.
 (() => {
   // After Call, Text or Email opens the phone's own app, focus the matching Log button, so one more tap logs it.
-  for (const link of document.querySelectorAll("[data-log]")) {
-    link.addEventListener("click", () => {
-      const button = document.getElementById(link.dataset.log);
-      if (!button) return;
-      for (const each of document.querySelectorAll(".is-next")) each.classList.remove("is-next");
-      button.classList.add("is-next");
-      button.focus();
-    });
-  }
+  // Listened for on the document, so a part of the page swapped in place (live.js) still has it.
+  document.addEventListener("click", (event) => {
+    const link = event.target instanceof Element ? event.target.closest("[data-log]") : null;
+    const button = link ? document.getElementById(link.dataset.log) : null;
+    if (!button) return;
+    for (const each of document.querySelectorAll(".is-next")) each.classList.remove("is-next");
+    button.classList.add("is-next");
+    button.focus();
+  });
 
   // Copy prompt (and the email log address, decision 0031): the button is hidden until the clipboard can be used; the
   // result is said in a polite live region. data-copy-fail says what to do instead on a page with other words.
   if (!navigator.clipboard) return;
-  for (const button of document.querySelectorAll("[data-copy]")) {
-    const source = document.getElementById(button.dataset.copy);
-    const status = document.getElementById(button.dataset.copyStatus);
-    if (!source || !status) continue;
+  const reveal = () => {
+    for (const button of document.querySelectorAll("[data-copy]")) {
+      if (document.getElementById(button.dataset.copy) && document.getElementById(button.dataset.copyStatus)) button.hidden = false;
+    }
+  };
+  reveal();
+  document.addEventListener("board:changed", reveal);
+  document.addEventListener("click", (event) => {
+    const button = event.target instanceof Element ? event.target.closest("[data-copy]") : null;
+    const source = button ? document.getElementById(button.dataset.copy) : null;
+    const status = button ? document.getElementById(button.dataset.copyStatus) : null;
+    if (!source || !status) return;
     const failed = button.dataset.copyFail || "Couldn't copy. Open Show the prompt and copy it from there.";
-    button.hidden = false;
-    button.addEventListener("click", () => {
-      // Emptied first, so a second click says "Copied." again to a screen reader.
-      status.textContent = "";
-      navigator.clipboard.writeText(source.value).then(
-        () => (status.textContent = "Copied."),
-        () => (status.textContent = failed),
-      );
-    });
-  }
+    // Emptied first, so a second click says "Copied." again to a screen reader.
+    status.textContent = "";
+    navigator.clipboard.writeText(source.value).then(
+      () => (status.textContent = "Copied."),
+      () => (status.textContent = failed),
+    );
+  });
 })();
