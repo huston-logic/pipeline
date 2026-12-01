@@ -262,24 +262,36 @@ const sameValues = (current: Row | null, expected: Row | null) =>
 /** An undo and what it stepped back over: the rows it wrote, and the same rows before the change it undid. */
 type Step = { wrote: Snapshot; steppedBackTo: Snapshot };
 
-/** Every undo that wrote one of these rows (`<table>:<id>` keys), whether its snapshot is in one row or in parts. */
-async function undosOf(db: Db, keys: readonly string[]): Promise<Step[]> {
-  const found = await rowsFor(
-    db,
-    keys,
-    "SELECT u.id AS undo_id, u.before_json AS undo_before, u.after_json AS undo_after, u.parts AS undo_parts, " +
-      "o.id, o.before_json, o.after_json, o.parts FROM audit_log AS u JOIN audit_log AS o ON o.id = u.undo_of " +
-      "WHERE u.tool = 'undo_change' AND EXISTS (SELECT 1 FROM json_each(?) AS j WHERE " +
-      "EXISTS (SELECT 1 FROM json_each(u.after_json) AS k WHERE k.key = j.value) OR " +
-      "EXISTS (SELECT 1 FROM audit_parts AS p, json_each(p.after_json) AS k WHERE p.change_id = u.id AND k.key = j.value))",
-  );
+/** The walk reads at most this many undos, the newest; a change further back than that is refused as changed since. */
+const MAX_STEPS = 100;
+
+/**
+ * The undos since `at` that wrote one of these rows (`<table>:<id>` keys), whether their snapshot is in one row or in
+ * parts. The keys are read once and each snapshot once, so a chain of big imports costs no more per record.
+ */
+async function undosOf(db: Db, keys: readonly string[], at: string): Promise<Step[]> {
   type Found = Pick<AuditRow, "id" | "before_json" | "after_json" | "parts"> & {
     undo_id: string;
     undo_before: string;
     undo_after: string;
     undo_parts: number;
   };
-  const byId = new Map((found as unknown as Found[]).map((row) => [row.undo_id, row]));
+  const byId = new Map<string, Found>();
+  for (const chunk of chunkBy([...keys], (key) => sqlBytes(JSON.stringify(key)))) {
+    const found = await db
+      .prepare(
+        "WITH wanted (key) AS MATERIALIZED (SELECT j.value FROM json_each(?) AS j) " +
+          "SELECT u.id AS undo_id, u.before_json AS undo_before, u.after_json AS undo_after, u.parts AS undo_parts, " +
+          "o.id, o.before_json, o.after_json, o.parts FROM audit_log AS u JOIN audit_log AS o ON o.id = u.undo_of " +
+          "WHERE u.tool = 'undo_change' AND u.at >= ? AND (" +
+          "EXISTS (SELECT 1 FROM json_each(u.after_json) AS k WHERE k.key IN (SELECT key FROM wanted)) OR " +
+          "EXISTS (SELECT 1 FROM audit_parts AS p, json_each(p.after_json) AS k WHERE p.change_id = u.id AND k.key IN (SELECT key FROM wanted))) " +
+          "ORDER BY u.at DESC LIMIT ?",
+      )
+      .bind(JSON.stringify(chunk), at, MAX_STEPS)
+      .all<Found>();
+    for (const row of found.results) byId.set(row.undo_id, row);
+  }
   const steps: Step[] = [];
   for (const row of byId.values()) {
     const undo = { id: row.undo_id, before_json: row.undo_before, after_json: row.undo_after, parts: row.undo_parts };
@@ -305,12 +317,12 @@ function undoneSince(key: string, current: Row | null, expected: Row | null, ste
 }
 
 /** The first row that is no longer as the change left it, leaving out rows whose later changes were all undone. */
-async function movedSince(db: Db, entries: Entry[], current: Map<Entry, Row | null>): Promise<Entry | undefined> {
+async function movedSince(db: Db, at: string, entries: Entry[], current: Map<Entry, Row | null>): Promise<Entry | undefined> {
   const now = (entry: Entry) => current.get(entry) ?? null;
   const differing = entries.filter((entry) => !sameRow(now(entry), entry.after));
   const edited = differing.find((entry) => !sameValues(now(entry), entry.after));
   if (edited !== undefined || differing.length === 0) return edited;
-  const steps = await undosOf(db, differing.map((entry) => rowKey(entry.table, entry.id)));
+  const steps = await undosOf(db, differing.map((entry) => rowKey(entry.table, entry.id)), at);
   return differing.find((entry) => !undoneSince(rowKey(entry.table, entry.id), now(entry), entry.after, steps));
 }
 
@@ -789,7 +801,7 @@ export async function undoChange(ctx: Ctx, changeId: string, options: { origin?:
 
   const blockers = await dependents(ctx, id, entries);
   if (blockers !== null) throw new UserError(dependsMessage(id, blockers));
-  const moved = await movedSince(db, entries, current);
+  const moved = await movedSince(db, original.at, entries, current);
   if (moved) {
     const row = current.get(moved) ?? moved.after ?? moved.before;
     throw new UserError(changedMessage(id, row ? rowLabel(moved.table, row) : `${moved.table}:${moved.id}`));

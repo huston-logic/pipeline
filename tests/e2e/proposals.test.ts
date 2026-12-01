@@ -65,3 +65,16 @@ test("three tasks proposed, applied as one change, and one undo takes all three 
   assert.match(undone.headline, new RegExp(`^Undid ${changeId}: Removed `));
   assert.equal((await openTasks()).length, before, "the undo restores the task count");
 });
+
+test("two moves of one deal are undone newest first on real D1, and the older one is refused while the newer stands (decision 0066)", async () => {
+  const stage = async () => ((await ok(client, "get_deal", { deal: "dl_seed01" })).data as { stage: { key: string } }).stage.key;
+  const start = await stage();
+  const changeOf = (answer: { headline: string }) => /\(change (chg_[a-z0-9]{12})\)/.exec(answer.headline)?.[1] ?? "";
+  const first = changeOf(await approved(client, "update_deal", { deal: "dl_seed01", stage: "replied" }));
+  const second = changeOf(await approved(client, "update_deal", { deal: "dl_seed01", stage: "proposal_sent" }));
+  assert.match(await fails(client, "undo_change", { changeId: first }), /changed since/);
+  await ok(client, "undo_change", { changeId: second });
+  assert.equal(await stage(), "replied");
+  await ok(client, "undo_change", { changeId: first });
+  assert.equal(await stage(), start);
+});

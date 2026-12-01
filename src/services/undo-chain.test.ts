@@ -14,6 +14,10 @@ import { updateContact } from "./contacts.ts";
 import { updateDeal } from "./deals.ts";
 import { UserError } from "./errors.ts";
 import { addLead, qualifyLead } from "./leads.ts";
+import { updateRulebook } from "./rulebook.ts";
+import { addRule, pauseRule, updateRule } from "./rules.ts";
+import { updateSettings } from "./settings.ts";
+import { updateStage } from "./stages.ts";
 import { addTask, completeTask, updateTask } from "./tasks.ts";
 import { undoChange } from "./undo.ts";
 
@@ -160,12 +164,81 @@ test("two undos of one chain at the same moment: one wins, the other is refused 
   assert.equal(await rows(db, "write_guard"), 0);
 });
 
-test("a bulk change unwinds below another bulk change, and the reads don't grow with the rows", async () => {
+test("rows with other keys unwind: the settings, a stage and a rulebook document", async () => {
+  const db = await openTestDb();
+  const at = clock(db);
+  const name = () => db.prepare("SELECT business_name AS v FROM settings").first<string>("v");
+  const was = await name();
+  const one = await updateSettings(at("update_settings"), { businessName: "Example One" });
+  const two = await updateSettings(at("update_settings"), { businessName: "Example Two" });
+  await undoChange(at("undo_change"), two.changeId);
+  await undoChange(at("undo_change"), one.changeId);
+  assert.equal(await name(), was);
+
+  const label = () => db.prepare("SELECT label AS v FROM stages WHERE key = 'replied'").first<string>("v");
+  const before = await label();
+  const first = await updateStage(at("update_stage"), "replied", { label: "Answered" });
+  const second = await updateStage(at("update_stage"), "replied", { label: "Wrote back" });
+  await undoChange(at("undo_change"), second.changeId);
+  await undoChange(at("undo_change"), first.changeId);
+  assert.equal(await label(), before);
+
+  const text = () => db.prepare("SELECT markdown AS v FROM rulebook WHERE name = 'voice'").first<string>("v");
+  const start = await updateRulebook(at("update_rulebook"), "voice", "Short and plain.");
+  const added = await updateRulebook(at("update_rulebook"), "voice", "Warm.");
+  const last = await updateRulebook(at("update_rulebook"), "voice", "Formal.");
+  await undoChange(at("undo_change"), last.changeId);
+  await undoChange(at("undo_change"), added.changeId);
+  assert.equal(await text(), "Short and plain.");
+  await undoChange(at("undo_change"), start.changeId);
+});
+
+test("an edit that stands on one row of a change refuses it, though the other row's later changes were undone", async () => {
+  const { db, at, dealId, contactId } = await setup();
+  const won = await updateDeal(at("update_deal"), dealId, { stage: "won" });
+  const value = await updateDeal(at("update_deal"), dealId, { value: 900 });
+  await undoChange(at("undo_change"), value.changeId);
+  await updateContact(at("update_contact"), contactId, { phone: "555-0101" });
+  assert.match(await refused(undoChange(at("undo_change"), won.changeId)), /contact Pat Example changed since/);
+  assert.equal((await dealRow(db, dealId))?.stage_key, "won");
+});
+
+test("an add whose edits were undone is still refused while something new points at it", async () => {
+  const { at, dealId, changeId } = await setup();
+  const value = await updateDeal(at("update_deal"), dealId, { value: 900 });
+  await undoChange(at("undo_change"), value.changeId);
+  await addTask(at("add_task"), { dealId, title: "Call back" });
+  assert.match(await refused(undoChange(at("undo_change"), changeId)), /other records now depend on it \(1 task\)/);
+});
+
+test("a rule edited, paused and un-paused by an undo keeps its cut-over: the edit's undo is refused", async () => {
+  const db = await openTestDb();
+  const at = clock(db);
+  const { ruleId } = await addRule(at("add_rule"), { type: "on_stage_enter", stage: "proposal_sent", title: "Prepare {contact}", dueInDays: 1 });
+  const edit = await updateRule(at("update_rule"), ruleId, { dueInDays: 2 });
+  const paused = await pauseRule(at("pause_rule"), ruleId);
+  await undoChange(at("undo_change"), paused.changeId);
+  assert.match(await refused(undoChange(at("undo_change"), edit.changeId)), /changed since/);
+});
+
+test("past 100 undos of one record the walk stops and the change is refused, with nothing written", async () => {
+  const { db, at, dealId } = await setup();
+  const move = await updateDeal(at("update_deal"), dealId, { stage: "replied" });
+  const bump = async () => undoChange(at("undo_change"), (await updateDeal(at("update_deal"), dealId, { value: 900 })).changeId);
+  for (let i = 0; i < 100; i++) await bump();
+  const last = await updateDeal(at("update_deal"), dealId, { nextStep: "Call" });
+  await undoChange(at("undo_change"), last.changeId);
+  const before = await dealRow(db, dealId);
+  assert.match(await refused(undoChange(at("undo_change"), move.changeId)), /changed since/);
+  assert.deepEqual(await dealRow(db, dealId), before);
+});
+
+test("a bulk change kept in several parts unwinds below another one, and the reads don't grow with the rows", async () => {
   const db = await openTestDb();
   const at = clock(db);
   const people: ContactRow[] = [];
-  for (let i = 0; i < 60; i++) {
-    const added = await addContact(at("add_contact"), { name: `Pat Example ${i}` });
+  for (let i = 0; i < 300; i++) {
+    const added = await addContact(at("add_contact"), { name: `Pat Example ${i}`, notes: "x".repeat(900) });
     const row = await contactRow(db, added.contactId);
     assert.ok(row);
     people.push(row);
@@ -183,6 +256,8 @@ test("a bulk change unwinds below another bulk change, and the reads don't grow 
   };
   const first = await edit(people, "fair");
   const second = await edit(first.rows, "show");
+  const parts = await db.prepare("SELECT parts AS v FROM audit_log WHERE id = ?").bind(first.done.changeId).first<number>("v");
+  assert.ok((parts ?? 0) > 1, `${parts} parts`);
   await undoChange(at("undo_change"), second.done.changeId);
   const counted = countingDb(db);
   await undoChange({ ...at("undo_change"), db: counted }, first.done.changeId);
