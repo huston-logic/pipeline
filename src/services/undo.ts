@@ -1,9 +1,9 @@
 // undo_change: reverses exactly one change by writing its `before` snapshot back, as a new audited change. It
 // refuses when the change is unknown, already undone, itself an undo, when a row it would delete now has other
 // records pointing at it (by foreign key or by key inside a JSON column), when putting back a field's choices would
-// drop one records use, when any row it touched is no longer exactly as the change left it, or when it would reopen a
-// deal for someone who is an unqualified lead now, or make someone an unqualified lead again while they have an open
-// deal (decision 0022, invariant 1). Decision 0009.
+// drop one records use, when any row it touched is no longer exactly as the change left it (a later change that was
+// itself undone doesn't count, decision 0066), or when it would reopen a deal for someone who is an unqualified lead now,
+// or make someone an unqualified lead again while they have an open deal (decision 0022, invariant 1). Decision 0009.
 // Every read is set-based (decision 0035): grouped by table, the ids passed through json_each, so an undo makes the
 // same number of reads for 2 rows as for 2,000. A change that had parts, or touched more than 50 rows, is undone
 // with a bulk change and described with counts.
@@ -30,6 +30,7 @@ import {
   type Row,
   type RowChange,
   rowKey,
+  type Snapshot,
   type SqlValue,
   StaleWriteError,
 } from "./change.ts";
@@ -251,6 +252,79 @@ const sameRow = (current: Row | null, expected: Row | null) =>
   expected === null
     ? current === null
     : current !== null && Object.keys(expected).every((column) => current[column] === expected[column]);
+
+/** The columns every write sets by itself: a row an undo put back has the earlier values with new ones of these. */
+const STAMPS = new Set(["version", "updated_at"]);
+
+const sameValues = (current: Row | null, expected: Row | null) =>
+  current !== null && expected !== null && Object.keys(expected).every((column) => STAMPS.has(column) || current[column] === expected[column]);
+
+/** An undo and what it stepped back over: the rows it wrote, and the same rows before the change it undid. */
+type Step = { wrote: Snapshot; steppedBackTo: Snapshot };
+
+/** The walk reads at most this many undos, the newest; a change further back than that is refused as changed since. */
+const MAX_STEPS = 100;
+
+/**
+ * The undos since `at` that wrote one of these rows (`<table>:<id>` keys), whether their snapshot is in one row or in
+ * parts. The keys are read once and each snapshot once, so a chain of big imports costs no more per record.
+ */
+async function undosOf(db: Db, keys: readonly string[], at: string): Promise<Step[]> {
+  type Found = Pick<AuditRow, "id" | "before_json" | "after_json" | "parts"> & {
+    undo_id: string;
+    undo_before: string;
+    undo_after: string;
+    undo_parts: number;
+  };
+  const byId = new Map<string, Found>();
+  for (const chunk of chunkBy([...keys], (key) => sqlBytes(JSON.stringify(key)))) {
+    const found = await db
+      .prepare(
+        "WITH wanted (key) AS MATERIALIZED (SELECT j.value FROM json_each(?) AS j) " +
+          "SELECT u.id AS undo_id, u.before_json AS undo_before, u.after_json AS undo_after, u.parts AS undo_parts, " +
+          "o.id, o.before_json, o.after_json, o.parts FROM audit_log AS u JOIN audit_log AS o ON o.id = u.undo_of " +
+          "WHERE u.tool = 'undo_change' AND u.at >= ? AND (" +
+          "EXISTS (SELECT 1 FROM json_each(u.after_json) AS k WHERE k.key IN (SELECT key FROM wanted)) OR " +
+          "EXISTS (SELECT 1 FROM audit_parts AS p, json_each(p.after_json) AS k WHERE p.change_id = u.id AND k.key IN (SELECT key FROM wanted))) " +
+          "ORDER BY u.at DESC LIMIT ?",
+      )
+      .bind(JSON.stringify(chunk), at, MAX_STEPS)
+      .all<Found>();
+    for (const row of found.results) byId.set(row.undo_id, row);
+  }
+  const steps: Step[] = [];
+  for (const row of byId.values()) {
+    const undo = { id: row.undo_id, before_json: row.undo_before, after_json: row.undo_after, parts: row.undo_parts };
+    steps.push({ wrote: (await readSnapshot(db, undo)).after, steppedBackTo: (await readSnapshot(db, row)).before });
+  }
+  return steps;
+}
+
+/**
+ * Whether every change made to this row since `expected` was itself undone (decision 0066). Walks back from the row as it
+ * is: it must be exactly what an undo wrote, then what stood before the change that undo reversed, and so on, down to
+ * exactly `expected`. Versions never repeat, so an edit that still stands, or one put back by hand, breaks the walk.
+ */
+function undoneSince(key: string, current: Row | null, expected: Row | null, steps: readonly Step[]): boolean {
+  let row = current;
+  for (let left = steps.length; row !== null; left--) {
+    if (sameRow(row, expected)) return true;
+    const at = row;
+    const step = left > 0 ? steps.find(({ wrote }) => wrote[key] !== undefined && wrote[key] !== null && sameRow(at, wrote[key])) : undefined;
+    row = step?.steppedBackTo[key] ?? null;
+  }
+  return false;
+}
+
+/** The first row that is no longer as the change left it, leaving out rows whose later changes were all undone. */
+async function movedSince(db: Db, at: string, entries: Entry[], current: Map<Entry, Row | null>): Promise<Entry | undefined> {
+  const now = (entry: Entry) => current.get(entry) ?? null;
+  const differing = entries.filter((entry) => !sameRow(now(entry), entry.after));
+  const edited = differing.find((entry) => !sameValues(now(entry), entry.after));
+  if (edited !== undefined || differing.length === 0) return edited;
+  const steps = await undosOf(db, differing.map((entry) => rowKey(entry.table, entry.id)), at);
+  return differing.find((entry) => !undoneSince(rowKey(entry.table, entry.id), now(entry), entry.after, steps));
+}
 
 const dependsMessage = (changeId: string, what: string) =>
   `Can't undo ${changeId}: other records now depend on it (${what}). Change those first, or leave it.`;
@@ -727,7 +801,7 @@ export async function undoChange(ctx: Ctx, changeId: string, options: { origin?:
 
   const blockers = await dependents(ctx, id, entries);
   if (blockers !== null) throw new UserError(dependsMessage(id, blockers));
-  const moved = entries.find((entry) => !sameRow(current.get(entry) ?? null, entry.after));
+  const moved = await movedSince(db, original.at, entries, current);
   if (moved) {
     const row = current.get(moved) ?? moved.after ?? moved.before;
     throw new UserError(changedMessage(id, row ? rowLabel(moved.table, row) : `${moved.table}:${moved.id}`));

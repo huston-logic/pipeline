@@ -79,6 +79,12 @@ test("a bulk insert and a bulk update across several chunks read back exactly on
   const filled = await commitChange(ctx(), update);
   assert.deepEqual(await stored(), changed);
 
+  // While the update stands, the insert beneath it can't be undone.
+  await assert.rejects(undoChange(ctx("undo_change"), added.changeId), {
+    message: /^Can't undo chg_[a-z2-7]{12}: contact ct_bulk\d+ changed since/,
+  });
+  assert.deepEqual(await stored(), changed);
+
   const undoFill = await undoChange(ctx("undo_change"), filled.changeId);
   assert.equal(undoFill.summary, `Undid ${filled.changeId}: Put back the earlier values on 400 contacts (change ${undoFill.changeId})`);
   assert.deepEqual(
@@ -87,10 +93,10 @@ test("a bulk insert and a bulk update across several chunks read back exactly on
     "the earlier values are back, with a new version",
   );
 
-  // The insert can't be undone now: its rows were changed (and put back) since, each with a new version.
-  await assert.rejects(undoChange(ctx("undo_change"), added.changeId), {
-    message: /^Can't undo chg_[a-z2-7]{12}: contact ct_bulk\d+ changed since/,
-  });
+  // The only change made since was itself undone, so the insert can be undone too (decision 0066).
+  const undoAdd = await undoChange(ctx("undo_change"), added.changeId);
+  assert.equal(undoAdd.summary, `Undid ${added.changeId}: Removed 400 contacts (change ${undoAdd.changeId})`);
+  assert.deepEqual(await stored(), []);
 });
 
 test("a bulk insert across several chunks undoes in one change on real D1", async () => {

@@ -203,14 +203,15 @@ test.describe.serial("lead, deal and project actions in place", () => {
     await undoHere(page);
     await expect(page.locator('[data-region="projects"]')).toBeEmpty();
     expect(await mark(page)).toBe(1);
-    // The won deal is open again, then archived, so no list or count keeps it. The person stays: an undo below another
-    // undo of the same record is refused, so the whole chain can't be taken back.
+    // Then the rest is taken back, newest first (decision 0066): Won, the move, Qualify, the call and the lead.
     const deal = page.url();
     await undoNewest(page);
     await page.goto(deal, { waitUntil: "networkidle" });
     await expect(main.locator(".deal-status")).toContainText("Call booked");
-    await page.getByRole("button", { name: /^Archive deal/ }).click();
-    await expect(page.locator('[data-region="deal"]')).toContainText("This deal is archived.");
+    for (let left = 4; left > 0; left--) await undoNewest(page);
+    expect((await page.goto(deal))?.status(), "the deal is gone").toBe(404);
+    await page.goto("/leads");
+    await expect(main).not.toContainText(who);
   });
 
   test("a move and its Undo change every part of the deal page, with no load", async ({ page }) => {
