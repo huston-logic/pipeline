@@ -18,7 +18,10 @@ export type MoveOptions = {
 /** The title when the owner or the AI wrote it, otherwise the deal's id, so outside text never names a control. */
 export const safeDealName = (id: string, title: string, outside: boolean): string => (outside ? `deal ${id}` : title);
 
-export const moveAction = (dealId: string): string => `${dealHref(dealId)}/move`;
+/** The card's summary, where focus goes after a live move (the form has gone with its closed disclosure). */
+const summaryId = (dealId: string): string => `move-sum-${dealId}`;
+
+export const moveAction =(dealId: string): string => `${dealHref(dealId)}/move`;
 
 function option(stage: StageRow, deal: MoveDeal, selected: string): Html {
   const current = stage.key === deal.stageKey ? " (current)" : "";
@@ -45,10 +48,12 @@ ${closed.length === 0 ? "" : html`<optgroup label="Close the deal">${closed.map(
 </select>
 <button class="button button-small" type="submit">Move<span class="visually-hidden"> ${deal.name}</span></button>
 </div>`,
+    // The refused drawing (a `selected` the owner picked) takes the live form's place, so a live copy would repeat its ids.
+    options.selected === undefined ? { live: { after: collapsed ? summaryId(deal.id) : id } } : {},
   );
   if (!collapsed) return body;
   return html`<details class="move-details">
-<summary>Move to another stage<span class="visually-hidden">: ${deal.name}</span></summary>
+<summary id="${summaryId(deal.id)}">Move to another stage<span class="visually-hidden">: ${deal.name}</span></summary>
 ${body}
 </details>`;
 }

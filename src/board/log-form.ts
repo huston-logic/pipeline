@@ -33,7 +33,8 @@ export function logForm(subject: Subject, form: FormContext, state?: FormState):
     form,
     html`${specFields(specs, shown, prefix)}
 <button class="button button-small" type="submit">Log it</button>`,
-    { novalidate: true },
+    // The refused drawing replaces the form in its panel; a live copy would be a second form with the same ids.
+    state === undefined ? { novalidate: true, live: {} } : { novalidate: true },
   );
   if (state !== undefined) return html`${formErrorSummary(state.errors, specs, prefix)}<div class="card refused-form">${inner}</div>`;
   return html`<details class="add-details">

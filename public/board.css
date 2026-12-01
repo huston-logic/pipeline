@@ -792,7 +792,8 @@ ol.panel {
 }
 
 .deal-columns > div > section:first-child h2,
-.deal-columns > div > [data-region]:first-child > section:first-child h2 {
+.deal-columns > div > [data-region]:first-child > section:first-child h2,
+.deal-columns > div > [data-region]:first-child:empty + [data-region] > section:first-child h2 {
   margin-top: 1.5rem;
 }
 
@@ -812,7 +813,9 @@ ol.panel {
 }
 
 .detail-columns > div > section:first-child h2,
-.detail-columns > div > [data-region]:first-child > section:first-child h2 {
+.detail-columns > div > [data-region]:first-child > section:first-child h2,
+.detail-columns > div > [data-region]:first-child:empty + [data-region] > section:first-child h2,
+.detail-columns > div > [data-region]:first-child:empty + section h2 {
   margin-top: 1.5rem;
 }
 

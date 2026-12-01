@@ -212,7 +212,7 @@ test("the pipeline page lists open deals by stage, each stage with its count and
 });
 
 const moveForms = (body: string) =>
-  [...body.matchAll(/<form class="move" method="post" action="\/deals\/([^/"]+)\/move">([\s\S]*?)<\/form>/g)].map((m) => ({
+  [...body.matchAll(/<form class="move" method="post" action="\/deals\/([^/"]+)\/move"(?: data-live data-after="move(?:-sum)?-[^"]+")?>([\s\S]*?)<\/form>/g)].map((m) => ({
     id: m[1] ?? "",
     inner: m[2] ?? "",
   }));
@@ -257,7 +257,7 @@ test("pipeline cards show title, contact, value and next date, overdue in words,
   const pat = forms.find((form) => form.id === "dl_seed01")?.inner ?? "";
   assert.match(pat, /<input type="hidden" name="csrf" value="[A-Za-z0-9_-]{43}"><input type="hidden" name="return_to" value="\/pipeline">/);
   // On a card the form sits under a native disclosure (no script needed), so its label is read, not shown.
-  assert.match(main, /data-deal="dl_seed01"[\s\S]*?<details class="move-details">\n<summary>Move to another stage<span class="visually-hidden">: Website refresh for Example Plumbing<\/span><\/summary>\n<form class="move" method="post" action="\/deals\/dl_seed01\/move">/);
+  assert.match(main, /data-deal="dl_seed01"[\s\S]*?<details class="move-details">\n<summary id="move-sum-dl_seed01">Move to another stage<span class="visually-hidden">: Website refresh for Example Plumbing<\/span><\/summary>\n<form class="move" method="post" action="\/deals\/dl_seed01\/move" data-live data-after="move-sum-dl_seed01">/);
   assert.match(pat, /<label class="move-label visually-hidden" for="move-dl_seed01">Move to<span class="visually-hidden"> \(Website refresh for Example Plumbing\)<\/span><\/label>/);
   assert.match(pat, /<select id="move-dl_seed01" name="stage">/);
   const options = [...pat.matchAll(/<option value="([a-z_]+)"( selected)?>([^<]+)<\/option>/g)].map((m) => [m[1], m[2] === " selected", m[3]]);
