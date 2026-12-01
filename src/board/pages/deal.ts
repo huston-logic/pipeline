@@ -8,7 +8,7 @@ import type { PageContext } from "../context.ts";
 import type { FormContext } from "../forms.ts";
 import { renderPage } from "../layout.ts";
 import { moveForm, safeDealName } from "../move.ts";
-import { contactHref, empty, formatNumber, labelled, type Pair, pairs, projectLink, section, tag, when } from "../parts.ts";
+import { contactHref, empty, formatNumber, labelled, type Pair, pairs, projectLink, region, section, tag, when } from "../parts.ts";
 import { newProjectOfDealPath } from "../project-form.ts";
 import { logForm } from "../log-form.ts";
 import { askSection } from "../ask-claude.ts";
@@ -64,7 +64,7 @@ ${pairs([
   ...customRows(deal.fields, labels, new Set()),
 ])}
 ${deal.archived ? html`<p class="note">This deal is archived.</p>` : ""}
-<p class="card-actions"><a href="${dealEditPath(deal.id)}">Edit deal</a></p>
+<p class="card-actions"><a id="edit-deal" data-panel href="${dealEditPath(deal.id)}">Edit deal</a></p>
 ${deal.archived ? "" : startTimerForm({ kind: "deal", id: deal.id }, form, name)}
 ${deal.archived ? "" : html`<div class="card-move">${moveForm({ id: deal.id, name, stageKey: stage.key }, stages, form)}</div>`}
 ${deal.archived ? "" : html`<div class="card-return">${archiveDealForm({ id: deal.id, name }, form)}${backToLeads ? backToLeadsForm(deal.id, form) : ""}</div>`}
@@ -81,7 +81,7 @@ function startOffer(brief: DealBrief): Html | "" {
     "start-project-heading",
     "Start a project?",
     html`<p>This deal is won. Start a project to track the work.</p>
-<p class="section-action"><a href="${newProjectOfDealPath(brief.deal.id)}">Start a project</a></p>`,
+<p class="section-action"><a id="start-project" data-panel href="${newProjectOfDealPath(brief.deal.id)}">Start a project</a></p>`,
   );
 }
 
@@ -99,12 +99,12 @@ ${tag(project.statusLabel)}
 </div>
 </li>`,
     )}</ul>
-${canStartProject(brief) ? html`<p class="section-action"><a href="${newProjectOfDealPath(brief.deal.id)}">Start another project</a></p>` : ""}`,
+${canStartProject(brief) ? html`<p class="section-action"><a id="start-another-project" data-panel href="${newProjectOfDealPath(brief.deal.id)}">Start another project</a></p>` : ""}`,
   );
 }
 
 function nextSection(brief: DealBrief): Html {
-  const edit = html`<p class="card-actions"><a href="${dealEditPath(brief.deal.id)}">${brief.next.step === null && brief.next.at === null ? "Set a next step" : "Change the next step"}</a></p>`;
+  const edit = html`<p class="card-actions"><a id="edit-next-step" data-panel href="${dealEditPath(brief.deal.id)}">${brief.next.step === null && brief.next.at === null ? "Set a next step" : "Change the next step"}</a></p>`;
   const { next, deal } = brief;
   const body =
     next.step === null && next.at === null
@@ -125,25 +125,26 @@ ${edit}
 }
 
 async function tasksSection(brief: DealBrief, now: Date, tz: string, form: FormContext, subject: Subject): Promise<Html> {
-  return html`<div data-region="tasks">${section(
+  return section(
     "tasks-heading",
     "Open tasks",
-    html`${brief.openTasks.length === 0 ? empty("No open tasks.") : await openTaskRows(brief.openTasks, "deal", now, tz, form)}
-${addTaskForm(subject, form)}`,
-  )}</div>`;
+    html`${region("tasks", brief.openTasks.length === 0 ? empty("No open tasks.") : await openTaskRows(brief.openTasks, "deal", now, tz, form))}
+${region("task-add", addTaskForm(subject, form), true)}`,
+  );
 }
 
 function timelineSection(brief: DealBrief, form: FormContext, subject: Subject): Html {
   return section(
     "timeline-heading",
     "Timeline",
-    html`${logForm(subject, form)}
-${
-      brief.timeline.length === 0
-        ? empty("Nothing logged yet.", "Calls, emails and notes you log here or through your AI app show up here.")
-        : html`<p class="section-note">Newest first.</p>
-<ol class="panel rows timeline">${brief.timeline.map((item) => timelineItem(item))}</ol>`
-    }`,
+    html`${region("log", logForm(subject, form), true)}
+${region(
+  "timeline",
+  brief.timeline.length === 0
+    ? empty("Nothing logged yet.", "Calls, emails and notes you log here or through your AI app show up here.")
+    : html`<p class="section-note">Newest first.</p>
+<ol class="panel rows timeline">${brief.timeline.map((item) => timelineItem(item))}</ol>`,
+)}`,
   );
 }
 
@@ -178,20 +179,23 @@ export async function dealPage(ctx: PageContext, id: string): Promise<string | n
     current: `/deals/${brief.deal.id}`,
     frame: ctx,
     script: true,
-    body: html`<p class="back"><a href="/pipeline">Back to deals</a></p>
+    body: html`${region(
+      "record-head",
+      html`<p class="back"><a href="/pipeline">Back to deals</a></p>
 <h1>${labelled(brief.deal.title, titleOutside)}</h1>
 <p class="lede deal-status">${tag(brief.stage.label)} <span>${STATUS[brief.deal.status]}</span></p>
-${note}
+${note}`,
+    )}
 <div class="deal-columns">
 <div>
-${contactSection(brief, labelsFor("contact"), ctx, subject)}
-${dealSection(brief, labelsFor("deal"), tz, await listStages(db), ctx, await offersBackToLeads(db, brief.deal))}
-${projectsSection(brief)}
+${region("contact", contactSection(brief, labelsFor("contact"), ctx, subject))}
+${region("deal", dealSection(brief, labelsFor("deal"), tz, await listStages(db), ctx, await offersBackToLeads(db, brief.deal)))}
+${region("projects", projectsSection(brief))}
 </div>
 <div>
-${startOffer(brief)}
-${nextSection(brief)}
-${askSection(brief.deal.id)}
+${region("start-project", startOffer(brief))}
+${region("next", nextSection(brief))}
+${region("ask", askSection(brief.deal.id))}
 ${await tasksSection(brief, now, tz, ctx, subject)}
 ${timelineSection(brief, ctx, subject)}
 </div>

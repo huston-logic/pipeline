@@ -158,7 +158,7 @@ test("the deal page offers Edit deal, Add a task and Log, and each task card has
   const db = await seededDb();
   const env = devEnv(db);
   const { body } = await load(env, "/deals/dl_seed01");
-  assert.match(body, /<a href="\/deals\/dl_seed01\/edit">Edit deal<\/a>/);
+  assert.match(body, /<a id="edit-deal" data-panel href="\/deals\/dl_seed01\/edit">Edit deal<\/a>/);
   const task = formOf(body, "/deals/dl_seed01/tasks");
   assertLabelled(task, "add task");
   assert.match(formOf(body, "/deals/dl_seed01/log", "inline-form"), /action="\/deals\/dl_seed01\/log"( data-live)? novalidate>/);
@@ -182,8 +182,8 @@ test("the contact page offers Edit details, Add a deal, Add a task and Log", asy
   const db = await seededDb();
   const env = devEnv(db);
   const { body } = await load(env, "/contacts/ct_seed01");
-  assert.match(body, /<a href="\/contacts\/ct_seed01\/edit">Edit details<\/a>/);
-  assert.match(body, /<a href="\/contacts\/ct_seed01\/deals\/new">Add a deal<\/a>/);
+  assert.match(body, /<a id="edit-contact" data-panel href="\/contacts\/ct_seed01\/edit">Edit details<\/a>/);
+  assert.match(body, /<a id="add-deal-of-contact" data-panel href="\/contacts\/ct_seed01\/deals\/new">Add a deal<\/a>/);
   assertLabelled(formOf(body, "/contacts/ct_seed01/tasks"), "contact add task");
   assertLabelled(formOf(body, "/contacts/ct_seed01/log", "inline-form"), "contact log");
   assert.ok(formOf(body, "/tasks/tk_seed01/complete"), "task cards have Done");
@@ -206,7 +206,7 @@ test("Today, Pipeline and Contacts each have Add a deal and Add a lead buttons t
     const module = { today: "tasks", pipeline: "deals", contacts: "people" }[from];
     const importing = `<a class="button button-quiet" href="/import\\?module=${module}">Import</a>`;
     // Contacts has Add contact too (decision 0041).
-    const contact = from === "contacts" ? `<a class="button button-quiet" href="/contacts/new\\?from=contacts">Add contact</a>` : "";
+    const contact = from === "contacts" ? `<a class="button button-quiet" id="add-contact" data-panel href="/contacts/new\\?from=contacts">Add contact</a>` : "";
     // Today's are one small quiet line (run 12).
     const small = from === "today";
     const first = small ? "button button-quiet button-small" : "button";
@@ -215,13 +215,13 @@ test("Today, Pipeline and Contacts each have Add a deal and Add a lead buttons t
     const importLink = importing.replace("button button-quiet", quiet);
     assert.match(
       (await load(env, path)).body,
-      new RegExp(`<p class="${wrapper}"><a class="${first}" href="/deals/new\\?from=${from}">Add a deal</a>${contact}<a class="${quiet}" href="/leads/new\\?from=${from}">Add a lead</a>${importLink}</p>`),
+      new RegExp(`<p class="${wrapper}"><a class="${first}" id="add-deal" data-panel href="/deals/new\\?from=${from}">Add a deal</a>${contact}<a class="${quiet}" id="add-lead" data-panel href="/leads/new\\?from=${from}">Add a lead</a>${importLink}</p>`),
       path,
     );
   }
   assert.match(
     (await load(env, "/leads")).body,
-    /<p class="page-action"><a class="button" href="\/leads\/new\?from=leads">Add a lead<\/a><a class="button button-quiet" href="\/import\?module=people&amp;as=leads">Import<\/a><\/p>/,
+    /<p class="page-action"><a class="button" id="add-lead" data-panel href="\/leads\/new\?from=leads">Add a lead<\/a><a class="button button-quiet" href="\/import\?module=people&amp;as=leads">Import<\/a><\/p>/,
   );
   const today = (await load(env, "/")).body;
   assert.ok(formOf(today, "/tasks/tk_seed01/complete"), "Today's task cards have Done");

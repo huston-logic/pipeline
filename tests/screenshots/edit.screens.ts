@@ -62,6 +62,6 @@ test("a refused log: Nothing was logged, with the form again", async ({ page }) 
   await page.goto("/deals/dl_seed01");
   await page.getByText("Log a call, email or note", { exact: true }).click();
   await page.getByRole("button", { name: "Log it" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nothing was logged");
+  await expect(page.locator("section.inline-panel").getByRole("heading", { level: 2, name: "Nothing was logged" })).toBeVisible();
   await check(page, "edit-log-error");
 });

@@ -28,7 +28,9 @@ async function check(page: Page, name: string) {
 test("Add a lead, a lead's page, Qualify, then Undo", async ({ page }, testInfo) => {
   // Each project (phone, desktop) adds its own lead, so the two runs never touch the same person.
   const name = `Lee Example ${testInfo.project.name}`;
-  await page.goto("/leads/new?from=leads");
+  await page.goto("/leads");
+  await page.locator("main").getByRole("link", { name: "Add a lead" }).click();
+  await expect(page.locator("section.inline-panel").getByRole("heading", { level: 2, name: "Add a lead" })).toBeVisible();
   await check(page, "lead-new");
   await page.getByRole("button", { name: "Add the lead" }).click();
   await expect(page.getByRole("alert")).toContainText("Give a name or an account");
@@ -44,14 +46,14 @@ test("Add a lead, a lead's page, Qualify, then Undo", async ({ page }, testInfo)
 
   const withBanner = page.url();
   await page.getByRole("link", { name: "Qualify", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Qualify ${name}`);
+  await expect(page.locator("section.inline-panel").getByRole("heading", { level: 2 })).toHaveText(`Qualify ${name}`);
   await expect(page.getByLabel("Create a deal")).toBeChecked();
   await check(page, "lead-qualify");
 
   // Undo the lead from its banner (it removes a person, so it asks first).
   await page.goto(withBanner);
   await page.getByRole("status").getByRole("button", { name: /^Undo/ }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Undo this change?");
+  await expect(page.locator("section.inline-panel").getByRole("heading", { level: 2 })).toHaveText("Undo this change?");
   await page.getByRole("button", { name: "Undo the change" }).click();
   await expect(page.getByRole("status")).toContainText("Undone");
 });
@@ -59,7 +61,7 @@ test("Add a lead, a lead's page, Qualify, then Undo", async ({ page }, testInfo)
 test("Back to leads on a deal asks first; Keep the deal goes back", async ({ page }) => {
   await page.goto("/deals/dl_seed01");
   await page.getByRole("button", { name: "Back to leads" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Move back to leads?");
+  await expect(page.locator("section.inline-panel").getByRole("heading", { level: 2 })).toHaveText("Move back to leads?");
   await expect(page.getByLabel("Lead status")).toHaveValue("contacted");
   await check(page, "lead-return-confirm");
   await page.getByRole("link", { name: "Keep the deal" }).click();

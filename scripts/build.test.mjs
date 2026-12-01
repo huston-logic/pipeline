@@ -63,18 +63,48 @@ test("clock.js (the timer clock and the note's expiry, split from live.js) stays
   assert.doesNotMatch(read("live.js"), /data-since|data-expires|setInterval/, "the clock is clock.js's");
 });
 
-test("live.js changes nothing on screen at load, and an opened row's actions come from the server, never from page text", () => {
-  const script = read("live.js");
-  assert.doesNotMatch(script, /close-narrow|\.open = false/, "a disclosure closed after the first paint moves the page (layout shift)");
+test("live.js and panel.js change nothing on screen at load, and only a fetched response is ever parsed as markup", () => {
+  for (const name of ["live.js", "panel.js"]) {
+    const script = read(name);
+    assert.doesNotMatch(script, /close-narrow|\.open = false/, "a disclosure closed after the first paint moves the page (layout shift)");
+    // Text read from the page never is (CodeQL js/xss-through-dom).
+    const parsed = [...script.matchAll(/parseFromString\(([^,]+),/g)].map((m) => m[1]);
+    assert.ok(parsed.length >= 1, name);
+    assert.deepEqual(new Set(parsed), new Set(["text"]), name);
+    assert.doesNotMatch(script, /\.innerText\b|textContent\)/);
+  }
+});
+
+test("panel.js (panels and a row's forms; decision 0065) stays small and plain, and reads only this board's pages", () => {
+  const script = read("panel.js");
+  assert.ok(gzipSync(script).length < 3 * 1024, `${gzipSync(script).length} bytes gzipped`);
+  assert.doesNotMatch(script, /\beval\(|new Function|innerHTML|outerHTML|insertAdjacentHTML|document\.write|XMLHttpRequest|import\(|https?:\/\/|\bhistory\b|localStorage|sendBeacon|\bfetch\(|\balert\(|\bconfirm\(|\bprompt\(/);
+  assert.doesNotThrow(() => new Script(script), "panel.js parses");
+  assert.match(script, /const board = window\.board;\s*if \(!board\) return;/, "it reads pages only through live.js");
+  assert.equal(script.match(/board\.read\(/g)?.length, 3, "a panel, a GET form in one, and a row's forms");
+  assert.equal(script.match(/origin !== location\.origin|origin === location\.origin/g)?.length, 4, "each only from this origin, and only a form that posts to it is sent in place");
+  assert.match(script, /opened\.dirty && \(focus\(opened\.el\), true\)/, "a panel something was typed in is never replaced");
+  assert.match(script, /\[data-panel-body\]/);
+  // An opened row's actions come from the server, never from the page's own text.
   assert.match(script, /addEventListener\(\s*"toggle"[^]*?,\s*true,?\s*\)/, "toggle does not bubble, so it is caught on the way down");
   assert.match(script, /noscript/);
-  // Only a fetched response is ever parsed as markup: text read from the page never is (CodeQL js/xss-through-dom).
-  const parsed = [...script.matchAll(/parseFromString\(([^,]+),/g)].map((m) => m[1]);
-  assert.ok(parsed.length >= 3, parsed.join());
-  assert.deepEqual(new Set(parsed), new Set(["text"]));
-  assert.doesNotMatch(script, /\.innerText\b|textContent\)/);
   assert.match(script, /dataset\.actions \+ "&back=" \+ encodeURIComponent\(location\.pathname \+ location\.search\)/);
   assert.match(script, /\[data-region\^="actions-"\]/);
+});
+
+test("live.js numbers its page reads, so an older answer never replaces a newer one (decision 0065)", () => {
+  const script = read("live.js");
+  assert.equal(script.match(/\+\+started/g)?.length, 2, "a post's page and a filter's page");
+  assert.equal(script.match(/n < shown/g)?.length, 2);
+  assert.match(script, /X-Stay/);
+  assert.match(script, /stay\.origin === location\.origin && key\(stay\) === key\(location\)/, "X-Stay counts only for the page already open");
+  assert.match(script, /X-Panel/);
+  // A server error may have come after the write, so it is never posted again by the script.
+  assert.match(script, /if \(!sent \|\| sent\.status >= 500\) return note\(/);
+  assert.equal(script.match(/plain\(form, who\)/g)?.length, 1);
+  assert.match(script, /page\.ok && !page\.redirected/, "a sign-in page is never shown as the board's");
+  // Not 204 means nothing was written: the question or refusal is shown, or the plain post shows it.
+  assert.match(script, /\(board\.show && board\.show\(form, text\)\) \|\| plain\(form, who\)/);
 });
 
 test("board.js copies prompts with the clipboard API and moves focus to the Log button after Call, Text or Email (decision 0021)", () => {

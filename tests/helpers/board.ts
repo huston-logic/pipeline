@@ -36,7 +36,7 @@ export async function load(env: Env, path: string, cookie?: string) {
   return { res, body, cookie: cookie ?? set, token };
 }
 
-export type PostOptions = { origin?: string | null; cookie?: string | null; token?: string };
+export type PostOptions = { origin?: string | null; cookie?: string | null; token?: string; headers?: Record<string, string> };
 
 /** A form post from a board page: same origin, the page's cookie and token, no redirect followed. */
 export async function post(env: Env, path: string, fields: URLSearchParams | Record<string, string>, options: PostOptions = {}) {
@@ -45,7 +45,7 @@ export async function post(env: Env, path: string, fields: URLSearchParams | Rec
   const token = options.token ?? page?.token ?? "";
   const body = new URLSearchParams(fields);
   if (!body.has("csrf")) body.set("csrf", token);
-  const headers: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded" };
+  const headers: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded", ...options.headers };
   const origin = options.origin === undefined ? ORIGIN : options.origin;
   if (origin !== null) headers.Origin = origin;
   if (cookie !== null) headers.Cookie = cookie;

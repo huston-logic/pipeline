@@ -92,5 +92,10 @@ export async function handleBoardPost(
   const origin = new URL(request.url).origin;
   const result = await action.run({ db: env.DB, env, now: new Date(), csrf: cookie, form, ...(upload ? { upload } : {}), look, frame, email: auth.email, origin, secure: isSecureMode(mode) });
   if (result.kind !== "redirect") return htmlResponse(result.body, result.status);
-  return request.headers.get("X-Live") === "1" ? liveDone(result.location, result.headers) : seeOther(result.location, result.headers);
+  if (request.headers.get("X-Live") !== "1") return seeOther(result.location, result.headers);
+  return liveDone(result.location, {
+    ...result.headers,
+    ...(result.stay === undefined ? {} : { "X-Stay": result.stay }),
+    ...(result.panel === undefined ? {} : { "X-Panel": result.panel }),
+  });
 }

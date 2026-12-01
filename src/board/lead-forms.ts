@@ -76,7 +76,7 @@ export async function statusMenu(
     form,
     html`${specFields(specs, shown, prefix)}
 <button class="button button-small" type="submit">Save status</button>`,
-    { novalidate: true },
+    state === undefined ? { novalidate: true, live: {} } : { novalidate: true },
   );
   if (state === undefined) return inner;
   return html`${formErrorSummary(state.errors, specs, prefix)}<div class="card refused-form">${inner}</div>`;
@@ -112,8 +112,11 @@ export const archiveDealForm = (deal: { id: string; name: string }, form: FormCo
     `${dealHref(deal.id)}/archive`,
     form,
     html`<button class="button button-quiet button-small" type="submit">Archive deal<span class="visually-hidden">: ${deal.name}</span></button>`,
+    { live: {} },
   );
 
 /** Back to leads on a deal page: posting it without confirm=yes asks first. */
 export const backToLeadsForm = (dealId: string, form: FormContext): Html =>
-  postForm("return-form", returnAction(dealId), form, html`<button class="button button-quiet button-small" type="submit">Back to leads</button>`);
+  postForm("return-form", returnAction(dealId), form, html`<button class="button button-quiet button-small" type="submit">Back to leads</button>`, {
+    live: {},
+  });

@@ -66,7 +66,7 @@ export const addButtons = (
   html`<p class="page-action${small ? " today-actions" : ""}">${kinds.map((kind, i) => {
     const className = small ? "button button-quiet button-small" : `button${i === 0 ? "" : " button-quiet"}`;
     if (kind === "import") return html`<a class="${className}" href="${IMPORT_FROM[from]}">Import</a>`;
-    return html`<a class="${className}" href="${ADD[kind].path}?from=${from}">${ADD[kind].label}</a>`;
+    return html`<a class="${className}" id="add-${kind}" data-panel href="${ADD[kind].path}?from=${from}">${ADD[kind].label}</a>`;
   })}</p>`;
 
 export const when =(iso: string, local: string): Html => html`<time datetime="${iso}">${local}</time>`;
@@ -95,6 +95,14 @@ export function pairs(rows: (Pair | null | false | undefined)[]): Html | "" {
   if (shown.length === 0) return "";
   return html`<dl class="pairs">${shown.map((row) => html`<div><dt>${row.name}</dt><dd>${row.value}</dd></div>`)}</dl>`;
 }
+
+/**
+ * A part of a record page that a live post swaps by name (public/live.js). Always drawn, empty when it has nothing, so a
+ * part that appears later has a place to land. `keep` marks a form the owner may be typing in: it is swapped only when
+ * the form sent is inside it.
+ */
+export const region = (name: string, body: Html | "", keep = false): Html =>
+  html`<div data-region="${name}"${keep ? " data-keep" : ""}>${body}</div>`;
 
 /** A section with an h2 and the id its aria-labelledby needs. */
 export function section(id: string, heading: Html | string, body: Html | "", className = ""): Html {

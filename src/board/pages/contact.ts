@@ -11,7 +11,7 @@ import { type Html, html } from "../html.ts";
 import type { PageContext } from "../context.ts";
 import { renderPage } from "../layout.ts";
 import { listProjects, type ProjectItem } from "../../services/project-read.ts";
-import { dealLink, empty, formatNumber, labelled, type Pair, pairs, projectLink, section, tag, when } from "../parts.ts";
+import { dealLink, empty, formatNumber, labelled, type Pair, pairs, projectLink, region, section, tag, when } from "../parts.ts";
 import { newProjectOfContactPath } from "../project-form.ts";
 import type { FormContext } from "../forms.ts";
 import { logForm } from "../log-form.ts";
@@ -50,7 +50,7 @@ ${pairs([
 ])}
 ${contact.archived ? html`<p class="note">This contact is archived.</p>` : ""}
 ${reachActions(contact, subject, form)}
-<p class="card-actions"><a href="${contactEditPath(contact.id)}">Edit details</a></p>
+<p class="card-actions"><a id="edit-contact" data-panel href="${contactEditPath(contact.id)}">Edit details</a></p>
 ${contact.archived ? "" : startTimerForm({ kind: "contact", id: contact.id }, form, outside.has("name") ? `contact ${contact.id}` : contact.name)}
 </div>`,
   );
@@ -65,7 +65,7 @@ async function leadSection(contact: ContactRow, tz: string, form: FormContext, l
   const line = statusLine(contact.lead_status, contact.lead_status_at, tz, labels);
   const controls = canQualify(contact)
     ? html`${await statusMenu(contact.id, contact.lead_status, form, labels)}
-<p class="lead-qualify"><a class="button" href="${qualifyPath(contact.id)}">Qualify</a></p>`
+<p class="lead-qualify"><a class="button" id="qualify" data-panel href="${qualifyPath(contact.id)}">Qualify</a></p>`
     : "";
   return section("lead-heading", "Lead", html`<div class="card lead-card">
 ${line}
@@ -104,7 +104,7 @@ function dealsSection(detail: ContactDetail): Html {
         ? empty("No deals yet.")
         : html`<ul class="cards cards-single">${detail.deals.map(dealCard)}</ul>`
     }
-${detail.contact.archived ? "" : html`<p class="section-action"><a href="${newDealPath(detail.contact.id)}">Add a deal</a></p>`}`,
+${detail.contact.archived ? "" : html`<p class="section-action"><a id="add-deal-of-contact" data-panel href="${newDealPath(detail.contact.id)}">Add a deal</a></p>`}`,
   );
 }
 
@@ -124,40 +124,41 @@ ${tag(project.statusLabel)}
 </li>`,
           )}</ul>`
     }
-${contact.archived ? "" : html`<p class="section-action"><a href="${newProjectOfContactPath(contact.id)}">Start a project</a></p>`}`,
+${contact.archived ? "" : html`<p class="section-action"><a id="start-project-of-contact" data-panel href="${newProjectOfContactPath(contact.id)}">Start a project</a></p>`}`,
   );
 }
 
 async function tasksSection(detail: ContactDetail, now: Date, tz: string, form: FormContext, subject: Subject): Promise<Html> {
-  return html`<div data-region="tasks">${section(
+  return section(
     "tasks-heading",
     "Open tasks",
-    html`${detail.openTasks.length === 0 ? empty("No open tasks.") : await openTaskRows(detail.openTasks, "contact", now, tz, form)}
-${addTaskForm(subject, form)}`,
-  )}</div>`;
+    html`${region("tasks", detail.openTasks.length === 0 ? empty("No open tasks.") : await openTaskRows(detail.openTasks, "contact", now, tz, form))}
+${region("task-add", addTaskForm(subject, form), true)}`,
+  );
 }
 
 function timelineSection(detail: ContactDetail, form: FormContext, subject: Subject): Html {
   return section(
     "timeline-heading",
     "Timeline",
-    html`${logForm(subject, form)}
-${
-    detail.timeline.length === 0
-      ? empty("Nothing logged yet.", "Calls, emails and notes you log here or through your AI app show up here.")
-      : html`<p class="section-note">${detail.timelineMore ? `Newest first. Showing the latest ${detail.timeline.length}.` : "Newest first."}</p>
+    html`${region("log", logForm(subject, form), true)}
+${region(
+  "timeline",
+  detail.timeline.length === 0
+    ? empty("Nothing logged yet.", "Calls, emails and notes you log here or through your AI app show up here.")
+    : html`<p class="section-note">${detail.timelineMore ? `Newest first. Showing the latest ${detail.timeline.length}.` : "Newest first."}</p>
 <ol class="panel rows timeline">${detail.timeline.map((item) =>
-          timelineItem(
-            item,
-            item.deal === null
-              ? undefined
-              : { id: item.deal.id, title: item.deal.title, outside: item.deal.untrusted_fields.includes("title"), archived: item.deal.archived },
-            item.project === null
-              ? undefined
-              : { id: item.project.id, name: item.project.name, outside: item.project.untrusted_fields.includes("name") },
-          ),
-        )}</ol>`
-}`,
+        timelineItem(
+          item,
+          item.deal === null
+            ? undefined
+            : { id: item.deal.id, title: item.deal.title, outside: item.deal.untrusted_fields.includes("title"), archived: item.deal.archived },
+          item.project === null
+            ? undefined
+            : { id: item.project.id, name: item.project.name, outside: item.project.untrusted_fields.includes("name") },
+        ),
+      )}</ol>`,
+)}`,
   );
 }
 
@@ -197,20 +198,23 @@ export async function contactPage(ctx: PageContext, id: string): Promise<string 
     current: `/contacts/${contact.id}`,
     frame: ctx,
     script: true,
-    body: html`${canQualify(row) ? html`<p class="back"><a href="/leads">Back to leads</a></p>` : html`<p class="back"><a href="/contacts">Back to contacts</a></p>`}
+    body: html`${region(
+      "record-head",
+      html`${canQualify(row) ? html`<p class="back"><a href="/leads">Back to leads</a></p>` : html`<p class="back"><a href="/contacts">Back to contacts</a></p>`}
 <h1>${labelled(contact.name, outside.has("name"))}</h1>
 ${company}
-${hasOutsideText(detail) || (projects ?? []).some((project) => project.untrusted_fields.includes("name")) ? outsideNote() : ""}
+${hasOutsideText(detail) || (projects ?? []).some((project) => project.untrusted_fields.includes("name")) ? outsideNote() : ""}`,
+    )}
 <div class="detail-columns">
 <div>
-${await leadSection(row, tz, ctx, await statusLabels(db))}
-${detailsSection(detail, labels, tz, ctx, subject)}
-${await campaignEmailsSection(ctx, row, tz)}
-${dealsSection(detail)}
-${projects === null ? "" : projectsSection(contact, projects)}
+${region("lead", await leadSection(row, tz, ctx, await statusLabels(db)))}
+${region("details", detailsSection(detail, labels, tz, ctx, subject))}
+${region("emails", await campaignEmailsSection(ctx, row, tz))}
+${region("deals", dealsSection(detail))}
+${region("projects", projects === null ? "" : projectsSection(contact, projects))}
 </div>
 <div>
-${canQualify(row) ? leadAskSection(row.id) : ""}
+${region("ask", canQualify(row) ? leadAskSection(row.id) : "")}
 ${await tasksSection(detail, now, tz, ctx, subject)}
 ${timelineSection(detail, ctx, subject)}
 </div>

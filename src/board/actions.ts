@@ -14,7 +14,7 @@ import { type Removal, undoChange, undoRemovals } from "../services/undo.ts";
 import { joinAnd } from "../services/describe.ts";
 import { canUndo, undoAction } from "./banner.ts";
 import { MAX_BODY_BYTES, RECORD_FORM_MAX_BYTES, UPLOAD_MAX_BYTES } from "../http/limits.ts";
-import { type ActionContext, type ActionResult, asOwner, backTo, frameFor, type MatchedAction, notFound, page, redirect, redirectBack, refusal, refusedPage, type Route } from "./action-kit.ts";
+import { type ActionContext, type ActionResult, asOwner, backTo, frameFor, type MatchedAction, notFound, page, redirect, redirectBack, refusal, refusedPage, type Route, stayOr } from "./action-kit.ts";
 import { isUnqualified } from "../services/lead-status.ts";
 import { EDIT_ROUTES } from "./edit-actions.ts";
 import { IMPORT_ROUTES } from "./import-actions.ts";
@@ -43,7 +43,7 @@ function confirmPage(ctx: ActionContext, deal: DealRow, label: string, stage: St
     frame: frameFor(ctx),
     body: html`<h1>Mark ${label} as ${stage.label}?</h1>
 <p class="lede">This closes the deal. You can undo it straight after.</p>
-${postForm(
+<div data-panel-body>${postForm(
   "confirm",
   moveAction(deal.id),
   form,
@@ -52,7 +52,7 @@ ${postForm(
 <button class="button" type="submit">Mark as ${stage.label}</button>
 <a class="confirm-cancel" href="${back}">Cancel</a>
 </div>`,
-)}`,
+)}</div>`,
   });
 }
 
@@ -80,7 +80,10 @@ async function moveDeal(ctx: ActionContext, id: string): Promise<ActionResult> {
       return page(200, confirmPage(ctx, deal, dealLabel(deal, contact), stage, back));
     }
     const result = await updateDeal(asOwner(ctx, "update_deal"), deal.id, { stage: stage.key });
-    if (stage.kind === "won" && (await needsProject(ctx, deal.id))) return redirect(withChange(newProjectOfDealPath(deal.id), result.changeId));
+    if (stage.kind === "won" && (await needsProject(ctx, deal.id))) {
+      const project = newProjectOfDealPath(deal.id);
+      return stayOr(withChange(project, result.changeId), withChange(back, result.changeId), project);
+    }
     return redirect(withChange(back, result.changeId));
   } catch (error) {
     if (!(error instanceof UserError)) throw error;
@@ -122,7 +125,7 @@ function undoConfirmPage(ctx: ActionContext, changeId: string, removals: Removal
     frame: frameFor(ctx),
     body: html`<h1>Undo this change?</h1>
 <p class="lede">It removes ${removedText(removals)}. This can't be reversed.</p>
-${postForm(
+<div data-panel-body>${postForm(
   "confirm",
   undoAction(changeId),
   { csrf: ctx.csrf, here: back },
@@ -131,7 +134,7 @@ ${postForm(
 <button class="button" type="submit">Undo the change</button>
 <a class="confirm-cancel" href="${back}">Cancel</a>
 </div>`,
-)}`,
+)}</div>`,
   });
 }
 

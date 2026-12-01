@@ -178,7 +178,7 @@ test("a lead's page: the status line, the status menu, Qualify and Ask Claude's 
   assert.match(menu, /Only for Not now\. Adds a task to check back that day\./);
   assert.match(menu, /name="follow_up" type="date"/);
   assert.match(menu, /<button class="button button-small" type="submit">Save status<\/button>/);
-  assert.match(main, new RegExp(`<a class="button" href="/contacts/${id}/qualify">Qualify</a>`));
+  assert.match(main, new RegExp(`<a class="button" id="qualify" data-panel href="/contacts/${id}/qualify">Qualify</a>`));
   assert.equal(main.match(/href="https:\/\/claude\.ai\/new\?q=/g)?.length, 1);
   assert.match(main, /Draft an intro in my voice/);
   const prompt = `Draft an intro to contact ${id} in my voice. Read my rulebook first, then the contact.`;
