@@ -75,7 +75,7 @@ test("the head row has the name, the status tag and, on the right, Edit and Arch
 
 test("the facts are label and value pairs in the default order, with Choose facts and the status form at the end", async () => {
   const { body } = await load(devEnv(await projectDb()), "/projects/pj_retro");
-  const facts = /data-region="project-facts">([^]*?)<\/div>\s*<div data-region="project-tasks"/.exec(body)?.[1] ?? "";
+  const facts = /data-region="project-facts">([^]*?)<\/div>\s*<div data-region="task-add"/.exec(body)?.[1] ?? "";
   const labels = [...facts.matchAll(/<dt>([^<]*)<\/dt>/g)].map((m) => m[1]);
   assert.deepEqual(labels, ["Person", "Start", "Target", "Time"]);
   assert.doesNotMatch(facts, /<dt>Status<\/dt>/);
@@ -90,7 +90,7 @@ test("the chosen facts show in the chosen order and nothing else", async () => {
   db.exec(`UPDATE settings SET project_facts = '["target","person","open_tasks"]'`);
   await addTask(ctxFor(db, "add_task"), { project: "pj_retro", title: "Order anchors" });
   const { body } = await load(devEnv(db), "/projects/pj_retro");
-  const facts = /data-region="project-facts">([^]*?)<\/div>\s*<div data-region="project-tasks"/.exec(body)?.[1] ?? "";
+  const facts = /data-region="project-facts">([^]*?)<\/div>\s*<div data-region="task-add"/.exec(body)?.[1] ?? "";
   assert.deepEqual([...facts.matchAll(/<dt>([^<]*)<\/dt>/g)].map((m) => m[1]), ["Target", "Person", "Open tasks"]);
   assert.match(facts, /<dt>Open tasks<\/dt><dd>1<\/dd>/);
   db.exec(`UPDATE settings SET project_facts = '[]'`);
@@ -128,7 +128,7 @@ test("Add a task is an open one-line form, then Open tasks with how many are don
   await addTask(ctxFor(db, "add_task"), { parent: parent.taskId, title: "Level forms" });
   await completeTask(ctxFor(db, "complete_task"), child.taskId);
   const { body } = await load(devEnv(db), "/projects/pj_retro");
-  const region = /<div data-region="project-tasks">([^]*?)<\/div>\s*<div data-region="project-done"/.exec(body)?.[1] ?? "";
+  const region = /<div data-region="task-add" data-keep>([^]*?)<\/div>\s*<div data-region="project-done"/.exec(body)?.[1] ?? "";
   assert.match(region, /<div class="add-task-line" id="add-pj_retro">\s*<form class="inline-form"[^>]*action="\/projects\/pj_retro\/tasks"/);
   assert.doesNotMatch(region, /<details class="add-details"/);
   assert.match(region, /<div class="section-head">\s*<h2 id="tasks-heading">Open tasks<\/h2>\s*<p class="task-count">1 of 3 done<\/p>\s*<\/div>/);

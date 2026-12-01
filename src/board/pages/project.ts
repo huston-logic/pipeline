@@ -12,7 +12,7 @@ import { type FormContext, hidden, postForm } from "../forms.ts";
 import { type Html, html } from "../html.ts";
 import { renderPage } from "../layout.ts";
 import { logForm } from "../log-form.ts";
-import { empty, labelled, pairs, projectHref, section, tag } from "../parts.ts";
+import { empty, labelled, pairs, projectHref, region, section, tag } from "../parts.ts";
 import { factPairs } from "../project-fact-pairs.ts";
 import { statusChoices } from "../project-form.ts";
 import { taskList } from "../project-tree.ts";
@@ -24,7 +24,7 @@ import { PROJECT_FACTS_PATH } from "./project-facts.ts";
 export const projectEditPath = (id: string): string => `${projectHref(id)}/edit`;
 
 /** The Status select with its Save button; `selected` is the key to show (the stored one, or what a refused post sent). */
-export function statusForm(id: string, statuses: { key: string; label: string }[], form: FormContext, selected: string): Html {
+export function statusForm(id: string, statuses: { key: string; label: string }[], form: FormContext, selected: string, live = true): Html {
   return postForm(
     "project-status",
     `${projectHref(id)}/status`,
@@ -35,6 +35,8 @@ export function statusForm(id: string, statuses: { key: string; label: string }[
 ${statuses.map((s) => html`<option value="${s.key}"${s.key === selected ? " selected" : ""}>${s.label}</option>\n`)}</select>
 </div>
 <button class="button button-small" type="submit">Save status</button>`,
+    // A refused drawing takes the live form's place, so a live copy would repeat its ids.
+    live ? { live: {} } : {},
   );
 }
 
@@ -44,6 +46,7 @@ function archiveForm(project: ProjectDetail, form: FormContext): Html {
     `${projectHref(project.id)}/archive`,
     form,
     html`${hidden("archived", project.archived ? "0" : "1")}<button class="button button-quiet button-small" type="submit">${project.archived ? "Bring back" : "Archive"}<span class="visually-hidden"> project</span></button>`,
+    { live: {} },
   );
 }
 
@@ -85,8 +88,8 @@ ${pairs(long)}
 
 async function tasksRegion(project: ProjectDetail, now: Date, tz: string, form: FormContext, subject: Subject): Promise<Html> {
   const { open, truncated, counts } = project.taskTree;
-  return html`<div data-region="project-tasks">${addTaskLine(subject, form)}
-<section aria-labelledby="tasks-heading">
+  return html`${region("task-add", addTaskLine(subject, form), true)}
+<div data-region="project-tasks"><section aria-labelledby="tasks-heading">
 <div class="section-head">
 <h2 id="tasks-heading">Open tasks</h2>
 ${counts.total === 0 ? "" : html`<p class="task-count">${counts.done} of ${counts.total} done</p>`}
@@ -112,13 +115,14 @@ function notesSection(project: ProjectDetail, form: FormContext, subject: Subjec
   return section(
     "timeline-heading",
     "Notes",
-    html`${logForm(subject, form)}
-${
-      project.timeline.length === 0
-        ? empty("Nothing logged yet.", "Calls and notes you log here or through your AI app show up here.")
-        : html`<p class="section-note">Newest first.</p>
-<ol class="panel rows timeline">${project.timeline.map((item) => timelineItem(item))}</ol>`
-    }`,
+    html`${region("log", logForm(subject, form), true)}
+${region(
+  "timeline",
+  project.timeline.length === 0
+    ? empty("Nothing logged yet.", "Calls and notes you log here or through your AI app show up here.")
+    : html`<p class="section-note">Newest first.</p>
+<ol class="panel rows timeline">${project.timeline.map((item) => timelineItem(item))}</ol>`,
+)}`,
   );
 }
 
@@ -160,9 +164,12 @@ export async function projectPage(ctx: PageContext, id: string): Promise<string 
     description: "The project's status, time, open and done tasks and notes.",
     current: "/projects",
     frame: ctx,
-    body: html`<p class="back"><a href="/projects">Back to projects</a></p>
+    body: html`${region(
+      "record-head",
+      html`<p class="back"><a href="/projects">Back to projects</a></p>
 ${headRow(project, ctx, keys.includes("status"))}
-${hasOutsideText(project) ? outsideNote() : ""}
+${hasOutsideText(project) ? outsideNote() : ""}`,
+    )}
 ${factsBlock(project, statuses, { keys, labels, tz }, ctx, name)}
 ${await tasksRegion(project, now, tz, ctx, subject)}
 ${await doneRegion(project, now, tz, ctx)}

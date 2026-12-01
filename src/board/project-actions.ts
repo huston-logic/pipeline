@@ -40,7 +40,7 @@ async function saveStatus(ctx: ActionContext, id: string): Promise<ActionResult>
     return redirect(withChange(back, result.changeId));
   } catch (error) {
     const statuses = await statusChoices(ctx.db, project.status_key);
-    const form = statusForm(project.id, statuses, { csrf: ctx.csrf, here: back }, asked);
+    const form = statusForm(project.id, statuses, { csrf: ctx.csrf, here: back }, asked, false);
     return page(422, refusedPage(ctx, "The status wasn't saved", refusal(error, "project"), back, form, projectHref(project.id)));
   }
 }
