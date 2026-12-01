@@ -1,23 +1,25 @@
 // Panels (decision 0065): a board page's form shown on the page the owner is on. A data-panel link opens one after its
 // line; a live form answered with a question or a refusal has it in its own place. Only a fetched page is parsed, never
-// text read from this one. Also an opened row's forms and the discard question. With scripts off these are plain links
-// and pages.
+// text read from this one. Also an opened row's forms. With scripts off these are plain links and pages.
 (() => {
   const board = window.board;
   if (!board) return;
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const byId = (id) => (id ? document.getElementById(id) : null);
   const take = (n) => document.importNode(n, true);
   const page = (text) => new DOMParser().parseFromString(text, "text/html");
   const busy = new WeakSet();
-  // The one open panel: its element, the id of the link it came from, or the form it stands in for.
-  let panel = null;
-  let asked = 0;
+  // The one panel a link opened, with the link's id; and each question's element with the form it stands in for.
+  let opened = null;
+  const asking = new Map();
+  let turns = 0;
+  let made = 0;
 
   const make = () => {
     const el = document.createElement("section");
     el.className = "inline-panel";
-    el.setAttribute("aria-labelledby", "panel-heading");
+    el.setAttribute("aria-labelledby", `panel-${++made}`);
     return el;
   };
 
@@ -27,24 +29,33 @@
     const h1 = $("h1", doc);
     if (!body || !h1) return false;
     const h2 = document.createElement("h2");
-    h2.id = "panel-heading";
+    h2.id = el.getAttribute("aria-labelledby");
     h2.tabIndex = -1;
     h2.append(...Array.from(h1.childNodes, take));
     const lede = $("main .lede", doc);
     el.replaceChildren(h2, ...(lede && !body.contains(lede) ? [take(lede)] : []), take(body));
-    for (const f of $$("form[method=post]", el)) f.setAttribute("data-live", "");
+    for (const f of $$("form[method=post]", el)) {
+      if (new URL(f.action).origin === location.origin) f.setAttribute("data-live", "");
+    }
     return true;
   };
 
-  const focus = () => ($(".error-summary", panel.el) || $("#panel-heading", panel.el)).focus();
+  const focus = (el) => $(".error-summary, h2", el).focus();
+  const isOpen = () => opened && opened.el.isConnected;
 
-  const close = (back) => {
-    if (!panel) return;
-    const { el, id, form } = panel;
-    panel = null;
-    if (form) el.replaceWith(form);
-    else el.remove();
-    if (back) ((form ? $("select, button", form) : id && document.getElementById(id)) || $("main")).focus();
+  const close = (el, back) => {
+    const form = asking.get(el);
+    let to = null;
+    if (asking.delete(el)) {
+      if (form) el.replaceWith(form);
+      else el.remove();
+      to = form && $("select, button", form);
+    } else if (opened && opened.el === el) {
+      el.remove();
+      to = byId(opened.id);
+      opened = null;
+    }
+    if (back) (to || $("main")).focus();
   };
 
   // After the link's line; with no link, after the page's head.
@@ -58,134 +69,103 @@
     spot.after(el);
   };
 
+  // A panel something was typed in is never replaced: the focus goes to it instead.
+  const keeps = () => isOpen() && opened.dirty && (focus(opened.el), true);
+
   board.open = async (path, link) => {
-    const turn = ++asked;
+    const turn = ++turns;
     const to = new URL(path, location.href);
-    if (to.origin !== location.origin) return;
+    if (to.origin !== location.origin || keeps()) return;
     const text = await board.read(to).catch(() => null);
-    if (turn !== asked) return;
+    if (turn !== turns || keeps()) return;
     const el = make();
     if (text === null || !fill(el, page(text))) {
       if (link) location.assign(to);
       return;
     }
-    close();
-    const from = link || $$("a[data-panel]").find((a) => a.pathname === to.pathname);
+    if (opened) close(opened.el);
+    const same = (a) => a.id && a.pathname === to.pathname && a.search === to.search;
+    const from = (link && byId(link.id)) || $$("a[data-panel]").find(same);
     place(el, from);
-    panel = { el, id: from ? from.id : "" };
-    focus();
+    opened = { el, id: from ? from.id : "" };
+    focus(el);
   };
 
-  // A question or a refusal, where the form was (after the page's head for the corner's Undo). True when it is shown.
+  // A question or a refusal, where the form was; after the page's head for the corner's Undo, or when the form has gone.
   board.show = (form, text) => {
     const doc = page(text);
-    if (panel && panel.el.contains(form)) {
-      if (!fill(panel.el, doc)) return false;
-      panel.dirty = false;
-      focus();
-      return true;
-    }
+    const held = form.closest(".inline-panel");
+    if (held && held.isConnected) return fill(held, doc) && (focus(held), true);
     const el = make();
     if (!fill(el, doc)) return false;
-    close();
-    if (form.closest(".corner")) {
-      place(el);
-      panel = { el, id: "" };
-    } else {
+    if (form.isConnected && !form.closest(".corner")) {
       form.replaceWith(el);
-      panel = { el, form };
+      asking.set(el, form);
+    } else {
+      place(el);
+      asking.set(el, null);
     }
     for (let d = el.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
-    focus();
+    focus(el);
     return true;
   };
 
-  // Before a swap: a panel that was sent, or that stands in for a form the swap may redraw, is done.
+  // The form was sent and written: its panel is done.
   board.leave = (form) => {
-    if (panel && (panel.form || panel.el.contains(form))) close();
+    const el = form.closest(".inline-panel");
+    if (el) close(el);
   };
 
-  // After it: a panel still being filled in goes back to its link, unless the page no longer has that link.
+  // After a swap: a panel still being filled in goes back to its link, unless the page no longer has that link.
   board.rejoin = () => {
-    if (!panel || panel.el.isConnected) return;
-    const link = panel.id && document.getElementById(panel.id);
-    if (panel.id && !link) panel = null;
-    else place(panel.el, link);
+    for (const el of asking.keys()) if (!el.isConnected) asking.delete(el);
+    if (!opened || opened.el.isConnected) return;
+    const link = byId(opened.id);
+    if (opened.id && !link) opened = null;
+    else place(opened.el, link);
   };
 
   document.addEventListener("click", (e) => {
     if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = e.target.closest("a");
     if (!a) return;
-    if (panel && panel.el.contains(a)) {
+    const el = a.closest(".inline-panel");
+    if (el) {
       if (!a.matches(".form-cancel, .confirm-cancel, .back-link a")) return;
       e.preventDefault();
-      return close(true);
+      return close(el, true);
     }
-    if (!a.hasAttribute("data-panel")) return;
+    if (!a.id || !a.hasAttribute("data-panel")) return;
     e.preventDefault();
-    if (panel && panel.id === a.id) focus();
+    if (isOpen() && opened.id === a.id) focus(opened.el);
     else board.open(a.href, a);
   });
 
   document.addEventListener("input", (e) => {
-    if (panel && panel.el.contains(e.target)) panel.dirty = true;
+    const el = e.target.closest(".inline-panel");
+    if (el) el.dataset.dirty = "";
+    if (opened && opened.el === el) opened.dirty = true;
   });
 
   // Escape closes a panel nothing was typed in.
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && panel && !panel.dirty && panel.el.contains(e.target)) close(true);
+    const el = e.key === "Escape" && e.target.closest(".inline-panel");
+    if (el && !("dirty" in el.dataset)) close(el, true);
   });
 
   // A GET form in a panel (Show tasks) fills the panel again.
   document.addEventListener("submit", async (e) => {
     const form = e.target;
-    if (form.method !== "get" || !panel || !panel.el.contains(form)) return;
-    e.preventDefault();
+    const el = form.method === "get" && form.closest(".inline-panel");
     const url = new URL(form.action);
-    if (url.origin !== location.origin) return;
+    if (!el || url.origin !== location.origin) return;
+    e.preventDefault();
     url.search = new URLSearchParams(new FormData(form));
-    const { el } = panel;
     const text = await board.read(url).catch(() => null);
-    if (!panel || panel.el !== el) return;
+    if (!el.isConnected) return;
     if (text === null || !fill(el, page(text))) return location.assign(url);
-    focus();
+    focus(el);
   });
-
-  const hm = (ms) => {
-    const m = Math.max(0, Math.floor(ms / 60000));
-    return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
-  };
-
-  // Past five minutes, discarding a timer asks first, in the corner (no pop-up).
-  board.ask = (form, who) => {
-    if ($("#discard-ask", form)) return;
-    const box = document.createElement("div");
-    const p = document.createElement("p");
-    p.id = "discard-ask";
-    p.className = "corner-text";
-    p.textContent = `Discard the timer? It has run ${hm(Date.now() - Date.parse(form.dataset.started))}.`;
-    const yes = document.createElement("button");
-    yes.type = "submit";
-    yes.name = "confirm";
-    yes.value = "yes";
-    yes.className = "button corner-button";
-    yes.textContent = "Discard timer";
-    yes.setAttribute("aria-describedby", p.id);
-    const no = document.createElement("button");
-    no.type = "button";
-    no.className = "button corner-button";
-    no.textContent = "Keep it";
-    const keep = () => {
-      box.remove();
-      (who && who.isConnected ? who : $("button", form) || $("main")).focus();
-    };
-    no.addEventListener("click", keep);
-    box.addEventListener("keydown", (e) => e.key === "Escape" && keep());
-    box.append(p, yes, no);
-    form.append(box);
-    yes.focus();
-  };
 
   // An opened row's forms (task-row.ts): a row swapped in by a post holds them in its <noscript> already; else they
   // come from the server. The <noscript>'s text is never read.

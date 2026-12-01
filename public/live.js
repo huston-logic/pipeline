@@ -1,6 +1,6 @@
 // In place (decisions 0062, 0065): a data-live form posts with fetch and swaps in the [data-region]s of the page it
-// names; anything else falls back to the plain post. Also filters. The clock is clock.js; panels, a row's forms and the
-// discard question are panel.js, which shares `board`.
+// names; anything else falls back to the plain post. Also filters. The clock and the discard question are clock.js, panels
+// and a row's forms panel.js; they share `board`.
 (() => {
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -27,7 +27,6 @@
     changed();
     return n;
   };
-  const say = (form, text) => note(text) || form.submit();
 
   const key = (u) => {
     const q = new URLSearchParams(u.search);
@@ -51,7 +50,7 @@
 
   const read = async (url) => {
     const page = await fetch(url, { credentials: "same-origin" });
-    return page.ok ? page.text() : null;
+    return page.ok && !page.redirected ? page.text() : null;
   };
   const board = (window.board = { read, note });
 
@@ -88,6 +87,11 @@
   };
 
   const plain = (form, who) => {
+    // A form a later swap took off the page can't be sent from there.
+    if (!form.isConnected) {
+      form.hidden = true;
+      document.body.append(form);
+    }
     if (who && who.name) {
       const h = document.createElement("input");
       h.type = "hidden";
@@ -103,44 +107,41 @@
     form.setAttribute("aria-busy", "true");
     try {
       let text;
-      let n;
       let panel = null;
-      try {
-        const sent = await fetch(form.action, {
-          method: "POST",
-          headers: { "X-Live": "1" },
-          body: new URLSearchParams(new FormData(form, who)),
-          credentials: "same-origin",
-        });
-        // Not 204: nothing was written (a refusal, a question): panel.js shows it here, else the plain post does.
-        if (sent.status !== 204) {
-          text = await sent.text();
-          return (board.show && board.show(form, text)) || plain(form, who);
-        }
-        // 204: written, so a missing or foreign address reloads this page, never posts again.
-        let to = new URL(sent.headers.get("X-Location") || location.href, location.href);
-        const stay = new URL(sent.headers.get("X-Stay") || to, location.href);
-        if (stay.origin === location.origin && key(stay) === key(location)) {
-          to = stay;
-          panel = sent.headers.get("X-Panel");
-        }
-        if (to.origin !== location.origin) return location.reload();
-        if (key(to) !== key(location)) return location.assign(to);
-        n = ++started;
-        text = await read(to).catch(() => null);
-        if (text === null) return location.assign(to);
-      } catch {
-        say(form, "Couldn't save. Check your connection and try again.");
-        return;
+      const sent = await fetch(form.action, {
+        method: "POST",
+        headers: { "X-Live": "1" },
+        body: new URLSearchParams(new FormData(form, who)),
+        credentials: "same-origin",
+      }).catch(() => null);
+      // No answer, or a server error, which may have come after the write: never sent again by itself.
+      if (!sent || sent.status >= 500) return note("Couldn't save. Check your connection and try again.");
+      // Not 204: nothing was written (a refusal, a question): panel.js shows it here, else the plain post does.
+      if (sent.status !== 204) {
+        text = await sent.text().catch(() => "");
+        return (board.show && board.show(form, text)) || plain(form, who);
       }
+      // 204: written, so a missing or foreign address reloads this page, never posts again.
+      let to = new URL(sent.headers.get("X-Location") || location.href, location.href);
+      const stay = new URL(sent.headers.get("X-Stay") || to, location.href);
+      if (stay.origin === location.origin && key(stay) === key(location)) {
+        to = stay;
+        panel = sent.headers.get("X-Panel");
+      }
+      if (to.origin !== location.origin) return location.reload();
+      if (key(to) !== key(location)) return location.assign(to);
+      const n = ++started;
+      text = await read(to).catch(() => null);
+      if (text === null) return location.assign(to);
       const row = form.classList.contains("task-done") && form.closest("[data-task-row], li.card");
       if (row && !calm()) {
         row.classList.add("is-leaving");
         await new Promise((r) => setTimeout(r, 160));
       }
+      // A newer page is on screen already; what was typed here is saved, so it goes.
       if (n < shown) {
         if (board.leave) board.leave(form);
-        return;
+        return form.reset();
       }
       shown = n;
       swap(new DOMParser().parseFromString(text, "text/html"), form, who);
@@ -184,7 +185,7 @@
     history.replaceState(null, "", url);
     swap(new DOMParser().parseFromString(text, "text/html"), form, e.target);
     const c = $("[data-count-text]");
-    if (c) say(form, `Showing ${c.dataset.countText}.`);
+    if (c) note(`Showing ${c.dataset.countText}.`);
   });
 
   init();

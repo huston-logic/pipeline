@@ -1,5 +1,6 @@
-// The timer clock, the Time logged note's expiry and the corner's scroll room (decision 0062; split from live.js to
-// keep each file under 3 KB gzipped). live.js sends "board:changed" after it changes the page.
+// The timer clock, the Time logged note's expiry, the notice's Close, the discard question and the corner's scroll room
+// (decisions 0062, 0063; split from live.js to keep each file under 3 KB gzipped). live.js sends "board:changed" after it
+// changes the page.
 (() => {
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -64,6 +65,37 @@
     b.addEventListener("click", close);
     n.append(b);
   };
+
+  // Past five minutes, discarding a timer asks first, in the corner (no pop-up).
+  const ask = (form, who) => {
+    if (form.querySelector("#discard-ask")) return;
+    const box = document.createElement("div");
+    const p = document.createElement("p");
+    p.id = "discard-ask";
+    p.className = "corner-text";
+    p.textContent = `Discard the timer? It has run ${hm(Date.now() - Date.parse(form.dataset.started))}.`;
+    const yes = document.createElement("button");
+    yes.type = "submit";
+    yes.name = "confirm";
+    yes.value = "yes";
+    yes.className = "button corner-button";
+    yes.textContent = "Discard timer";
+    yes.setAttribute("aria-describedby", p.id);
+    const no = document.createElement("button");
+    no.type = "button";
+    no.className = "button corner-button";
+    no.textContent = "Keep it";
+    const keep = () => {
+      box.remove();
+      (who && who.isConnected ? who : form.querySelector("button") || $("main")).focus();
+    };
+    no.addEventListener("click", keep);
+    box.addEventListener("keydown", (e) => e.key === "Escape" && keep());
+    box.append(p, yes, no);
+    form.append(box);
+    yes.focus();
+  };
+  if (window.board) window.board.ask = ask;
 
   document.addEventListener("submit", (e) => {
     if (!e.target.matches?.("form[data-corner-close]")) return;
