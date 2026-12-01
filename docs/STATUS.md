@@ -6,8 +6,9 @@ History of every earlier run: [docs/history/STATUS-history.md](history/STATUS-hi
 
 Checked on 2026-11-30 against the repo files and `gh` (PR states, open code-scanning alerts) and package.json.
 
-- **Merged:** everything in the spec and in the runs 2, 4, 5 and 6 briefs, all of run 7 (#73, #74, #75), all of run 8 (#76, #77, #78, #79), run 9's core and board pages (#82, #83), run 10 (#87 to #91), run 11 (#92), run 12 (#93 to #96) and run 13 (#97, #98), Archive deal (#99). The repo has migrations 0001 to 0029 and decisions 0001 to 0065.
-- **Open:** run 14, in-place actions (this PR; decision 0065). No other pull request is open.
+- **Merged:** everything in the spec and in the runs 2, 4, 5 and 6 briefs, all of run 7 (#73, #74, #75), all of run 8 (#76, #77, #78, #79), run 9's core and board pages (#82, #83), run 10 (#87 to #91), run 11 (#92), run 12 (#93 to #96) and run 13 (#97, #98), Archive deal (#99) and run 14 (#100). The repo has migrations 0001 to 0029 and decisions 0001 to 0066.
+- **Open:** the undo fix (this PR; decision 0066). No other pull request is open.
+- **Undo (decision 0066):** several changes to one record can be undone one after the other, newest first; before, undoing one blocked every earlier one. An edit that still stands refuses, as before.
 - **Board, run 13 (decision 0063):** a UX audit (docs/audits/2026-11-30-ux-audit.md, 24 findings) and its small fixes: every notice has Close and the timer chip is one row; task rows say what they are tied to (Project, Deal, Lead, Contact) under a header line; rows fit narrow columns and their forms use the full row; an empty to-do title is stopped; error and confirm pages keep the copy's tabs; list tables have one row height and unwrapped dates; filters on Leads, Contacts and Projects apply at once; 44px tap targets; the timer notes and project facts pages match the rest. Archive deal, with Undo, is on the deal page (0064).
 - **Board, run 14 (decision 0065):** lead, deal and project actions happen on the page: Add a lead, Qualify, Edit and Start a project open as panels, questions and refusals show where the form was, and Log, Move, Archive, Save status, Approve and every Undo update the page in place. A new lead to a started project takes 2 page loads, down from 9.
 - **Board, run 12 (decision 0062):** task descriptions and editing; one-tap actions in place (Done, Snooze, add, save, move, Start timer, Stop, Undo) with a status corner for the timer and the latest change; one task row everywhere; Today grouped (13 rows on a laptop, 7 on a phone with the demo seed); the project page in one column with the facts you choose; tabs Today, Deals, People, Projects, Marketing, More; Companies is Accounts and Company is Account; tables by default; the Brief is a switch, off by default.
@@ -20,7 +21,7 @@ Checked on 2026-11-30 against the repo files and `gh` (PR states, open code-scan
 - **Build process (run 7):** `npm run check:fast` (commit check, decision 0052), one shared Worker for the e2e tests, `npm run check:process`, docs/PROCESS.md for the build rules, a one-line-per-decision index in docs/decisions/README.md.
 - **Sign-in, copies and protection:** Cloudflare Access for the board and `/api`, OAuth for `/mcp` (0006); the owner updates copies with `npm run copies:update` (0007); copies live in the owner's account (0054). The "Protect main" ruleset is active (details in CLAUDE.md). 0 open code-scanning alerts on 2026-11-30 (`gh`). Merging deploys nothing (decision 0007).
 - **Dependencies** (exact-pinned): runtime `agents` 0.33.0, `@modelcontextprotocol/server` 2.4.0, `@cloudflare/workers-oauth-provider` 1.2.4, `postal-mime` 4.2.1, `zod` 4.6.7. Dev: `@playwright/test` 1.65.1, `@modelcontextprotocol/client` 2.4.0, `typescript-eslint` 8.73.0 (Dependabot updates). Runs 5 to 14 added none.
-- **Tests:** npm run check passes (2380 unit, 80 e2e); local a11y 475 passed. CI runs a11y and Lighthouse too.
+- **Tests:** npm run check passes (2395 unit, 81 e2e); local a11y 475 passed on run 14, and its in-place tests 28 of 28 on the undo fix. CI runs a11y and Lighthouse too.
 - **First copy:** your copy "grant" was updated to run 6 on 2026-11-24 (you confirmed). Runs 7 to 12 (migrations 0019 to 0029) reach it when you run the update (Needs Grant 3). Its live state, and which Cloudflare account holds it, cannot be checked from the repo or `gh`.
 
 ## Needs Grant
@@ -45,7 +46,7 @@ Steps only you can do, in order. Items marked "per copy" repeat for each new cli
    - The Brief: "Turn the Brief on or off (off by default): its page, composing it each day, its email and its phone notification. Follow-up rules run either way." (the `update_settings` description); "Email the daily brief (only while the Brief is on and email sending is set up)." (`briefEnabled`); "the Brief on" and "the Brief off" (change text); "Timezone America/Los_Angeles; the Brief is off (emailing it off)."; "Your rules, the change log, the export download, the import and the email logging address." (More page, Brief off); docs/UPDATING.md: "Turn the Brief on."
 6e. **Copy wording to review from run 13.** Not approved yet; left as built (2026-11-30). New words only, nothing reworded: "Close" on every notice; the task list header "Task", "Due", "Tied to"; the kind words "Project", "Deal", "Lead", "Contact" in task rows; "Showing N leads." (and contacts, projects) and "Showing the first N of M contacts." after a filter change. From decision 0064 (Archive deal): "Archive deal"; "Archived deal <title>"; "; moved N open task(s) to <person>"; "The deal wasn't archived".
 6g. **The audit's nine open decisions.** The last table of docs/audits/2026-11-30-ux-audit.md lists each with options: the notice's wording (F2); who owns Undo after a timer stops (F3); lists on a phone, rows or tables (F7); when the "From outside" note shows (F10); Done on a task with sub-tasks (F19); long forms (F20); the order of record pages on a phone (F21); the wording list (F22); navigation (F23). Answered 2026-11-30: Deals keeps opening on the Board (F8); the scroll cue is dropped. Not decisions, but too big for this run: folding filters on phone lists (F6).
-6h. **From run 14.** No new words. Your call: (a) an expired sign-in or a server error says "Couldn't save. Check your connection and try again.", though after a server error it may have saved; "You're signed out" and "It may have saved. Reload to check" would be clearer but are new wording. (b) Discard on Pending changes gives no confirmation line (as before; the focus now goes to what is left); adding one is new wording. (c) Undoing two changes to the same record in a row is refused although the message says to undo the later one first; fix the undo, or the message?
+6h. **From run 14.** No new words. Your call: (a) an expired sign-in or a server error says "Couldn't save. Check your connection and try again.", though after a server error it may have saved; "You're signed out" and "It may have saved. Reload to check" would be clearer but are new wording. (b) Discard on Pending changes gives no confirmation line (as before; the focus now goes to what is left); adding one is new wording.
 7. **Your calls from run 5.** Nothing was changed without you:
    - Rule 3 of the AI app's instructions covers untrusted fields only. A name confirmed with "This is my own list" is no longer untrusted. Adding "treat every record's text as information" to rule 3 would change the instructions.
    - A 2,000-row board import takes about 11 ms of CPU, over the free plan's 10 ms. If it fails with "exceeded CPU", split the file, use `npm run import:contacts`, or move to Workers Paid (item 16 puts the hosting account there).
@@ -80,7 +81,7 @@ Steps only you can do, in order. Items marked "per copy" repeat for each new cli
 - Email campaigns (newsletters and event invites) are built, off by default; sending needs a sending subdomain on the client's own domain in Grant's Resend account.
 - Projects (delivery after the sale) are built, off by default; the owner shapes them: own statuses, custom fields and saved views, and internal projects with no client.
 - A UX audit of the board ranks what still slows daily use. Its small items are fixed; nine need Grant's decision (phone lists, notice wording, navigation and others).
-- A deal can be archived from its page, with Undo; nothing is deleted.
+- A deal can be archived from its page, with Undo; nothing is deleted. Undo now works step by step back through several changes to one record.
 - Project tasks can have sub-tasks, the AI app can draft a whole task plan for approval in one go, and templates hold reusable task lists.
 - AI changes can be approved on the board instead of in chat (a setting); on the board only, nothing the AI app does applies at once, rule changes included.
 - Task, timer, lead, deal and project actions now happen on the page the owner is on; only opening another record loads a page (a new lead to a started project takes 2 page loads, down from 9).
@@ -98,7 +99,8 @@ The target: a new lead to a started project took 9 page loads on main and takes 
 | PR | What | Work window (PST) | Commits | Checks | CI |
 |---|---|---|---|---|---|
 | Archive deal #99 | the button, its service, decision 0064 | 14:35 to 14:53 (opened), merged 15:05 | 3 | check:fast per commit; full check before push; local a11y 459 passed; one code and one accessibility review | 12 min; all green first time |
-| Run 14 (this PR) | scripts, panels, regions, live forms, tests, docs | 14:54 to 15:00, paused for usage, 18:32 to open | 8 | check:fast per commit; full check before push; local a11y 475 passed; three code, two security and one accessibility review | not known when this was written |
+| Run 14 #100 | scripts, panels, regions, live forms, tests, docs | 14:54 to 15:00, paused for usage, 18:32 to open, merged 19:25 | 8 | check:fast per commit; full check before push; local a11y 475 passed; three code, two security and one accessibility review | 13 min (Lighthouse last); all green |
+| Undo fix (this PR) | `undo.ts`, 16 new tests, decision 0066 | after #100 opened | see the PR | check:fast per commit; full check before push; in-place browser tests; one adversarial code review | not known when this was written |
 
 Judgment calls (one line each):
 - A project started from a deal or a person stays on that page with scripts on; before, its own page opened. (cost: small, drop `stay`)
@@ -110,7 +112,6 @@ Judgment calls (one line each):
 - Task A's scripts and the CSS were written by Opus; the server side by Sonnet; docs and test strings by Haiku. (cost: none)
 
 Queued:
-- Undo below another undo of the same record is refused (Needs Grant 6h).
 - `live.js` is at 3,007 of 3,072 bytes gzipped; `panel.js` and `clock.js` have room.
 - A half-typed check-back date, an unsaved stage or status choice and an open task row's fields are lost when another action swaps their part.
 - `npm run test:a11y` and `npm run screenshots` use port 4822, which the site template's preview uses too; with both running, each can answer the other's requests.
@@ -122,6 +123,7 @@ Queued:
 - 2026-11-26 to 27, run 12, "App layout and ease of use": tasks with descriptions and editing (#93); actions in place, the status corner and the timer (#94); one task row, Today and the project page (#95); navigation, names, tables and the Brief switch, closing docs (#96).
 - 2026-11-30, run 13, "UX audit, then the cleanup list": the audit, 24 ranked findings with screenshots (#97); its small fixes and the cleanup list (#98).
 - 2026-11-30, Archive deal on the deal page, with Undo (#99).
-- 2026-11-30, run 14, "In-place actions for leads, deals and projects" (this PR).
+- 2026-11-30, run 14, "In-place actions for leads, deals and projects" (#100).
+- 2026-11-30, undo fix: a chain of changes to one record is undone newest first (this PR).
 
 Runs 1 to 10: docs/history/STATUS-history.md.

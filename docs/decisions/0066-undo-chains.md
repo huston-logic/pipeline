@@ -33,5 +33,5 @@ those two columns too. So once any change to a record was undone, no earlier cha
   chain that crosses a migration that added a column the log does not have.
 - An undo of a change in parts reads those parts, so a very long chain of big imports of the same records, all undone,
   makes more D1 calls; two in a row stay within 40 (a test counts).
-- No new words, no migration, no new dependency. One older test pinned the bug (`time-entries.test.ts`) and now states
-  the rule.
+- No new words, no migration, no new dependency. Two older tests pinned the bug (`time-entries.test.ts` and
+  `tests/e2e/d1-bulk.test.ts`) and now state the rule: refused while the later change stands, undone after it.
