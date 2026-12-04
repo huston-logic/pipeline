@@ -7,6 +7,7 @@ import { addDays, localDate, parseWhen } from "../time.ts";
 import type { Ctx } from "./change.ts";
 import { UserError } from "./errors.ts";
 import { templateTasksOf } from "./lookup.ts";
+import { taskStatusPatch } from "./task-status.ts";
 import { findTemplate } from "./templates.ts";
 
 export interface TemplateCopy {
@@ -50,7 +51,7 @@ export function templateTaskRows(
       title: task.title,
       description: task.description ?? null,
       due_at: due,
-      done_at: null,
+      ...taskStatusPatch(null, "not_started", undefined, ctx.now),
       snoozed_until: null,
       work_type_id: task.work_type_id,
       source: "owner",

@@ -271,7 +271,7 @@ export const TASK_SELECT = `SELECT t.*, d.title AS deal_title, d.untrusted_field
      UNION SELECT x.parent_id, up.n + 1 FROM tasks x JOIN up ON x.id = up.id WHERE x.parent_id IS NOT NULL AND up.n < 50)
    SELECT COUNT(DISTINCT id) FROM up WHERE id <> t.id) AS depth,
   (SELECT COUNT(*) FROM tasks k WHERE k.parent_id = t.id AND k.done_at IS NULL AND p.id IS NOT NULL) AS sub_open,
-  (SELECT COUNT(*) FROM tasks k WHERE k.parent_id = t.id AND k.done_at IS NOT NULL AND p.id IS NOT NULL) AS sub_done
+  (SELECT COUNT(*) FROM tasks k WHERE k.parent_id = t.id AND k.status = 'completed' AND p.id IS NOT NULL) AS sub_done
   FROM tasks t LEFT JOIN deals d ON d.id = t.deal_id
   LEFT JOIN projects p ON p.id = t.project_id AND (SELECT projects FROM settings LIMIT 1) = 1
   LEFT JOIN tasks pt ON pt.id = t.parent_id AND p.id IS NOT NULL
@@ -439,7 +439,7 @@ export async function listTaskItems(db: Db, filter: TaskListFilter, tz: string):
   if (filter.standalone === true && (filter.contact !== undefined || filter.deal !== undefined)) {
     throw new UserError("standalone means tasks with no person, no deal and no project, so it can't be combined with contact or deal. Leave one out.");
   }
-  const clauses = [filter.status === "done" ? "t.done_at IS NOT NULL" : "t.done_at IS NULL"];
+  const clauses = [filter.status === "done" ? "t.status = 'completed'" : "t.done_at IS NULL"];
   const params: unknown[] = [];
   if (filter.standalone === true) clauses.push("t.deal_id IS NULL AND t.contact_id IS NULL AND t.project_id IS NULL");
   if (filter.contact !== undefined) {
@@ -474,7 +474,7 @@ export async function projectTaskItems(db: Db, projectId: string, status: "open"
   const order = status === "open" ? "t.due_at IS NULL, t.due_at, t.created_at, t.id" : "t.done_at DESC, t.id DESC";
   const found = await rows<TaskJoin>(
     db,
-    `${TASK_SELECT} WHERE t.project_id = ? AND t.done_at IS ${status === "open" ? "" : "NOT "}NULL ORDER BY ${order} LIMIT ?`,
+    `${TASK_SELECT} WHERE t.project_id = ? AND ${status === "open" ? "t.done_at IS NULL" : "t.status = 'completed'"} ORDER BY ${order} LIMIT ?`,
     [projectId, limit],
   );
   return found.map((row) => toTaskItem(row, tz));

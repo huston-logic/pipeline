@@ -6,6 +6,7 @@
 import type { ContactRow, DealRow, TaskRow } from "../../db/db.ts";
 import { isContactId, isDealId, isTaskId, newId } from "../../ids.ts";
 import { type ChangeInput, type RowChange, updatedRow } from "../../services/change.ts";
+import { taskStatusPatch } from "../../services/task-status.ts";
 import type { ColumnDef, ImportModule, MappedRow, PlanBase } from "../engine.ts";
 import { EMAIL, emailKey, idList, nameKey, readWhen } from "./values.ts";
 
@@ -178,7 +179,8 @@ export function tasksChange(plan: TasksPlan, ctx: TasksCtx, now: Date): ChangeIn
       title: row.title,
       description: row.description,
       due_at: row.dueAt,
-      done_at: row.doneAt,
+      // A done date means Completed on that date; the patch stamps the time it is given.
+      ...(row.doneAt === null ? taskStatusPatch(null, "not_started", undefined, now) : taskStatusPatch(null, "completed", undefined, new Date(row.doneAt))),
       snoozed_until: null,
       source: "owner",
       untrusted_fields: JSON.stringify(outside),

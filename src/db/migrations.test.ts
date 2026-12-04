@@ -1099,6 +1099,28 @@ test("0026 adds task and template task descriptions: old rows start empty, the c
   assert.deepEqual((await db.prepare("PRAGMA foreign_key_check").all()).results, []);
 });
 
+test("0030 gives every task a status: done tasks become completed, the rest not_started; the columns enforce their rules", async () => {
+  const db = new SqliteD1();
+  await applyMigrations(db, 29);
+  applySqlFile(db, "seed/defaults.sql");
+  db.exec(`INSERT INTO tasks (id, title) VALUES ('tk_open', 'Buy ink');
+    INSERT INTO tasks (id, title, done_at) VALUES ('tk_done', 'Send agreement', '2026-11-18T10:00:00.000Z')`);
+  const before = await snapshot(db, ["tasks"]);
+
+  assert.deepEqual(await applyMigrations(db, 30), ["0030_task_status.sql"]);
+
+  const rows = (await db.prepare("SELECT id, status, blocked_reason, version, updated_at, done_at FROM tasks ORDER BY id").all()).results;
+  assert.deepEqual(rows.map((row) => [row.id, row.status, row.blocked_reason]), [["tk_done", "completed", null], ["tk_open", "not_started", null]]);
+  assert.deepEqual(rows.map((row) => [row.version, row.updated_at]), (before.tasks ?? []).toSorted((a, b) => String(a.id).localeCompare(String(b.id))).map((row) => [row.version, row.updated_at]), "no version bump");
+  db.exec("UPDATE tasks SET status = 'blocked', blocked_reason = 'Waiting on a quote' WHERE id = 'tk_open'");
+  for (const status of ["in_progress", "archived", "completed", "not_started"]) db.exec(`UPDATE tasks SET status = '${status}' WHERE id = 'tk_open'`);
+  assert.throws(() => db.exec("UPDATE tasks SET status = 'done' WHERE id = 'tk_open'"), /CHECK/);
+  assert.throws(() => db.exec("UPDATE tasks SET status = NULL WHERE id = 'tk_open'"), /NOT NULL/);
+  assert.throws(() => db.exec("UPDATE tasks SET blocked_reason = '' WHERE id = 'tk_open'"), /CHECK/);
+  assert.throws(() => db.exec(`UPDATE tasks SET blocked_reason = hex(zeroblob(251)) WHERE id = 'tk_open'`), /CHECK/);
+  assert.deepEqual((await db.prepare("PRAGMA foreign_key_check").all()).results, []);
+});
+
 test("0026 adds the title line to an unchanged capture document and keeps an edited one, the defaults say the same", async () => {
   const text = (d: SqliteD1) => d.prepare("SELECT markdown FROM rulebook WHERE name = 'capture'").first<string>("markdown");
   const unchanged = new SqliteD1();

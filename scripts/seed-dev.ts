@@ -13,6 +13,8 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { composeBrief } from "../src/brief/compose.ts";
+import { isTaskStatus } from "../src/db/task-status.ts";
+import { taskStatusPatch } from "../src/services/task-status.ts";
 import { periodOf } from "../src/services/time-read.ts";
 import { nextPart } from "../src/services/describe.ts";
 import { TEXT_DATA } from "../src/services/lead-change.ts";
@@ -456,26 +458,32 @@ export function devSeed(now: Date, tz: string): DevSeed {
     };
   });
 
-  const task = (n: number, where: { deal?: number; contact?: number | string }, title: string, dueAt: string | null, created: string, extra: Row = {}): Row => ({
-    id: `tk_seed${n2(n)}`,
-    deal_id: where.deal === undefined ? null : `dl_seed${n2(where.deal)}`,
-    contact_id: cid(where.contact ?? dealContact.get(where.deal ?? 0) ?? 0),
-    title,
-    due_at: dueAt,
-    done_at: null,
-    snoozed_until: null,
-    source: "owner",
-    untrusted_fields: "[]",
-    version: 1,
-    created_at: created,
-    updated_at: created,
-    ...extra,
-  });
+  // A task's status is derived from its done_at unless `extra` names one (and a blocked reason); taskStatusPatch sets the three columns together.
+  const task = (n: number, where: { deal?: number; contact?: number | string }, title: string, dueAt: string | null, created: string, extra: Row = {}): Row => {
+    const row: Row = {
+      id: `tk_seed${n2(n)}`,
+      deal_id: where.deal === undefined ? null : `dl_seed${n2(where.deal)}`,
+      contact_id: cid(where.contact ?? dealContact.get(where.deal ?? 0) ?? 0),
+      title,
+      due_at: dueAt,
+      done_at: null,
+      snoozed_until: null,
+      source: "owner",
+      untrusted_fields: "[]",
+      version: 1,
+      created_at: created,
+      updated_at: created,
+      ...extra,
+    };
+    const status = isTaskStatus(row.status) ? row.status : row.done_at === null ? "not_started" : "completed";
+    const reason = typeof row.blocked_reason === "string" ? row.blocked_reason : null;
+    return { ...row, ...taskStatusPatch(null, status, reason, new Date(String(row.done_at ?? created))) };
+  };
 
   const tasks: Row[] = [
     task(1, { deal: 1 }, "Pull the 1998 mezzanine drawings before Dana's call", laterToday, day(-2, "10:15")),
     task(2, { deal: 3 }, "Send Priya the balcony inspection checklist", day(-1, "09:00"), day(-4, "15:05")),
-    task(3, { deal: 4 }, "Write the tank foundation proposal", day(4, "10:00"), day(-3, "16:00")),
+    task(3, { deal: 4 }, "Write the tank foundation proposal", day(4, "10:00"), day(-3, "16:00"), { status: "in_progress" }),
     task(4, { deal: 5 }, "Check in with Grace about the proposal", day(-1, "16:00"), day(-6, "11:05"), {
       snoozed_until: day(1, "09:00"),
       version: 2,
@@ -487,7 +495,10 @@ export function devSeed(now: Date, tz: string): DevSeed {
       version: 2,
       updated_at: day(-9, "10:00"),
     }),
-    task(7, { deal: 18 }, "Ask Chris for photos of the wall", day(-2, "17:00"), day(-3, "09:20")),
+    task(7, { deal: 18 }, "Ask Chris for photos of the wall", day(-2, "17:00"), day(-3, "09:20"), {
+      status: "blocked",
+      blocked_reason: "Waiting on the crew to send the wall measurements",
+    }),
     task(8, { deal: 9 }, "Check Marcus has what their finance team needs", laterToday, day(-1, "11:25")),
     task(9, { deal: 19 }, "Pull the as-built drawings for building C", day(5, "09:00"), day(-4, "14:10")),
     task(10, { deal: 16 }, "Reply to Aaron with two times for a call", day(1, "09:00"), day(-2, "17:50")),
@@ -778,7 +789,7 @@ export function devSeed(now: Date, tz: string): DevSeed {
     },
   ]);
   change(4, day(-9, "10:00"), "owner", "complete_task", ["tasks", "tk_seed06"], `Completed task "${T("tk_seed06").title}" for ${dealLabel("dl_seed07")}`, [
-    { table: "tasks", id: "tk_seed06", before: earlier(T("tk_seed06"), { done_at: null, updated_at: String(T("tk_seed06").created_at) }), after: T("tk_seed06") },
+    { table: "tasks", id: "tk_seed06", before: earlier(T("tk_seed06"), { done_at: null, status: "not_started", updated_at: String(T("tk_seed06").created_at) }), after: T("tk_seed06") },
   ]);
   change(5, day(-4, "09:10"), "ai", "snooze_task", ["tasks", "tk_seed04"], `Snoozed task "${T("tk_seed04").title}" for ${dealLabel("dl_seed05")} until ${formatLocal(day(1, "09:00"), tz)}`, [
     { table: "tasks", id: "tk_seed04", before: earlier(T("tk_seed04"), { snoozed_until: null, updated_at: String(T("tk_seed04").created_at) }), after: T("tk_seed04") },

@@ -13,6 +13,7 @@ import { clean, whenOrNull } from "./input.ts";
 import { isTrusted } from "./labels.ts";
 import { contactById, dealById, nextPosition, ownerTimezone, projectById, type Source, timeEntryById, workTypeById } from "./lookup.ts";
 import { requireTimeTracking } from "./settings.ts";
+import { taskStatusPatch } from "./task-status.ts";
 import {
   ENTRY_MAX_MINUTES,
   entryLine,
@@ -177,7 +178,7 @@ async function timeLogEffects(
       position: project ? await nextPosition(ctx, project.id, null) : null,
       title: nextStepTitle(deal, project),
       due_at: whenOrNull(input.nextStepDate, tz),
-      done_at: null,
+      ...taskStatusPatch(null, "not_started", undefined, ctx.now),
       snoozed_until: null,
       source: "owner",
       untrusted_fields: "[]",

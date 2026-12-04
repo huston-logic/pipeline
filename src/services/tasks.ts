@@ -11,6 +11,7 @@ import { findSubject, nextPosition, ownerTimezone, projectById, type Source, tas
 import { settingsRow } from "./memo.ts";
 import { projectSubject } from "./project-links.ts";
 import { descendants, parentLinks } from "./subtasks.ts";
+import { taskStatusPatch } from "./task-status.ts";
 
 export interface TaskInput {
   /** Deal id, title or contact name. */
@@ -67,7 +68,7 @@ export async function addTask(ctx: Ctx, input: TaskInput): Promise<ChangeResult 
     title,
     description,
     due_at: dueAt,
-    done_at: null,
+    ...taskStatusPatch(null, "not_started", undefined, ctx.now),
     snoozed_until: null,
     source: "owner",
     untrusted_fields: "[]",
@@ -175,12 +176,11 @@ export async function completeTask(
     );
   }
   const finishing = options.subTasks === "complete" ? open : [];
-  const doneAt = ctx.now.toISOString();
   const withKids = finishing.length === 0 ? "" : ` and ${subTaskCount(finishing.length)}`;
   const result = await commitChange(ctx, {
     target: { table: "tasks", id: before.id },
     summary: `Completed ${described}${withKids}`,
-    changes: [before, ...finishing].map((row) => ({ table: "tasks" as const, id: row.id, before: row, after: updatedRow(row, { done_at: doneAt }, ctx.now) })),
+    changes: [before, ...finishing].map((row) => ({ table: "tasks" as const, id: row.id, before: row, after: updatedRow(row, taskStatusPatch(row, "completed", undefined, ctx.now), ctx.now) })),
   });
   return { ...result, taskId: before.id };
 }

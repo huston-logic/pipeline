@@ -2,6 +2,7 @@
 // column types: flags are INTEGER 0/1 and JSON is TEXT (parse it where it is used). Times are UTC ISO strings.
 
 import type { LeadStatus } from "./lead-status.ts";
+import type { TaskStatus } from "./task-status.ts";
 
 /** The part of D1 the code uses, so tests can pass the node:sqlite shim (src/db/sqlite-d1.ts). */
 export type Db = Pick<D1Database, "prepare" | "batch">;
@@ -253,7 +254,12 @@ export type TaskRow = {
   /** Steps and detail (migration 0026), 1 to 10,000 characters with line breaks, else null. */
   description?: string | null;
   due_at: string | null;
+  /** When the task was closed: set for Completed and Archived, null for the three open statuses. */
   done_at: string | null;
+  /** Migration 0030; read it with `taskStatusOf` (a snapshot from before has none). Set only by `taskStatusPatch`. */
+  status?: TaskStatus;
+  /** Why the task is blocked (migration 0030), 1 to 500 characters; null unless the status is Blocked. */
+  blocked_reason?: string | null;
   snoozed_until: string | null;
   /** "owner", or the id of the rule that created it. */
   source: string;

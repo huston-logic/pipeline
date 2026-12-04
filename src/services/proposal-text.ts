@@ -281,6 +281,10 @@ async function updatedFields(names: Names, table: ChangeTable, id: string, befor
   show(names, table, id, columns);
   // A task's position is its order among siblings, which the list keeps; a moved task's earlier place isn't news.
   if (table === "tasks") columns = columns.filter((column) => column !== "position" && column !== "parent_id");
+  // A task done now has the status Completed, which "done" already says (migration 0030).
+  if (table === "tasks" && columns.includes("done_at") && after.status === "completed") {
+    columns = columns.filter((column) => column !== "status" && column !== "blocked_reason");
+  }
   if (columns.includes("person_status") || columns.includes("sub_status")) {
     columns = [...columns.filter((column) => column !== "sub_status" && column !== "person_status"), "person_status"];
   }
@@ -387,7 +391,8 @@ async function taskItem(names: Names, id: string, before: Row | null, after: Row
   const who = await forWhom(names, after);
   // A task the owner or the AI app adds is the owner's own: its source says so and isn't worth a word.
   // The position is the order among siblings: the list's own order shows it.
-  show(names, "tasks", id, ["title", "deal_id", "contact_id", "project_id", "parent_id", "position", "due_at", "description", ...(after.source === "owner" ? ["source"] : [])]);
+  // A new task is Not started: the "New task" line says it, as it does for the source.
+  show(names, "tasks", id, ["title", "deal_id", "contact_id", "project_id", "parent_id", "position", "due_at", "description", "status", "blocked_reason", ...(after.source === "owner" ? ["source"] : [])]);
   const parent = await planned<TaskRow>(names, "tasks", (after.parent_id as string | null | undefined) ?? null);
   const under = parent ? [{ field: "under", to: `task ${taskTitle(parent)}` }] : [];
   const about = typeof after.description === "string" ? [{ field: "description", to: short(cell(names, "tasks", after, "description", after.description), 80) }] : [];
@@ -435,7 +440,7 @@ const taskTitleOf = (row: Row) => taskTitle(row as unknown as { id: string; titl
 async function taskLines(names: Names, rows: readonly Row[]): Promise<string[]> {
   const nodes: TreeNode[] = [];
   for (const row of rows) {
-    show(names, "tasks", String(row.id), ["title", "deal_id", "contact_id", "project_id", "parent_id", "position", "due_at", "work_type_id", "description", ...(row.source === "owner" ? ["source"] : [])]);
+    show(names, "tasks", String(row.id), ["title", "deal_id", "contact_id", "project_id", "parent_id", "position", "due_at", "work_type_id", "description", "status", "blocked_reason", ...(row.source === "owner" ? ["source"] : [])]);
     const words: string[] = [];
     if (row.due_at !== null && row.due_at !== undefined) words.push(`due ${shown(names, "tasks", "due_at", row.due_at)}`);
     const type = await workTypeName(names, row.work_type_id);
