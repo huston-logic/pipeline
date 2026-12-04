@@ -2,12 +2,13 @@ import { existsSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
 
 // The accessibility check scans the board as the Worker draws it: `npm run preview` runs `wrangler dev --local` on
-// port 4822 with a fresh local state folder, serving out/ through the ASSETS binding.
+// port 4831 with a fresh local state folder, serving out/ through the ASSETS binding. The port is this repo's own
+// (decision 0069): the site template's previews use 4822 and 4823, and a server already on the port is reused locally.
 if (!existsSync("out/index.html")) {
   throw new Error("No build found. Run `npm run build` before `npm run test:a11y`.");
 }
 
-const baseURL = "http://localhost:4822";
+const baseURL = "http://localhost:4831";
 
 export default defineConfig({
   testDir: "tests/a11y",

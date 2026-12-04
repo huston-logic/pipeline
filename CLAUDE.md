@@ -24,6 +24,8 @@ clearly one or the other, ask me.
   (`guard-bash.mjs` blocks them). If the hook blocks even the allowed form, do not work around it: leave
   the PR open, say "PR #N ready for auto-merge" the moment its review passes, and record it in
   STATUS.md as "open, ready for auto-merge".
+- In a Claude Code cloud session `gh pr` doesn't work: open the PR and ask for the merge (the `automerge` label) with
+  `gh api`, exactly as docs/CLOUD-RUNS.md says (decision 0070). Everything else in this file still holds.
 - This repo has no production deploy of its own: merging into `main` deploys nothing.
   I provision and update every client copy myself with `npm run copies:provision` / `npm run copies:update`
   (decision 0007, docs/INSTALL.md, docs/UPDATING.md), using my own wrangler login on the hosting account (decision 0054). Never run `wrangler deploy` by hand (a hook blocks it).
@@ -133,8 +135,10 @@ Everything else in this file still holds.
 - `npm run dev`: builds `out/`, then runs the Worker locally with `wrangler dev --local` at
   http://localhost:4821 (port is fixed in package.json), local D1 state in `.wrangler/state`.
   If the port is busy, tell me what is using it instead of killing it.
-- `npm run preview`: the same on port 4822 with a fresh `.wrangler/preview-<timestamp>` state
-  folder. The accessibility and Lighthouse checks start it themselves.
+- `npm run preview`: the same on port 4831 with a fresh `.wrangler/preview-<timestamp>` state
+  folder. The accessibility, screenshot and Lighthouse checks start it themselves, and locally they reuse
+  whatever already answers on 4831, so check that port is free (or is this repo's own fresh preview) first. 4831 is
+  this repo's alone: the site template's previews use 4822 and 4823 (decision 0069).
 - The check scripts are in AGENTS.md "Checks"; `npm run types` is in its "Types" bullet. Run `npm run build`
   before `test:a11y` and `test:lighthouse`.
 - Wrangler only through the npm scripts (these and AGENTS.md "Checks"), only locally. Never `wrangler deploy`, `wrangler login`
