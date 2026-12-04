@@ -27,7 +27,8 @@ tasks need a Notes field (C5).
 4. **Transitions.** Any status can follow any other. Reopening keeps the due date and snooze. Completed goes through
    the same path as Done (the sub-task question stays). Archived is refused while the task has open sub-tasks.
    Leaving Blocked clears the reason; a reason with another status is refused. A sub-task may be reopened under a
-   closed parent, as "leave" already allows. [Small each.]
+   Completed parent, as "leave" already allows, but not under an Archived one (the project tree leaves Archived tasks
+   out, so the sub-task would vanish there): set the parent to an open status first. [Small each.]
 5. **The AI app: `update_task`, a proposal-only action.** It sets status, reason, title, description and due date as
    one change with one Undo, inside `propose_changes`; it has no tool of its own (`PROPOSAL_ONLY_ACTIONS`) and is never
    a small change, so it always waits for the owner's yes, in chat or on the board. `list_tasks` takes `status` (open
@@ -48,8 +49,9 @@ tasks need a Notes field (C5).
    an item or a heading. Titles and labels keep their limits, and the old value being replaced keeps its 300-character
    cut. A list's text, like its actions, is capped at `CHUNK_BYTES` (about 90 KB): a bigger list is refused with "Send
    it as two lists." A list proposed before this change and applied after it is refused as changed; propose it again.
-9. **Import.** A tasks file's `status` column is read (one of the five keys) through `taskStatusPatch`; a blocked
-   reason column is never read (point 6). A file without it keeps the done-date rule.
+9. **Import.** A tasks file's `status` column is read (a key or a label, any case, "Done" as Completed) through
+   `taskStatusPatch`; a blocked reason column is never read (point 6). A file without it keeps the done-date rule. A
+   merge into an existing task never changes its status.
 10. **C5, a Notes field on tasks: nothing built.** Run 12's Description (0062, migration 0026) is a task's notes: up to
    10,000 characters with line breaks, on the board and through the AI app.
 
@@ -63,8 +65,9 @@ only for the AI matches the owner's brief and rule 7. Full text is what makes ap
 
 - New words for the owner to review (not approved): the five status labels; "Status", "Blocked reason", "Only for
   Blocked.", "Set status", the tags "In progress" and "Blocked", "Blocked reason: <text>", "The status wasn't set",
-  "Choose one of the five statuses.", "Keep the reason to 500 characters or fewer."; the import's "status isn't one
-  of not_started, in_progress, blocked, archived, completed"; change summaries "Set <task> to <status>", ", with a
+  "Choose one of the five statuses.", "Keep the reason to 500 characters or fewer.", "<Task> is under an archived
+  task. Set that task to Not started or In progress first."; the import's "status isn't one of Not started, In
+  progress, Blocked, Archived, Completed (or Done)"; change summaries "Set <task> to <status>", ", with a
   reason", "blocked reason changed", "blocked reason cleared"; the AI app's instruction line on task status.
 - Proposal lists can be long: a 10,000-character description now shows whole.
 - An Archived task can be found through `list_tasks status archived`; the board has no list of them.
