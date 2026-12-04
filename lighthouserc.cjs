@@ -1,5 +1,5 @@
 // Lighthouse CI config (run with `npm run test:lighthouse`, after `npm run build`). LHCI reads .cjs, not .mjs or .ts.
-// It audits the board as the Worker draws it: `npm run preview` runs `wrangler dev --local` on port 4822, so the
+// It audits the board as the Worker draws it: `npm run preview` runs `wrangler dev --local` on port 4831, so the
 // Worker's own security headers (src/security.ts) apply.
 
 // LHCI config files must be CommonJS. Node >= 22.19 loads the TypeScript route list natively (require of an ES
@@ -7,7 +7,7 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { lighthouseRoutes } = require("./src/board/routes.ts");
 
-const origin = "http://localhost:4822";
+const origin = "http://localhost:4831";
 
 module.exports = {
   ci: {
@@ -19,7 +19,7 @@ module.exports = {
       // only performance varies.
       numberOfRuns: 3,
       startServerCommand: "npm run preview",
-      // wrangler dev prints "Ready on http://localhost:4822" once the Worker answers.
+      // wrangler dev prints "Ready on http://localhost:4831" once the Worker answers.
       startServerReadyPattern: "Ready on",
       startServerReadyTimeout: 60000,
       settings: {
