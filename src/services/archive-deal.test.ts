@@ -5,7 +5,7 @@ import type { ContactRow, Db, DealRow, TaskRow } from "../db/db.ts";
 import { openTestDb } from "../db/sqlite-d1.ts";
 import { DEFAULT_TZ } from "../time.ts";
 import { addDeal } from "./add-deal.ts";
-import { archiveDeal } from "./archive-deal.ts";
+import { archiveDeal, unarchiveDeal } from "./archive-deal.ts";
 import type { Ctx } from "./change.ts";
 import { returnToLead } from "./leads.ts";
 import { listDealsFiltered, openTaskLists, pipelineSummary } from "./read.ts";
@@ -99,6 +99,83 @@ test("undo of archiveDeal on an open deal is refused once the person is a lead a
   await returnToLead(later(db, "return_to_lead"), { deal: second.dealId });
   assert.notEqual((await contactRow(db, kim.contactId))?.lead_status, null);
   await assert.rejects(undoChange(later(db, "undo_change"), result.changeId), /^UserError: Can't undo chg_[a-z0-9]+: it would reopen .*is a lead now/);
+  assert.equal((await dealRow(db, kim.dealId))?.archived, 1);
+});
+
+test("unarchiveDeal brings a deal back with its stage and status, and the tasks stay with the person", async () => {
+  const db = await openTestDb();
+  const kim = await dealWithTasks(db);
+  await archiveDeal(later(db, "archive_deal"), kim.dealId);
+  const result = await unarchiveDeal(later(db, "unarchive_deal"), kim.dealId);
+  assert.equal(result.summary, `Brought back deal "Kim Example inquiry" (change ${result.changeId})`);
+  const deal = await dealRow(db, kim.dealId);
+  assert.deepEqual([deal?.archived, deal?.status], [0, "open"]);
+  const open = await taskRow(db, kim.openTaskId);
+  assert.deepEqual([open?.deal_id, open?.contact_id], [null, kim.contactId]);
+  const audit = await db.prepare("SELECT tool FROM audit_log WHERE id = ?").bind(result.changeId).first<{ tool: string }>();
+  assert.equal(audit?.tool, "unarchive_deal");
+  assert.equal((await listDealsFiltered(db, {}, LATER, DEFAULT_TZ)).length, 1);
+});
+
+test("unarchiveDeal refuses a deal that isn't archived", async () => {
+  const db = await openTestDb();
+  const kim = await addDeal(ctxFor(db), { name: "Kim Example" });
+  await assert.rejects(unarchiveDeal(later(db, "unarchive_deal"), kim.dealId), /^UserError: "Kim Example inquiry" isn't archived\. Nothing to do\.$/);
+});
+
+test("unarchiveDeal on an open deal makes a lead a contact again, in the same change, and undo puts both back", async () => {
+  const db = await openTestDb();
+  const kim = await addDeal(ctxFor(db), { name: "Kim Example" });
+  await archiveDeal(later(db, "archive_deal"), kim.dealId);
+  await db.prepare("UPDATE contacts SET person_status = 'lead', sub_status = 'new', lead_status = 'new' WHERE id = ?").bind(kim.contactId).run();
+  const result = await unarchiveDeal(later(db, "unarchive_deal"), kim.dealId);
+  assert.match(result.summary, /^Brought back deal "Kim Example inquiry"; Kim Example is now Qualified \(change /);
+  const person = await contactRow(db, kim.contactId);
+  assert.deepEqual([person?.person_status, person?.lead_status], ["contact", "qualified"]);
+  await undoChange(later(db, "undo_change"), result.changeId);
+  assert.equal((await dealRow(db, kim.dealId))?.archived, 1);
+  assert.equal((await contactRow(db, kim.contactId))?.person_status, "lead");
+});
+
+test("unarchiveDeal leaves a lead alone when the deal is closed", async () => {
+  const db = await openTestDb();
+  const kim = await addDeal(ctxFor(db), { name: "Kim Example" });
+  await db.prepare("UPDATE deals SET status = 'lost', stage_key = 'lost' WHERE id = ?").bind(kim.dealId).run();
+  await archiveDeal(later(db, "archive_deal"), kim.dealId);
+  await db.prepare("UPDATE contacts SET person_status = 'lead', sub_status = 'new', lead_status = 'new' WHERE id = ?").bind(kim.contactId).run();
+  const result = await unarchiveDeal(later(db, "unarchive_deal"), kim.dealId);
+  assert.doesNotMatch(result.summary, /Qualified/);
+  assert.equal((await contactRow(db, kim.contactId))?.person_status, "lead");
+});
+
+test("unarchiveDeal refuses an open deal whose stage was archived, and lets a closed one back", async () => {
+  const db = await openTestDb();
+  const kim = await addDeal(ctxFor(db), { name: "Kim Example" });
+  const lee = await addDeal(ctxFor(db), { name: "Lee Example" });
+  await db.prepare("UPDATE deals SET status = 'lost', stage_key = 'lost' WHERE id = ?").bind(lee.dealId).run();
+  await archiveDeal(later(db, "archive_deal"), kim.dealId);
+  await archiveDeal(later(db, "archive_deal"), lee.dealId);
+  const stageKey = (await dealRow(db, kim.dealId))?.stage_key ?? "";
+  await db.prepare("UPDATE stages SET archived = 1 WHERE key = ?").bind(stageKey).run();
+  await assert.rejects(
+    unarchiveDeal(later(db, "unarchive_deal"), kim.dealId),
+    /^UserError: "Kim Example inquiry"'s stage .+ is archived\. Bring the stage back first, then bring the deal back\.$/,
+  );
+  assert.equal((await dealRow(db, kim.dealId))?.archived, 1);
+  await db.prepare("UPDATE stages SET archived = 1 WHERE key = 'lost'").run();
+  await unarchiveDeal(later(db, "unarchive_deal"), lee.dealId);
+  assert.equal((await dealRow(db, lee.dealId))?.archived, 0);
+});
+
+test("unarchiveDeal refuses a deal whose person is archived", async () => {
+  const db = await openTestDb();
+  const kim = await addDeal(ctxFor(db), { name: "Kim Example" });
+  await archiveDeal(later(db, "archive_deal"), kim.dealId);
+  await db.prepare("UPDATE contacts SET archived = 1 WHERE id = ?").bind(kim.contactId).run();
+  await assert.rejects(
+    unarchiveDeal(later(db, "unarchive_deal"), kim.dealId),
+    /^UserError: Kim Example is archived, so "Kim Example inquiry" can't be brought back\. Bring them back first\.$/,
+  );
   assert.equal((await dealRow(db, kim.dealId))?.archived, 1);
 });
 

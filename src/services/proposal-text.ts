@@ -325,6 +325,8 @@ async function updatedFields(names: Names, table: ChangeTable, id: string, befor
   for (const column of columns) {
     if (column === "fields") {
       out.push(...fieldChanges(names, table, before, after));
+    } else if (table === "deals" && column === "archived") {
+      out.push({ field: "", to: after.archived === 1 ? "archive this deal" : "bring this deal back" });
     } else if (column === "person_status") {
       out.push({ field: LABELS[column] ?? column, from: statusText(names, before), to: statusText(names, after) });
     } else if (table === "tasks" && column === "blocked_reason" && (after[column] === null || after[column] === undefined)) {

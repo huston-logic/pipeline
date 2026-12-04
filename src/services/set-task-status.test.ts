@@ -119,7 +119,7 @@ test("refusals: same status, a reason with another status, an unknown task, an a
   await assert.rejects(setTaskStatus(ctxFor(db), id, { status: "blocked", blockedReason: "same" }), /already Blocked/);
   await assert.rejects(setTaskStatus(ctxFor(db), id, { status: "blocked" }), /already Blocked/);
   await setTaskStatus(ctxFor(db), id, { status: "completed" });
-  await assert.rejects(setTaskStatus(ctxFor(db), id, { status: "completed" }), /already done/);
+  await assert.rejects(setTaskStatus(ctxFor(db), id, { status: "completed" }), /is Completed/);
 });
 
 test("editing a closed task says which status it has and how to reopen it", async () => {

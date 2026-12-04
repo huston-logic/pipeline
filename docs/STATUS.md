@@ -4,10 +4,11 @@ History of every earlier run: [docs/history/STATUS-history.md](history/STATUS-hi
 
 ## Current state
 
-Checked on 2026-11-30 against the repo files and `gh` (PR states, open code-scanning alerts) and package.json.
+Checked on 2026-12-04 against the repo files and `gh` (PR states, open code-scanning and Dependabot alerts, the ruleset) and package.json.
 
-- **Merged:** everything in the spec and in the runs 2, 4, 5 and 6 briefs, all of run 7 (#73, #74, #75), all of run 8 (#76, #77, #78, #79), run 9's core and board pages (#82, #83), run 10 (#87 to #91), run 11 (#92), run 12 (#93 to #96) and run 13 (#97, #98), Archive deal (#99) and run 14 (#100). The repo has migrations 0001 to 0029 and decisions 0001 to 0066.
-- **Open:** the undo fix (this PR; decision 0066). No other pull request is open.
+- **Merged:** everything in the spec and in the runs 2, 4, 5 and 6 briefs, all of run 7 (#73, #74, #75), all of run 8 (#76, #77, #78, #79), run 9's core and board pages (#82, #83), run 10 (#87 to #91), run 11 (#92), run 12 (#93 to #96) and run 13 (#97, #98), Archive deal (#99), run 14 (#100), the undo fix (#101) and run 15 (#105, #106; this PR closes it). The repo has migrations 0001 to 0030 and decisions 0001 to 0070.
+- **Open:** this PR (run 15, PR B) and two Dependabot PRs: #104 (cross-spawn, green) and #103 (Actions versions in `codeql.yml`, an owner path; no checks ran). Needs Grant 2.
+- **Run 15 (decisions 0067 to 0070):** every task has a status (Not started, In progress, Blocked with a reason, Archived, Completed), set in place on the board or by the AI app inside `propose_changes` (`update_task`, one proposal, one Undo); proposals show notes and descriptions in full (C6); a task's Description already is its notes (C5, nothing built); the AI app can archive and bring back deals (`archive_deal`, `unarchive_deal`) and the board has Archived deals with Bring back (C7); `npm run preview` (so a11y, screenshots, Lighthouse) moved to port 4831; docs/CLOUD-RUNS.md for runs from claude.ai/code, its hooks and workflow waiting in the owner batch.
 - **Undo (decision 0066):** several changes to one record can be undone one after the other, newest first; before, undoing one blocked every earlier one. An edit that still stands refuses, as before.
 - **Board, run 13 (decision 0063):** a UX audit (docs/audits/2026-11-30-ux-audit.md, 24 findings) and its small fixes: every notice has Close and the timer chip is one row; task rows say what they are tied to (Project, Deal, Lead, Contact) under a header line; rows fit narrow columns and their forms use the full row; an empty to-do title is stopped; error and confirm pages keep the copy's tabs; list tables have one row height and unwrapped dates; filters on Leads, Contacts and Projects apply at once; 44px tap targets; the timer notes and project facts pages match the rest. Archive deal, with Undo, is on the deal page (0064).
 - **Board, run 14 (decision 0065):** lead, deal and project actions happen on the page: Add a lead, Qualify, Edit and Start a project open as panels, questions and refusals show where the form was, and Log, Move, Archive, Save status, Approve and every Undo update the page in place. A new lead to a started project takes 2 page loads, down from 9.
@@ -19,18 +20,29 @@ Checked on 2026-11-30 against the repo files and `gh` (PR states, open code-scan
 - **Built earlier:** board editing and the daily screen (0014 to 0021, 0047, 0050, 0051); pipeline and contacts (0016, 0017, 0020, 0043); people and leads (0022 to 0029, 0040 to 0043); CSV import (0034 to 0039); AI app approval, to-dos and capture (0044 to 0048); time tracking, off by default (0049 to 0051); the brief's phone notification (0030) and email logging (0031).
 - **Brief and alerts:** the daily brief is off until the owner turns it on (0062), with its rules (0010, 0011); "What it caught" report (0032); `/intake` website form (0012).
 - **Build process (run 7):** `npm run check:fast` (commit check, decision 0052), one shared Worker for the e2e tests, `npm run check:process`, docs/PROCESS.md for the build rules, a one-line-per-decision index in docs/decisions/README.md.
-- **Sign-in, copies and protection:** Cloudflare Access for the board and `/api`, OAuth for `/mcp` (0006); the owner updates copies with `npm run copies:update` (0007); copies live in the owner's account (0054). The "Protect main" ruleset is active (details in CLAUDE.md). 0 open code-scanning alerts on 2026-11-30 (`gh`). Merging deploys nothing (decision 0007).
-- **Dependencies** (exact-pinned): runtime `agents` 0.33.0, `@modelcontextprotocol/server` 2.4.0, `@cloudflare/workers-oauth-provider` 1.2.4, `postal-mime` 4.2.1, `zod` 4.6.7. Dev: `@playwright/test` 1.65.1, `@modelcontextprotocol/client` 2.4.0, `typescript-eslint` 8.73.0 (Dependabot updates). Runs 5 to 14 added none.
-- **Tests:** npm run check passes (2395 unit, 81 e2e); local a11y 475 passed on run 14, and its in-place tests 28 of 28 on the undo fix. CI runs a11y and Lighthouse too.
-- **First copy:** your copy "grant" was updated to run 6 on 2026-11-24 (you confirmed). Runs 7 to 12 (migrations 0019 to 0029) reach it when you run the update (Needs Grant 3). Its live state, and which Cloudflare account holds it, cannot be checked from the repo or `gh`.
+- **Sign-in, copies and protection:** Cloudflare Access for the board and `/api`, OAuth for `/mcp` (0006); the owner updates copies with `npm run copies:update` (0007); copies live in the owner's account (0054). The "Protect main" ruleset is active (details in CLAUDE.md). 0 open code-scanning alerts on 2026-12-03 (`gh`); 3 open Dependabot alerts (Needs Grant 2). The ruleset also reads `require_extra_approval_for_unattributed_changes: true` (seen 2026-12-03, not in CLAUDE.md's notes). Merging deploys nothing (decision 0007).
+- **Dependencies** (exact-pinned): runtime `agents` 0.33.0, `@modelcontextprotocol/server` 2.4.0, `@cloudflare/workers-oauth-provider` 1.2.4, `postal-mime` 4.2.1, `zod` 4.6.7. Dev: `@playwright/test` 1.65.1, `@modelcontextprotocol/client` 2.4.0, `typescript-eslint` 8.73.0 (Dependabot updates). Runs 5 to 15 added none.
+- **Tests:** npm run check passes (2481 unit, 82 e2e) on run 15's last branch; local a11y on port 4831: 467 passed in the full run, then the in-place file 32 of 32 after one test fix. The hooks selftest with the owner batch: 169 of 169. CI runs a11y and Lighthouse too.
+- **First copy:** your copy "grant" was updated to run 6 on 2026-11-24 (you confirmed). Runs 7 to 15 (migrations 0019 to 0030) reach it when you run the update (Needs Grant 4). Its live state, and which Cloudflare account holds it, cannot be checked from the repo or `gh`.
 
 ## Needs Grant
 
 Steps only you can do, in order. Items marked "per copy" repeat for each new client copy.
 
+0. **Before you travel: run 15's owner batch (cloud runs, decision 0070).** On the Mac, from the repo folder, run
+   `git switch main`, `git pull --ff-only`, `git switch -c chore/cloud-run-hooks`, then
+   `bash /private/tmp/claude-501/-Users-granthuston--claude-spares-spare-uOjV4d/53a8cf6b-b50d-47c5-868d-cb094bf461d7/scratchpad/apply-run15-cloud-batch.sh`.
+   It copies the `gh api` guard, the PR-open check, the cloud SessionStart hook, the settings, the Playwright skill's
+   port line and the `automerge-on-label` workflow into place, runs the hooks selftest (last line `All 169 passed`)
+   and creates the `automerge` label; then ask Claude to commit and open the PR. The scratchpad is cleared on a
+   reboot: if the script is gone, ask Claude to write the batch again. Then follow docs/CLOUD-RUNS.md's checklist (the
+   cloud environment, its setup script and the two Playwright domains, a dry run). Your calls there: whether a merge
+   by the workflow token should also start the push-to-main audits (a GitHub App token, or `workflow_dispatch`), and
+   what `require_extra_approval_for_unattributed_changes` does to the first cloud PR.
 1. **Create the `full-audit` label.** Use Issues > Labels > New label, or `gh label create full-audit --description "Run the full a11y and Lighthouse audits on this PR"`. Adding it to a PR forces both audits. Adding any label re-runs a PR's CI.
-2. **The site template's own docs/PROCESS.md.** Make it in the same format, as its own run in huston-logic/site-template. It is a different product, so it is not a straight port.
-3. **Update your copies to run 14 (per copy).** Run `npm run copies:update -- --copy <name> --dry-run` first, then the same command without `--dry-run`. Migrations 0019 to 0029 apply. Runs 12 to 14 add no cron and no secret; runs 13 and 14 add no migration. After the update the Brief is OFF on every copy until you ask your AI app to turn it on ("Turn the Brief on."). Then follow docs/UPDATING.md, "Run 8", "Run 9", "Run 10: after you update" and "Run 12". A copy still on run 4 or 5 needs "Run 4" and "Run 5" first. Projects stay off until you turn them on, and approval stays In chat until you choose.
+2. **Dependabot (dependency updates are yours).** Alerts open on 2026-12-03: cross-spawn critical (command injection on Windows only; fixed by the green #104), minimatch high and medium (dev tools; `package.json` `overrides` pins minimatch under typescript-estree, so it may need that pin raised). #103 bumps the Actions in `codeql.yml`, an owner path; its checks never ran, so re-run or close it. The new `automerge` workflow skips Dependabot's PRs on purpose.
+3. **The site template's own docs/PROCESS.md.** Make it in the same format, as its own run in huston-logic/site-template. It is a different product, so it is not a straight port. A leftover preview of this repo (wrangler, PID 85051) still holds port 4822 from an interrupted test on 2026-12-03; stop it (`kill 85051`) or restart the Mac before using the site template's preview.
+4. **Update your copies to run 15 (per copy).** Run `npm run copies:update -- --copy <name> --dry-run` first, then the same command without `--dry-run`. Migrations 0019 to 0030 apply (0030: task status; open tasks become Not started, done ones Completed). Runs 12 to 15 add no cron and no secret; runs 13 and 14 add no migration. After the update the Brief is OFF on every copy until you ask your AI app to turn it on ("Turn the Brief on."). Then follow docs/UPDATING.md, "Run 8", "Run 9", "Run 10: after you update" and "Run 12". A copy still on run 4 or 5 needs "Run 4" and "Run 5" first. Projects stay off until you turn them on, and approval stays In chat until you choose.
 4. **Copy wording to review from run 6.** Nothing was changed without you: the tasks import lede and SPEC.md's tasks line (#64); Today's labels "Add a to-do", "Due date / Newest first / Person", "Nothing to do." (#65); the timer bar and the What did you do? page (#68); the time pages, "Billable" choices and CSV labels such as "No person" (#69); the "capture" rulebook document's text (migration 0017), which you edit by talking.
 5. **Copy wording to review from run 8.** Nothing was changed without you: the campaign form hints; the review page's warning and multi-day lines; the confirm pages (Pause, Cancel, Allow campaign emails again); the results labels ("Marked as spam", "Not confirmed", "Waiting"); the unsubscribe page; and the AI app's new Campaigns instruction line.
 6. **Copy wording to review from run 9.** Nothing was changed without you: "To start a project, open the person's page or a won deal."; "Start a project?"; "This deal is won. Start a project to track the work."; "Start another project"; "No projects yet."; "No projects here."; "Also move this deal's N open tasks to the project"; "The deal's title came from outside. Name the project in a few words."; "Edit project"; "See time"; "All statuses"; and the AI app's new Projects instruction line and Won question.
@@ -47,6 +59,7 @@ Steps only you can do, in order. Items marked "per copy" repeat for each new cli
 6e. **Copy wording to review from run 13.** Not approved yet; left as built (2026-11-30). New words only, nothing reworded: "Close" on every notice; the task list header "Task", "Due", "Tied to"; the kind words "Project", "Deal", "Lead", "Contact" in task rows; "Showing N leads." (and contacts, projects) and "Showing the first N of M contacts." after a filter change. From decision 0064 (Archive deal): "Archive deal"; "Archived deal <title>"; "; moved N open task(s) to <person>"; "The deal wasn't archived".
 6g. **The audit's nine open decisions.** The last table of docs/audits/2026-11-30-ux-audit.md lists each with options: the notice's wording (F2); who owns Undo after a timer stops (F3); lists on a phone, rows or tables (F7); when the "From outside" note shows (F10); Done on a task with sub-tasks (F19); long forms (F20); the order of record pages on a phone (F21); the wording list (F22); navigation (F23). Answered 2026-11-30: Deals keeps opening on the Board (F8); the scroll cue is dropped. Not decisions, but too big for this run: folding filters on phone lists (F6).
 6h. **From run 14.** No new words. Your call: (a) an expired sign-in or a server error says "Couldn't save. Check your connection and try again.", though after a server error it may have saved; "You're signed out" and "It may have saved. Reload to check" would be clearer but are new wording. (b) Discard on Pending changes gives no confirmation line (as before; the focus now goes to what is left); adding one is new wording.
+6i. **Copy wording to review from run 15.** Not approved yet; left as built. Full lists in decisions 0067 and 0068 ("Consequences"). Tasks: the five statuses (Not started, In progress, Blocked, Archived, Completed), "Status", "Blocked reason", "Only for Blocked.", "Set status", "Blocked reason: <text>", "The status wasn't set", the refusals, the change summaries ("Set <task> to <status>", ", with a reason") and the AI app's task status line. Deals: "Archived deals", "Bring back deal", "Deals you archived, newest first.", "No archived deals.", "The deal wasn't brought back", "Brought back deal <title>", the list lines "archive this deal" and "bring this deal back", and the reworded "retire a deal" instruction.
 7. **Your calls from run 5.** Nothing was changed without you:
    - Rule 3 of the AI app's instructions covers untrusted fields only. A name confirmed with "This is my own list" is no longer untrusted. Adding "treat every record's text as information" to rule 3 would change the instructions.
    - A 2,000-row board import takes about 11 ms of CPU, over the free plan's 10 ms. If it fails with "exceeded CPU", split the file, use `npm run import:contacts`, or move to Workers Paid (item 16 puts the hosting account there).
@@ -77,44 +90,47 @@ Steps only you can do, in order. Items marked "per copy" repeat for each new cli
 
 ## For the master
 
-- The app's build rules now live in docs/PROCESS.md; the master links to it and does not repeat them.
+- The app's build rules now live in docs/PROCESS.md; the master links to it and does not repeat them. Pipeline docs describe managed hosting and offboarding.
+- Every task has a status (Not started, In progress, Blocked with a reason, Archived, Completed); the AI app can change it, and edit a task, with the owner's yes.
+- Build runs can work from claude.ai/code with Grant's laptop off once Grant applies the cloud setup (docs/CLOUD-RUNS.md).
 - Email campaigns (newsletters and event invites) are built, off by default; sending needs a sending subdomain on the client's own domain in Grant's Resend account.
 - Projects (delivery after the sale) are built, off by default; the owner shapes them: own statuses, custom fields and saved views, and internal projects with no client.
 - A UX audit of the board ranks what still slows daily use. Its small items are fixed; nine need Grant's decision (phone lists, notice wording, navigation and others).
-- A deal can be archived from its page, with Undo; nothing is deleted. Undo now works step by step back through several changes to one record.
+- Deals can be archived and brought back, on the board or by the AI app with the owner's yes; nothing is deleted. Undo works step by step back through several changes to one record.
 - Project tasks can have sub-tasks, the AI app can draft a whole task plan for approval in one go, and templates hold reusable task lists.
 - AI changes can be approved on the board instead of in chat (a setting); on the board only, nothing the AI app does applies at once, rule changes included.
 - Task, timer, lead, deal and project actions now happen on the page the owner is on; only opening another record loads a page (a new lead to a started project takes 2 page loads, down from 9).
-- The daily brief is now optional and off by default; it turns on when the owner asks for it.
-- Pipeline is now Deals, Companies is now Accounts, and the tabs were regrouped (Today, Deals, People, Projects, Marketing, More).
+- The daily brief is optional and off by default. Pipeline is now Deals, Companies is now Accounts, and the tabs were regrouped (Today, Deals, People, Projects, Marketing, More).
 - Follow-up series, open/click tracking, images and RSVP tracking are not built yet.
-- Pipeline docs describe managed hosting and offboarding.
 
-## Last run: run 14, in-place actions for leads, deals and projects
+## Last run: run 15, task status, the cleanup list, the port, cloud runs (2026-12-03 to 04)
 
-Plan: `docs/superpowers/plans/2026-11-30-run14-in-place-records.md`. Decisions 0064 (Archive deal) and 0065. No migration, no new dependency, no new words. Before and after screenshots: docs/audits/2026-11-30-run14-in-place.md. Run 13 is in the history file.
-
-The target: a new lead to a started project took 9 page loads on main and takes 2 now (the new lead's page and the new deal's page), measured in Chrome at 1440, 390 and 320 and held by a browser test.
+Plan: `docs/superpowers/plans/2026-12-03-run15-task-status-cleanup-cloud.md`. Decisions 0067 to 0070. Migration 0030. No new dependency. Run 14 is in the history file.
 
 | PR | What | Work window (PST) | Commits | Checks | CI |
 |---|---|---|---|---|---|
-| Archive deal #99 | the button, its service, decision 0064 | 14:35 to 14:53 (opened), merged 15:05 | 3 | check:fast per commit; full check before push; local a11y 459 passed; one code and one accessibility review | 12 min; all green first time |
-| Run 14 #100 | scripts, panels, regions, live forms, tests, docs | 14:54 to 15:00, paused for usage, 18:32 to open, merged 19:25 | 8 | check:fast per commit; full check before push; local a11y 475 passed; three code, two security and one accessibility review | 13 min (Lighthouse last); all green |
-| Undo fix (this PR) | `undo.ts`, 16 new tests, decision 0066 | after #100 opened | see the PR | check:fast per commit; full check before push; in-place browser tests; one adversarial code review | not known when this was written |
+| PR A #105 | task status (migration 0030), board form, `update_task`, full text in proposals (C6), C5 | 22:56 to 23:41 (opened), merged 23:54 | 11 | check:fast per commit; full check before push; in-place browser tests 30 of 30; 5 code, 1 security, 1 accessibility review | 13 min; all green first time (CI's a11y ran the full suite) |
+| PR C #106 | preview port 4831, docs/CLOUD-RUNS.md, decisions 0069 and 0070 | 23:42 to 23:53 (opened), merged 00:18 | 5 | check:fast per commit; full check before each push; 1 code review, 1 security review of the owner batch | 25 min: CI ran twice (main merged in after #105 changed the decisions index); all green |
+| PR B (this PR) | archive and bring back deals (C7), closing docs | 23:55 to 00:25 (opened) | 7 | check:fast per commit; full check before push; full local a11y on port 4831 (one test fixed, then green); 2 code, 1 security, 1 accessibility review, the final whole-run review | see the PR |
 
-Judgment calls (one line each):
-- A project started from a deal or a person stays on that page with scripts on; before, its own page opened. (cost: small, drop `stay`)
-- A new lead's page and a new deal's page still load: whole-page swaps need `pushState`, which AGENTS.md rules out. (cost: medium, its own decision)
-- Edit, Add a deal and Add contact open as panels too; the mechanism is the same. (cost: small)
-- The sub-task question (F19) and the notice's words (F2 b) are as they were: your decisions. (cost: none)
-- A drag leaves the page where it is; the Move form follows the card with the focus. (cost: small)
-- Archive deal is board only, has no confirm page and no Bring back; its open tasks move to the person. (cost: small)
-- Task A's scripts and the CSS were written by Opus; the server side by Sonnet; docs and test strings by Haiku. (cost: none)
+Judgment calls (one line each; cost to change in brackets):
+- `done_at` now means "closed": Completed and Archived both set it, so no open-task read changed. (medium: a column of its own)
+- Statuses are a fixed list in code, not a table. (small: a table like project statuses)
+- The AI's `update_task`, `archive_deal` and `unarchive_deal` are proposal-only: no tool of their own, never small. (small)
+- The blocked reason is the owner's text; imports never read it; no summary quotes it. (small)
+- Archived tasks leave the project tree; a sub-task can't be reopened under an archived parent. (small: an Archived section)
+- C6 moved into PR A after A3's security review: approving AI text makes it the owner's, so it must show whole. (none)
+- A list's stored text is capped at about 90 KB, as its actions already were. (small)
+- Archived deals are ordered by last change (no archived-at column). (small: a column)
+- `npm run preview` itself moved to 4831, so Lighthouse moved too. (small)
+- The cloud batch allows only listed `gh api` writes and blocks comments; a merge queued by the workflow token starts no push-to-main runs. (your call, Needs Grant 0)
+- Implementation by Sonnet subagents, reviews by Sonnet and Opus, the hooks, workflow and docs by Opus. (none)
+
+Stop queue (waiting for you): the owner batch (Needs Grant 0); Dependabot #103, #104 and the minimatch alerts (Needs Grant 2); new words (6i). Nothing reached a real copy.
 
 Queued:
 - `live.js` is at 3,007 of 3,072 bytes gzipped; `panel.js` and `clock.js` have room.
 - A half-typed check-back date, an unsaved stage or status choice and an open task row's fields are lost when another action swaps their part.
-- `npm run test:a11y` and `npm run screenshots` use port 4822, which the site template's preview uses too; with both running, each can answer the other's requests.
 - From run 13, still open: the Add task line hides its Due hint from sighted users; the phone's stage links on Today take two rows.
 
 ## Changelog
@@ -124,6 +140,7 @@ Queued:
 - 2026-11-30, run 13, "UX audit, then the cleanup list": the audit, 24 ranked findings with screenshots (#97); its small fixes and the cleanup list (#98).
 - 2026-11-30, Archive deal on the deal page, with Undo (#99).
 - 2026-11-30, run 14, "In-place actions for leads, deals and projects" (#100).
-- 2026-11-30, undo fix: a chain of changes to one record is undone newest first (this PR).
+- 2026-12-01, undo fix: a chain of changes to one record is undone newest first (#101).
+- 2026-12-03 to 04, run 15, "Task status, the cleanup list, cloud runs": task status and full text in proposals (#105); the preview port and docs/CLOUD-RUNS.md (#106); archive and bring back deals, closing docs (this PR).
 
 Runs 1 to 10: docs/history/STATUS-history.md.

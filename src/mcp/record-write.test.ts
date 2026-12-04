@@ -70,7 +70,7 @@ test("review first: a record tool answers exactly what propose_changes answers f
 
 test("review first: a refusal reads as the service's own message, and a name with two matches is a question", async () => {
   const { db, c, count } = await setup();
-  assert.match(await fails(c, "complete_task", { task: "tk_seed06" }), /^Task "Send Alex the welcome pack" is already done \(Tue Nov 10, 10:00 AM\)\. Nothing to do\.$/);
+  assert.match(await fails(c, "complete_task", { task: "tk_seed06" }), /^Task "Send Alex the welcome pack" is Completed \(Tue Nov 10, 10:00 AM\)\. Nothing to do\.$/);
   assert.match(await fails(c, "add_deal", {}), /^A new deal needs a person: give their name, or an existing contact\.$/);
   db.exec("INSERT INTO contacts (id, name) VALUES ('ct_dana1', 'Dana Example'), ('ct_dana2', 'Dana Sample')");
   const answer = await okText(c, "log_activity", { contact: "Dana", type: "email", summary: "Sent the examples." });

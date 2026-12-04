@@ -24,6 +24,8 @@ import {
   qualifyLeadInput,
   returnToLeadInput,
   addTimeEntryInput,
+  archiveDealInput,
+  unarchiveDealInput,
   cancelTimerInput,
   snoozeTaskInput,
   startTimerInput,
@@ -37,6 +39,7 @@ import {
 import { logActivity } from "./activities.ts";
 import { addContact } from "./add-contact.ts";
 import { addDeal } from "./add-deal.ts";
+import { archiveDeal, unarchiveDeal } from "./archive-deal.ts";
 import type { ChangeResult, Ctx } from "./change.ts";
 import { updateContact } from "./contacts.ts";
 import { updateDeal } from "./deals.ts";
@@ -64,6 +67,8 @@ export const RECORD_ACTIONS = [
   "add_contact",
   "update_contact",
   "update_deal",
+  "archive_deal",
+  "unarchive_deal",
   "qualify_lead",
   "return_to_lead",
   "log_activity",
@@ -87,7 +92,7 @@ export const RECORD_ACTIONS = [
 export type RecordActionName = (typeof RECORD_ACTIONS)[number];
 
 /** Record actions with no MCP tool of their own: the AI app sends them inside propose_changes only (run 15). */
-export const PROPOSAL_ONLY_ACTIONS: readonly RecordActionName[] = ["update_task"];
+export const PROPOSAL_ONLY_ACTIONS: readonly RecordActionName[] = ["update_task", "archive_deal", "unarchive_deal"];
 
 /**
  * The rule tools a proposal can hold (decision 0061). They are not record tools: while the owner approves in chat they
@@ -118,6 +123,8 @@ const ACTION_SCHEMAS = {
   add_contact: addContactInput.extend({ action: named("add_contact") }),
   update_contact: updateContactInput.extend({ action: named("update_contact") }),
   update_deal: updateDealInput.extend({ action: named("update_deal") }),
+  archive_deal: archiveDealInput.extend({ action: named("archive_deal") }),
+  unarchive_deal: unarchiveDealInput.extend({ action: named("unarchive_deal") }),
   qualify_lead: qualifyLeadInput.extend({ action: named("qualify_lead") }),
   return_to_lead: returnToLeadInput.extend({ action: named("return_to_lead") }),
   log_activity: logActivityInput.extend({ action: named("log_activity") }),
@@ -149,6 +156,8 @@ export const recordActionSchema = z.discriminatedUnion("action", [
   ACTION_SCHEMAS.add_contact,
   ACTION_SCHEMAS.update_contact,
   ACTION_SCHEMAS.update_deal,
+  ACTION_SCHEMAS.archive_deal,
+  ACTION_SCHEMAS.unarchive_deal,
   ACTION_SCHEMAS.qualify_lead,
   ACTION_SCHEMAS.return_to_lead,
   ACTION_SCHEMAS.log_activity,
@@ -196,6 +205,8 @@ const REF_FIELDS: Record<ProposalActionName, RefSpec[]> = {
   add_contact: [],
   update_contact: [{ field: "contact", kind: "contact", subject: false }],
   update_deal: [{ field: "deal", kind: "deal", subject: false }],
+  archive_deal: [{ field: "deal", kind: "deal", subject: false }],
+  unarchive_deal: [{ field: "deal", kind: "deal", subject: false }],
   qualify_lead: [{ field: "contact", kind: "contact", subject: false }],
   return_to_lead: [{ field: "deal", kind: "deal", subject: false }],
   log_activity: [
@@ -455,6 +466,10 @@ export async function runAction(ctx: Ctx, action: ResolvedAction, _deps: { extra
       const { deal, ...patch } = omitAction(action);
       return updateDeal(ctx, deal, patch);
     }
+    case "archive_deal":
+      return archiveDeal(ctx, action.deal);
+    case "unarchive_deal":
+      return unarchiveDeal(ctx, action.deal);
     case "qualify_lead":
       return qualifyLead(ctx, omitAction(action));
     case "return_to_lead":

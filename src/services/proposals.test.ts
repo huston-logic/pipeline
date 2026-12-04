@@ -224,6 +224,19 @@ test("apply equals running the actions one by one", async () => {
       { action: "add_task_plan", project: "@1", tasks: [{ title: "Pack", dueDays: 2 }, { title: "Boxes", under: 1 }, { title: "Truck", due: "2026-12-12" }] },
     ],
     [{ action: "add_task_plan", project: "pj_seed01", under: "tk_pj1", tasks: [{ title: "Measure" }, { title: "Photos", under: 1 }, { title: "Quote" }] }],
+    // Archiving a deal (run 15): what the list did to the deal, its person and its tasks before shows in the archive.
+    [
+      { action: "add_task", deal: "dl_seed01", title: "Send Pat the sketch" },
+      { action: "archive_deal", deal: "dl_seed01" },
+    ],
+    [
+      { action: "update_deal", deal: "dl_seed01", stage: "Proposal sent", nextStep: "Wait for the yes" },
+      { action: "archive_deal", deal: "dl_seed01" },
+    ],
+    [
+      { action: "update_contact", contact: "ct_seed01", phone: "+1 555 0100" },
+      { action: "archive_deal", deal: "dl_seed01" },
+    ],
     // Task status (run 15): a parent completed with its sub-task; a sub-task completed, then its parent archived in the
     // same list; every field at once; a closed task reopened and edited.
     [{ action: "update_task", task: "tk_pj1", status: "completed", subTasks: "complete" }],
@@ -317,6 +330,33 @@ test("apply equals running the actions one by one", async () => {
     }
     assert.equal((await audits(both)).length, 1);
   }
+});
+
+test("return_to_lead then unarchive_deal in one list is refused for the open-deal guard, and works as two lists", async () => {
+  const db = await setup();
+  const actions: RecordAction[] = [
+    { action: "return_to_lead", deal: "dl_seed01" },
+    { action: "unarchive_deal", deal: "dl_seed01" },
+  ];
+  await assert.rejects(propose(db, actions), /can't be in one list: a lead can't have an open deal\. Send them as two lists\./);
+  await apply(db, (await propose(db, [actions[0] as RecordAction])).id);
+  await apply(db, (await propose(db, [actions[1] as RecordAction])).id);
+  const person = await db.prepare("SELECT person_status FROM contacts WHERE id = 'ct_seed01'").first<string>("person_status");
+  assert.equal(person, "contact");
+  assert.equal(await db.prepare("SELECT archived FROM deals WHERE id = 'dl_seed01'").first<number>("archived"), 0);
+});
+
+test("under board approval the AI's apply_changes refuses a list holding archive_deal, and the board's apply writes it", async () => {
+  const db = await setup();
+  db.exec("UPDATE settings SET ai_approval = 'board'");
+  const { id } = await propose(db, [{ action: "archive_deal", deal: "dl_seed01" }]);
+  await assert.rejects(
+    applyChanges(ctxFor(db, NOW, "apply_changes"), id, { ...DEPS, refuseOnBoard: "The owner approves changes on the board." }),
+    /The owner approves changes on the board\./,
+  );
+  assert.equal(await db.prepare("SELECT archived FROM deals WHERE id = 'dl_seed01'").first<number>("archived"), 0);
+  await applyChanges({ db, now: NOW, actor: "owner", tool: "apply_changes" }, id, DEPS);
+  assert.equal(await db.prepare("SELECT archived FROM deals WHERE id = 'dl_seed01'").first<number>("archived"), 1);
 });
 
 test("time shows in the Time group, from the rows the plan would write", async () => {
@@ -516,7 +556,7 @@ test("an action's refusal names the action", async () => {
   const db = await setup();
   await assert.rejects(
     proposeChanges(ctxFor(db), { actions: [PATS_DAY[0] as RecordAction, { action: "complete_task", task: "tk_seed06" }] }, DEPS),
-    /^UserError: Action 2: Task "Send Alex the welcome pack" is already done/,
+    /^UserError: Action 2: Task "Send Alex the welcome pack" is Completed/,
   );
   // The duplicate checks see what earlier actions plan: the second add of one email is refused as it would be alone.
   await assert.rejects(

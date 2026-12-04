@@ -55,6 +55,18 @@ test("a status that is not one of the five is a 422 with the form kept and nothi
   assert.equal(same.res.status, 422, "the service refuses a status it already has");
 });
 
+test("reopening a closed task on an archived deal is a 422 and writes nothing", async () => {
+  const db = await seededDb();
+  const env = devEnv(db);
+  await db.prepare("UPDATE tasks SET status = 'completed', done_at = '2026-11-18T10:00:00.000Z' WHERE id = 'tk_seed02'").run();
+  await db.prepare("UPDATE deals SET archived = 1 WHERE id = (SELECT deal_id FROM tasks WHERE id = 'tk_seed02')").run();
+  const before = await auditCount(db);
+  const refused = await post(env, "/tasks/tk_seed02/status", { status: "in_progress", return_to: "/" });
+  assert.equal(refused.res.status, 422);
+  assert.match(refused.body, /is on an archived deal\. Bring the deal back first\./);
+  assert.equal(await auditCount(db), before);
+});
+
 test("completing a task with open sub-tasks asks first, then does what the owner chose", async () => {
   const db = await seededDb();
   db.exec("UPDATE settings SET projects = 1");

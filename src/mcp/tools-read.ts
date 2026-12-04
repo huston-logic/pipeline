@@ -136,8 +136,9 @@ export function registerReadTools(server: McpServer, deps: ToolDeps): void {
       async run({ deal }, { db, now }) {
         const brief = await getDealBrief(db, deal, await ownerTimezone(db), now());
         const next = brief.next.step !== null || brief.next.at !== null ? "a next step is set" : "no next step yet";
+        const where = brief.deal.archived ? `is archived (it was in ${brief.stage.label})` : `is in ${brief.stage.label}`;
         return toolResult(
-          `Deal ${brief.deal.id} is in ${brief.stage.label}: ${count(brief.timeline.length, "timeline entry", "timeline entries")}, ` +
+          `Deal ${brief.deal.id} ${where}: ${count(brief.timeline.length, "timeline entry", "timeline entries")}, ` +
             `${count(brief.openTasks.length, "open task")}, ${next}.`,
           brief,
         );

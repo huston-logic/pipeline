@@ -33,7 +33,7 @@ test("configuration changes only when the owner asks in this conversation, never
 
 test("the instructions explain closing and archiving instead of delete, undo_change and the owner's timezone", () => {
   assert.match(SERVER_INSTRUCTIONS, /no delete tools/i);
-  assert.match(SERVER_INSTRUCTIONS, /close a deal with update_deal \(status lost or not_now\); stages and fields can be archived; nothing is ever deleted/);
+  assert.match(SERVER_INSTRUCTIONS, /close it with update_deal \(lost or not_now\) or archive it with archive_deal inside propose_changes; unarchive_deal brings an archived deal back; stages and fields can be archived; nothing is ever deleted/);
   assert.doesNotMatch(SERVER_INSTRUCTIONS, /To retire a record, archive it/, "contacts and deals can't be archived");
   assert.match(SERVER_INSTRUCTIONS, /undo_change reverses one change by its id/);
   assert.match(SERVER_INSTRUCTIONS, /owner's timezone/);

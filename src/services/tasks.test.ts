@@ -133,7 +133,7 @@ test("completeTask sets done_at, names the task and its deal, and refuses a seco
   assert.equal(row.version, 2);
   await assert.rejects(
     completeTask(ctxFor(db, "complete_task", later), added.taskId),
-    /^UserError: Task "Call Pat back" is already done \(Fri Nov 20, 9:00 AM\)\. Nothing to do\.$/,
+    /^UserError: Task "Call Pat back" is Completed \(Fri Nov 20, 9:00 AM\)\. Nothing to do\.$/,
   );
   await assert.rejects(completeTask(ctxFor(db, "complete_task"), "tk_nothing"), /No task "tk_nothing".*whats_due/);
   await assert.rejects(completeTask(ctxFor(db, "complete_task"), " "), /Say which task/);
@@ -167,7 +167,7 @@ test("snoozeTask sets snoozed_until in the owner's timezone, must be in the futu
   await assert.rejects(snoozeTask(ctxFor(db, "snooze_task"), added.taskId, "later"), /YYYY-MM-DD/);
   await assert.rejects(snoozeTask(ctxFor(db, "snooze_task"), added.taskId, "2026-11-20T09:00"), /already snoozed until/);
   await completeTask(ctxFor(db, "complete_task"), added.taskId);
-  await assert.rejects(snoozeTask(ctxFor(db, "snooze_task"), added.taskId, "2026-11-22"), /already done/);
+  await assert.rejects(snoozeTask(ctxFor(db, "snooze_task"), added.taskId, "2026-11-22"), /is Completed, so there is nothing to snooze/);
 });
 
 test("completing and snoozing a task are each undoable", async () => {
