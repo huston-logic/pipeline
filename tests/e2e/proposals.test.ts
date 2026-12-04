@@ -66,6 +66,23 @@ test("three tasks proposed, applied as one change, and one undo takes all three 
   assert.equal((await openTasks()).length, before, "the undo restores the task count");
 });
 
+test("update_task goes through propose_changes only: blocked with a reason, listed by status, one undo", async () => {
+  const names = (await client.listTools()).tools.map((tool) => tool.name);
+  assert.equal(names.includes("update_task"), false, "no tool of its own");
+  const task = (await openTasks())[0]?.id ?? assert.fail("the demo deal has an open task");
+  const proposed = await okText(client, "propose_changes", { actions: [{ action: "update_task", task, status: "blocked", blockedReason: "Waiting on the quote" }] });
+  const { proposal } = proposed.data as { proposal: string };
+  assert.match(proposed.headline, /status \w[\w ]* -> Blocked; blocked reason \(none\) -> Waiting on the quote/);
+  const applied = await ok(client, "apply_changes", { proposal });
+  assert.doesNotMatch(applied.headline, /Waiting on the quote/);
+  const blocked = (await ok(client, "list_tasks", { status: "blocked" })).data as { tasks: { id: string; status: string; blockedReason?: string }[] };
+  assert.deepEqual(blocked.tasks.filter((item) => item.id === task).map((item) => [item.status, item.blockedReason]), [["blocked", "Waiting on the quote"]]);
+  const { changeId } = applied.data as { changeId: string };
+  await ok(client, "undo_change", { changeId });
+  const back = (await ok(client, "list_tasks", { status: "blocked" })).data as { tasks: { id: string }[] };
+  assert.equal(back.tasks.some((item) => item.id === task), false);
+});
+
 test("two moves of one deal are undone newest first on real D1, and the older one is refused while the newer stands (decision 0066)", async () => {
   const stage = async () => ((await ok(client, "get_deal", { deal: "dl_seed01" })).data as { stage: { key: string } }).stage.key;
   const start = await stage();

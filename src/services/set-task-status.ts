@@ -1,14 +1,13 @@
 // set_task_status: moves a task between Not started, In progress, Blocked, Archived and Completed (decision for run 15).
+import type { TaskRow } from "../db/db.ts";
 import { TASK_STATUS_LABELS, type TaskStatus, taskStatusOf } from "../db/task-status.ts";
-import { type ChangeResult, commitChange, type Ctx, updatedRow } from "./change.ts";
-import { capitalize, short } from "./describe.ts";
+import { type ChangeResult, commitChange, type Ctx, type RowChange, updatedRow } from "./change.ts";
+import { capitalize } from "./describe.ts";
 import { UserError } from "./errors.ts";
 import { settingsRow } from "./memo.ts";
 import { descendants } from "./subtasks.ts";
 import { blockedReason, taskStatusPatch } from "./task-status.ts";
-import { findTask, finishTask } from "./tasks.ts";
-
-const SUMMARY_REASON_MAX = 80;
+import { findTask, planFinish } from "./tasks.ts";
 
 export interface SetTaskStatusInput {
   status: TaskStatus;
@@ -18,30 +17,53 @@ export interface SetTaskStatusInput {
   subTasks?: "complete" | "leave";
 }
 
-export async function setTaskStatus(ctx: Ctx, ref: string, input: SetTaskStatusInput): Promise<ChangeResult & { taskId: string }> {
-  const { task: before, described } = await findTask(ctx, ref);
-  const current = taskStatusOf(before);
+export interface StatusPlan {
+  /** The task's row first, then each sub-task a completion finishes too. */
+  changes: RowChange[];
+  /** The change line: never the reason's text, which may have come from outside. */
+  summary: string;
+  /** The same in words for an edit's summary ("status Blocked, with a reason"). */
+  parts: string[];
+}
+
+/**
+ * What setting the status changes, or null when the task already has that status and reason. Refuses what the status
+ * rules refuse; reads sub-tasks through ctx, so a proposal sees the rows its earlier actions plan.
+ */
+export async function planStatus(ctx: Ctx, before: TaskRow, described: string, input: SetTaskStatusInput): Promise<StatusPlan | null> {
   if (input.status === "completed") {
     if (input.blockedReason !== undefined && blockedReason(input.blockedReason) !== null) {
       throw new UserError("A blocked reason goes with the Blocked status only.");
     }
-    return finishTask(ctx, ref, { subTasks: input.subTasks }, true);
+    const plan = await planFinish(ctx, before, described, { subTasks: input.subTasks }, true);
+    return { changes: plan.changes, summary: plan.summary, parts: [`completed${plan.kids === 0 ? "" : ` with ${plan.kids} sub-task${plan.kids === 1 ? "" : "s"}`}`] };
   }
   const patch = taskStatusPatch(before, input.status, input.blockedReason, ctx.now);
-  if (current === input.status && (patch.blocked_reason ?? null) === (before.blocked_reason ?? null)) {
-    throw new UserError(`Nothing to change on ${described}: it is already ${TASK_STATUS_LABELS[input.status]}.`);
-  }
+  const sameReason = (patch.blocked_reason ?? null) === (before.blocked_reason ?? null);
+  if (taskStatusOf(before) === input.status && sameReason) return null;
   if (input.status === "archived" && (await settingsRow(ctx)).projects === 1) {
     const open = (await descendants(ctx, before.id)).filter((kid) => kid.done_at === null);
     if (open.length > 0) {
       throw new UserError(`${capitalize(described)} has ${open.length} open sub-task${open.length === 1 ? "" : "s"}. Archive or finish them first.`);
     }
   }
-  const reason = patch.blocked_reason ? `: ${short(patch.blocked_reason, SUMMARY_REASON_MAX)}` : "";
-  const result = await commitChange(ctx, {
-    target: { table: "tasks", id: before.id },
-    summary: `Set ${described} to ${TASK_STATUS_LABELS[input.status]}${reason}`,
+  const label = TASK_STATUS_LABELS[input.status];
+  const stays = taskStatusOf(before) === input.status;
+  const reason = patch.blocked_reason === null ? "" : ", with a reason";
+  const reasonPart = patch.blocked_reason === null ? "blocked reason cleared" : "blocked reason changed";
+  return {
     changes: [{ table: "tasks", id: before.id, before, after: updatedRow(before, patch, ctx.now) }],
-  });
+    summary: stays ? `Updated ${described}: ${reasonPart}` : `Set ${described} to ${label}${reason}`,
+    parts: stays ? [reasonPart] : [`status ${label}${reason}`],
+  };
+}
+
+export async function setTaskStatus(ctx: Ctx, ref: string, input: SetTaskStatusInput): Promise<ChangeResult & { taskId: string }> {
+  const { task: before, described } = await findTask(ctx, ref);
+  const plan = await planStatus(ctx, before, described, input);
+  if (plan === null) {
+    throw new UserError(`Nothing to change on ${described}: it is already ${TASK_STATUS_LABELS[input.status]}.`);
+  }
+  const result = await commitChange(ctx, { target: { table: "tasks", id: before.id }, summary: plan.summary, changes: plan.changes });
   return { ...result, taskId: before.id };
 }

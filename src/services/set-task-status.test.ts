@@ -48,11 +48,14 @@ test("Not started to In progress; due date and snooze stay; undo restores it", a
 test("Blocked takes a reason, a reason-only change is allowed, leaving Blocked clears it", async () => {
   const { db, id } = await setup();
   const { result } = await setAndUndo(db, id, { status: "blocked", blockedReason: "waiting on the quote" });
-  assert.match(result.summary, /to Blocked: waiting on the quote \(change chg_/);
+  assert.match(result.summary, /to Blocked, with a reason \(change chg_/);
+  assert.doesNotMatch(result.summary, /waiting on the quote/);
   assert.deepEqual(await stored(db, id), { status: "blocked", done_at: null, blocked_reason: "waiting on the quote", due_at: "2026-11-25T17:00:00.000Z", snoozed_until: "2026-11-22T17:00:00.000Z" });
   const changed = await setAndUndo(db, id, { status: "blocked", blockedReason: "waiting on the owner" });
   assert.equal(changed.after.blocked_reason, "waiting on the owner");
+  assert.match(changed.result.summary, /^Updated task "Call back" for Pat Example: blocked reason changed \(change chg_/);
   const cleared = await setAndUndo(db, id, { status: "blocked", blockedReason: null });
+  assert.match(cleared.result.summary, /: blocked reason cleared \(change chg_/);
   assert.equal(cleared.after.blocked_reason, null);
   await setTaskStatus(ctxFor(db), id, { status: "blocked", blockedReason: "again" });
   const left = await setAndUndo(db, id, { status: "in_progress" });

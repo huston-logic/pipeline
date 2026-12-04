@@ -3,7 +3,7 @@ import type { ContactRow, DealRow, ProjectRow, TaskRow } from "../db/db.ts";
 import { TASK_STATUS_LABELS, taskStatusOf } from "../db/task-status.ts";
 import { newId } from "../ids.ts";
 import { formatLocal, parseWhen } from "../time.ts";
-import { type ChangeResult, commitChange, type Ctx, type Row, updatedRow } from "./change.ts";
+import { type ChangeResult, commitChange, type Ctx, type Row, type RowChange, updatedRow } from "./change.ts";
 import { capitalize, rowLabel } from "./describe.ts";
 import { UserError } from "./errors.ts";
 import { clean, taskDescription, whenOrNull } from "./input.ts";
@@ -98,10 +98,30 @@ export async function updateTask(
   const ref = id.trim();
   const before = ref === "" ? null : await taskById(ctx, ref);
   if (!before) throw new UserError(`No task "${ref}". Use whats_due or get_deal to find the task's id.`);
-  if (before.done_at !== null) {
-    const label = TASK_STATUS_LABELS[taskStatusOf(before)];
-    throw new UserError(`This task is ${label}. Set its status to Not started or In progress before editing it.`);
-  }
+  if (before.done_at !== null) throw closedRefusal(before);
+  const { set, parts } = await taskEditSet(ctx, before, patch);
+  if (parts.length === 0) throw new UserError(`Nothing to change on ${taskName(before)}: every value you gave is already set.`);
+  const after = updatedRow(before, set, ctx.now);
+  const result = await commitChange(ctx, {
+    target: { table: "tasks", id: before.id },
+    summary: `Updated ${taskName(after)}: ${parts.join(", ")}`,
+    changes: [{ table: "tasks", id: before.id, before, after }],
+  });
+  return { ...result, taskId: before.id };
+}
+
+/** The refusal for editing a closed task. */
+export function closedRefusal(before: TaskRow): UserError {
+  const label = TASK_STATUS_LABELS[taskStatusOf(before)];
+  return new UserError(`This task is ${label}. Set its status to Not started or In progress before editing it.`);
+}
+
+/** The columns an edit changes and a word for each (empty when every value given is already set). */
+export async function taskEditSet(
+  ctx: Ctx,
+  before: TaskRow,
+  patch: { title?: string; dueAt?: string | null; description?: string | null },
+): Promise<{ set: Partial<TaskRow>; parts: string[] }> {
   const tz = await ownerTimezone(ctx);
   const set: Partial<TaskRow> = {};
   const parts: string[] = [];
@@ -127,19 +147,12 @@ export async function updateTask(
       parts.push(description === null ? "description cleared" : "description changed");
     }
   }
-  if (parts.length === 0) throw new UserError(`Nothing to change on ${taskName(before)}: every value you gave is already set.`);
   const edited = [...(set.title === undefined ? [] : ["title"]), ...(set.description === undefined ? [] : ["description"])];
   if (edited.length > 0) {
     const kept = [...untrustedFields(before)].filter((field) => !edited.includes(field));
     set.untrusted_fields = JSON.stringify(kept);
   }
-  const after = updatedRow(before, set, ctx.now);
-  const result = await commitChange(ctx, {
-    target: { table: "tasks", id: before.id },
-    summary: `Updated ${taskName(after)}: ${parts.join(", ")}`,
-    changes: [{ table: "tasks", id: before.id, before, after }],
-  });
-  return { ...result, taskId: before.id };
+  return { set, parts };
 }
 
 /** task "Call back", or task tk_… when the title came from outside. */
@@ -177,6 +190,19 @@ export async function finishTask(
   fromArchived: boolean,
 ): Promise<ChangeResult & { taskId: string }> {
   const { task: before, described } = await findTask(ctx, ref);
+  const plan = await planFinish(ctx, before, described, options, fromArchived);
+  const result = await commitChange(ctx, { target: { table: "tasks", id: before.id }, summary: plan.summary, changes: plan.changes });
+  return { ...result, taskId: before.id };
+}
+
+/** What finishing a task changes: its row first, then each open sub-task it finishes too. */
+export async function planFinish(
+  ctx: Ctx,
+  before: TaskRow,
+  described: string,
+  options: { subTasks?: "complete" | "leave" | undefined },
+  fromArchived: boolean,
+): Promise<{ changes: RowChange[]; summary: string; kids: number }> {
   if (before.done_at !== null && !(fromArchived && taskStatusOf(before) === "archived")) {
     const tz = await ownerTimezone(ctx);
     throw new UserError(`${capitalize(taskName(before))} is already done (${formatLocal(before.done_at, tz)}). Nothing to do.`);
@@ -191,12 +217,11 @@ export async function finishTask(
   }
   const finishing = options.subTasks === "complete" ? open : [];
   const withKids = finishing.length === 0 ? "" : ` and ${subTaskCount(finishing.length)}`;
-  const result = await commitChange(ctx, {
-    target: { table: "tasks", id: before.id },
+  return {
     summary: `Completed ${described}${withKids}`,
+    kids: finishing.length,
     changes: [before, ...finishing].map((row) => ({ table: "tasks" as const, id: row.id, before: row, after: updatedRow(row, taskStatusPatch(row, "completed", undefined, ctx.now), ctx.now) })),
-  });
-  return { ...result, taskId: before.id };
+  };
 }
 
 export async function snoozeTask(ctx: Ctx, ref: string, until: string): Promise<ChangeResult & { taskId: string }> {

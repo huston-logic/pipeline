@@ -4,6 +4,7 @@
 // Keys become the owner's labels; outside text is never shown: a record named from outside is named by id
 // (labels.ts), and an old value from outside reads "(text from outside)".
 import type { ContactRow, Db, DealRow, ProjectRow, RuleType, TaskRow } from "../db/db.ts";
+import { isTaskStatus, TASK_STATUS_LABELS } from "../db/task-status.ts";
 import { formatLocal, localWhen } from "../time.ts";
 import type { ChangeInput, ChangeTable, Row } from "./change.ts";
 import { changedColumns, oneLine, rowKey } from "./change.ts";
@@ -114,7 +115,7 @@ const NONE = "(none)";
 const ORDER: Partial<Record<ChangeTable, string[]>> = {
   contacts: ["name", "person_status", "business", "email", "phone", "source", "notes", "fields", "archived"],
   deals: ["stage_key", "status", "title", "contact_id", "value", "next_step", "next_at", "fields", "archived"],
-  tasks: ["title", "for", "due_at", "snoozed_until", "done_at"],
+  tasks: ["title", "for", "due_at", "status", "blocked_reason", "snoozed_until", "done_at"],
   projects: ["name", "status_key", "start_at", "target_at", "notes", "archived"],
 };
 
@@ -232,6 +233,7 @@ function shown(names: Names, table: ChangeTable, column: string, value: unknown)
   if (column === "stage_key") return names.stages.get(String(value)) ?? String(value);
   if (column === "archived") return value === 1 ? "yes" : "no";
   if (table === "deals" && column === "status") return STATUS_WORDS[String(value)] ?? String(value);
+  if (table === "tasks" && column === "status" && isTaskStatus(value)) return TASK_STATUS_LABELS[value];
   if (table === "projects" && column === "status_key") return names.projectStatuses.get(String(value)) ?? String(value);
   if (typeof value === "boolean") return value ? "yes" : "no";
   return short(String(value), SHOWN_MAX);
@@ -283,7 +285,7 @@ async function updatedFields(names: Names, table: ChangeTable, id: string, befor
   if (table === "tasks") columns = columns.filter((column) => column !== "position" && column !== "parent_id");
   // A task done now has the status Completed, which "done" already says (migration 0030).
   if (table === "tasks" && columns.includes("done_at") && after.status === "completed") {
-    columns = columns.filter((column) => column !== "status" && column !== "blocked_reason");
+    columns = columns.filter((column) => column !== "status" && (column !== "blocked_reason" || (before.blocked_reason ?? null) !== null));
   }
   if (columns.includes("person_status") || columns.includes("sub_status")) {
     columns = [...columns.filter((column) => column !== "sub_status" && column !== "person_status"), "person_status"];
@@ -301,6 +303,8 @@ async function updatedFields(names: Names, table: ChangeTable, id: string, befor
       out.push(...fieldChanges(names, table, before, after));
     } else if (column === "person_status") {
       out.push({ field: LABELS[column] ?? column, from: statusText(names, before), to: statusText(names, after) });
+    } else if (table === "tasks" && column === "blocked_reason" && (after[column] === null || after[column] === undefined)) {
+      out.push({ field: "blocked reason", from: cell(names, table, before, column, before[column]), to: "(cleared)" });
     } else if (column === "for") {
       out.push({ field: "for", from: (await forWhom(names, before)) ?? NONE, to: (await forWhom(names, after)) ?? NONE });
     } else {

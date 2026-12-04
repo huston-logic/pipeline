@@ -188,6 +188,15 @@ test("apply equals running the actions one by one", async () => {
       { action: "add_task_plan", project: "@1", tasks: [{ title: "Pack", dueDays: 2 }, { title: "Boxes", under: 1 }, { title: "Truck", due: "2026-12-12" }] },
     ],
     [{ action: "add_task_plan", project: "pj_seed01", under: "tk_pj1", tasks: [{ title: "Measure" }, { title: "Photos", under: 1 }, { title: "Quote" }] }],
+    // Task status (run 15): a parent completed with its sub-task; a sub-task completed, then its parent archived in the
+    // same list; every field at once; a closed task reopened and edited.
+    [{ action: "update_task", task: "tk_pj1", status: "completed", subTasks: "complete" }],
+    [
+      { action: "update_task", task: "tk_pj2", status: "completed" },
+      { action: "update_task", task: "tk_pj1", status: "archived" },
+    ],
+    [{ action: "update_task", task: "tk_seed01", status: "blocked", blockedReason: "Waiting on Pat", title: "Call Pat back", dueAt: "2026-11-24", description: "Ring twice." }],
+    [{ action: "update_task", task: "tk_seed06", status: "in_progress", title: "Send Alex the welcome pack again" }],
   ];
   for (const actions of scenarios) {
     const one = await setup();
@@ -202,6 +211,11 @@ test("apply equals running the actions one by one", async () => {
           "INSERT INTO tasks (id, contact_id, project_id, position, title, created_at, updated_at) VALUES ('tk_pj1', 'ct_seed01', 'pj_seed01', 1, 'Order anchors', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')",
       );
       if (actions.some((action) => action.action === "stop_timer")) db.exec(RUNNING_ON_PAT);
+      if (actions.some((action) => action.action === "update_task")) {
+        db.exec(
+          "INSERT INTO tasks (id, contact_id, project_id, parent_id, position, title, created_at, updated_at) VALUES ('tk_pj2', 'ct_seed01', 'pj_seed01', 'tk_pj1', 1, 'Check the length', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')",
+        );
+      }
     }
     const seed = await recordRows(one);
 

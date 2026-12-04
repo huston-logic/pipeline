@@ -18,6 +18,7 @@ import type {
   TaskRow,
 } from "../db/db.ts";
 import { countDealsByStage, getAudit, latestTimerAudit, listAudit, listStages, searchContacts as searchContactRows, stopAuditOf } from "../db/queries.ts";
+import { type TaskStatus, taskStatusOf } from "../db/task-status.ts";
 import { isQuiet } from "../rules/engine.ts";
 import { addDays, dayBoundsUtc, dueText, formatLocal, localDate } from "../time.ts";
 import { UserError } from "./errors.ts";
@@ -61,6 +62,10 @@ export interface TaskItem {
   dueAt: string | null;
   dueAtLocal: string | null;
   snoozedUntil: string | null;
+  /** The task's status key: not_started, in_progress, blocked, archived or completed. */
+  status: TaskStatus;
+  /** Why it is blocked; present only for a Blocked task that has a reason. */
+  blockedReason?: string;
   /** "owner", or the id of the rule that created it. */
   source: string;
   dealId: string | null;
@@ -184,6 +189,8 @@ export function toTaskItem(row: TaskJoin, tz: string): TaskItem {
     dueAt: row.due_at,
     dueAtLocal: row.due_at === null ? null : dueText(row.due_at, tz),
     snoozedUntil: row.snoozed_until,
+    status: taskStatusOf(row),
+    ...(row.status === "blocked" && row.blocked_reason ? { blockedReason: row.blocked_reason } : {}),
     source: row.source,
     dealId: row.deal_id,
     dealTitle: row.deal_title,
@@ -422,7 +429,8 @@ export async function openTaskLists(db: Db, now: Date, tz: string, view: TaskVie
 }
 
 export interface TaskListFilter {
-  status?: "open" | "done";
+  /** open (the default: Not started, In progress, Blocked), any one status key, or done (an alias of completed). */
+  status?: "open" | "done" | TaskStatus;
   contact?: string;
   deal?: string;
   standalone?: boolean;
@@ -439,8 +447,9 @@ export async function listTaskItems(db: Db, filter: TaskListFilter, tz: string):
   if (filter.standalone === true && (filter.contact !== undefined || filter.deal !== undefined)) {
     throw new UserError("standalone means tasks with no person, no deal and no project, so it can't be combined with contact or deal. Leave one out.");
   }
-  const clauses = [filter.status === "done" ? "t.status = 'completed'" : "t.done_at IS NULL"];
-  const params: unknown[] = [];
+  const wanted = filter.status === undefined || filter.status === "open" ? null : filter.status === "done" ? "completed" : filter.status;
+  const clauses = [wanted === null ? "t.done_at IS NULL" : "t.status = ?"];
+  const params: unknown[] = wanted === null ? [] : [wanted];
   if (filter.standalone === true) clauses.push("t.deal_id IS NULL AND t.contact_id IS NULL AND t.project_id IS NULL");
   if (filter.contact !== undefined) {
     clauses.push("(t.contact_id = ? OR d.contact_id = ?)");
