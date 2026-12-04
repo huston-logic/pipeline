@@ -41,7 +41,8 @@ matching, Archive deal, Back to leads) leaves Archived and Completed out with no
 
 ## PR B: the cleanup list (`fix/run15-cleanup`, decision 0068)
 
-- **C6. Full text.** `proposal-text.ts` stops cutting note text, task and template-task descriptions, plan lines,
+- **C6. Full text (moved into PR A, task A5a,** after A3's security review: approving an AI edit makes its text the
+  owner's, so the owner must see it whole). `proposal-text.ts` stops cutting note text, task and template-task descriptions, plan lines,
   time-entry notes and the blocked reason (titles and labels keep their limits). The text list, the structured items
   and the Pending changes page show them whole. A test proposes a 600-character note and checks all three. Check that
   the largest list (25 actions, a 100-task plan with long descriptions) still stores and stays within the D1 budget.
