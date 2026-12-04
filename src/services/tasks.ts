@@ -1,5 +1,6 @@
 // add_task, complete_task and snooze_task.
 import type { ContactRow, DealRow, ProjectRow, TaskRow } from "../db/db.ts";
+import { TASK_STATUS_LABELS, taskStatusOf } from "../db/task-status.ts";
 import { newId } from "../ids.ts";
 import { formatLocal, parseWhen } from "../time.ts";
 import { type ChangeResult, commitChange, type Ctx, type Row, updatedRow } from "./change.ts";
@@ -97,7 +98,10 @@ export async function updateTask(
   const ref = id.trim();
   const before = ref === "" ? null : await taskById(ctx, ref);
   if (!before) throw new UserError(`No task "${ref}". Use whats_due or get_deal to find the task's id.`);
-  if (before.done_at !== null) throw new UserError("This task is done. Reopen it before editing.");
+  if (before.done_at !== null) {
+    const label = TASK_STATUS_LABELS[taskStatusOf(before)];
+    throw new UserError(`This task is ${label}. Set its status to Not started or In progress before editing it.`);
+  }
   const tz = await ownerTimezone(ctx);
   const set: Partial<TaskRow> = {};
   const parts: string[] = [];
@@ -139,13 +143,13 @@ export async function updateTask(
 }
 
 /** task "Call back", or task tk_… when the title came from outside. */
-const taskName = (task: TaskRow) => rowLabel("tasks", task as Row);
+export const taskName = (task: TaskRow) => rowLabel("tasks", task as Row);
 
 /**
  * The task with what describes it: "task \"Call back\" for \"Website refresh\" (Pat Example)", each part safe on its
  * own; a standalone task is its name alone.
  */
-async function findTask(src: Source, ref: string): Promise<{ task: TaskRow; described: string }> {
+export async function findTask(src: Source, ref: string): Promise<{ task: TaskRow; described: string }> {
   const id = ref.trim();
   if (id === "") throw new UserError("Say which task: give its id (tk_...) from whats_due or get_deal.");
   const found = await taskWithLinks(src, id);
@@ -157,13 +161,23 @@ async function findTask(src: Source, ref: string): Promise<{ task: TaskRow; desc
 const subTaskCount = (n: number) => `${n} sub-task${n === 1 ? "" : "s"}`;
 
 /** Marks a task done. With open sub-tasks the caller must say `subTasks`: "complete" finishes them in the same change. */
-export async function completeTask(
+export function completeTask(
   ctx: Ctx,
   ref: string,
   options: { subTasks?: "complete" | "leave" | undefined } = {},
 ): Promise<ChangeResult & { taskId: string }> {
+  return finishTask(ctx, ref, options, false);
+}
+
+/** completeTask's one path; `fromArchived` lets Set status complete an Archived task, which completeTask refuses as done. */
+export async function finishTask(
+  ctx: Ctx,
+  ref: string,
+  options: { subTasks?: "complete" | "leave" | undefined },
+  fromArchived: boolean,
+): Promise<ChangeResult & { taskId: string }> {
   const { task: before, described } = await findTask(ctx, ref);
-  if (before.done_at !== null) {
+  if (before.done_at !== null && !(fromArchived && taskStatusOf(before) === "archived")) {
     const tz = await ownerTimezone(ctx);
     throw new UserError(`${capitalize(taskName(before))} is already done (${formatLocal(before.done_at, tz)}). Nothing to do.`);
   }
