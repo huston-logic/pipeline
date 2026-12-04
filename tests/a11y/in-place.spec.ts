@@ -274,7 +274,8 @@ test.describe.serial("lead, deal and project actions in place", () => {
     await page.getByRole("button", { name: /^Archive deal/ }).click();
     await expect(page.locator('[data-region="deal"]')).toContainText("This deal is archived.");
     await page.goto("/pipeline/archived", { waitUntil: "networkidle" });
-    await expect(page.getByRole("link", { name: "Website refresh for Example Plumbing" })).toBeVisible();
+    // Found by its address: the demo seed's titles may change (decision 0016).
+    await expect(page.locator('main a[href="/deals/dl_seed01"]')).toBeVisible();
     await expectClean(page, "Archived deals with a row");
     await setMark(page);
     await page.getByRole("button", { name: /^Bring back deal/ }).click();
