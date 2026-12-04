@@ -269,6 +269,20 @@ test.describe.serial("lead, deal and project actions in place", () => {
     expect(await mark(page)).toBe(1);
   });
 
+  test("an archived deal is found on Archived deals and brought back in place", async ({ page }) => {
+    await page.goto("/deals/dl_seed01", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /^Archive deal/ }).click();
+    await expect(page.locator('[data-region="deal"]')).toContainText("This deal is archived.");
+    await page.goto("/pipeline/archived", { waitUntil: "networkidle" });
+    await expect(page.getByRole("link", { name: "Website refresh for Example Plumbing" })).toBeVisible();
+    await setMark(page);
+    await page.getByRole("button", { name: /^Bring back deal/ }).click();
+    await expect(page.getByText("No archived deals.")).toBeVisible();
+    expect(await mark(page), "the page was not reloaded").toBe(1);
+    await page.goto("/pipeline", { waitUntil: "networkidle" });
+    await expect(page.locator('[data-deal="dl_seed01"]')).toBeVisible();
+  });
+
   test("a refused move is answered where the form was, and Back to the page puts the form back", async ({ page }) => {
     await page.goto("/deals/dl_seed01", { waitUntil: "networkidle" });
     await setMark(page);

@@ -37,6 +37,8 @@ function moreNote(stage: StageSummary, limit: number): Html | "" {
   return html`<p class="stage-more">Showing ${formatNumber(limit)} of ${total}, longest in this stage first. <a href="${stageListHref(stage.key)}">Show all ${total} in ${stage.label}</a></p>`;
 }
 
+const archivedLink = html`<p class="search-clear"><a href="/pipeline/archived">Archived deals</a></p>`;
+
 const has = (fields: readonly string[], key: string) => fields.includes(key);
 
 /** "2 deals", "1 deal, value 1,500". */
@@ -181,6 +183,7 @@ ${dealsList(list.items, {
 ${await viewSwitch(db, "deals", { kind: "built_in", id: "list" })}
 ${layoutSwitch("/pipeline", query, layout)}
 ${addButtons("pipeline", ["deal", "lead", "import"])}
+${archivedLink}
 ${only === undefined ? "" : html`<p class="search-clear"><a href="/pipeline?view=list">Show every stage</a></p>`}
 ${body}
 ${only === undefined ? closedStages(stages, counts) : ""}`,
@@ -210,6 +213,7 @@ export async function pipelinePage(ctx: PageContext): Promise<string | null> {
 ${await viewSwitch(db, "deals", { kind: "built_in", id: "board" })}
 <p class="lede">${openLine(summary)}</p>
 ${addButtons("pipeline", ["deal", "lead", "import"])}
+${archivedLink}
 ${body}`,
   });
 }

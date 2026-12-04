@@ -4,7 +4,7 @@
 import type { DealRow, StageRow } from "../db/db.ts";
 import { getContact, getDeal, getSettings, listStages } from "../db/queries.ts";
 import { isChangeId, isDealId } from "../ids.ts";
-import { archiveDeal } from "../services/archive-deal.ts";
+import { archiveDeal, unarchiveDeal } from "../services/archive-deal.ts";
 import { updateDeal } from "../services/deals.ts";
 import { UserError } from "../services/errors.ts";
 import { dealLabel, dealTitle, isTrusted } from "../services/labels.ts";
@@ -107,6 +107,19 @@ async function archiveDealPost(ctx: ActionContext, id: string): Promise<ActionRe
   }
 }
 
+/** POST /deals/<id>/unarchive: unarchive_deal as the owner. One tap; the corner's Undo archives it again. */
+async function unarchiveDealPost(ctx: ActionContext, id: string): Promise<ActionResult> {
+  const deal = isDealId(id) ? await getDeal(ctx.db, id) : null;
+  if (deal === null) return notFound(ctx);
+  const back = backTo(ctx, dealHref(deal.id));
+  try {
+    const result = await unarchiveDeal(asOwner(ctx, "unarchive_deal"), deal.id);
+    return redirect(withChange(back, result.changeId));
+  } catch (error) {
+    return page(422, refusedPage(ctx, "The deal wasn't brought back", refusal(error, "deal"), back, "", dealHref(deal.id)));
+  }
+}
+
 const REMOVED_NOUNS: Record<Removal["table"], [string, string]> = {
   contacts: ["contact", "contacts"],
   deals: ["deal", "deals"],
@@ -186,6 +199,7 @@ async function homeIfRemoved(ctx: ActionContext, back: string): Promise<() => Pr
 const ROUTES: Route[] = [
   { path: /^\/deals\/([^/]+)\/move$/, handle: moveDeal },
   { path: /^\/deals\/([^/]+)\/archive$/, handle: archiveDealPost },
+  { path: /^\/deals\/([^/]+)\/unarchive$/, handle: unarchiveDealPost },
   { path: /^\/changes\/([^/]+)\/undo$/, handle: undo },
   ...EDIT_ROUTES,
   ...TIME_ROUTES,
