@@ -1,6 +1,7 @@
 // Task forms (decision 0018): Done and Snooze on every task card (Today, the deal page, the contact page), and Add a
 // task on the deal and contact pages. Plain forms that work without JavaScript; a task's name in a control's hidden
 // words is its title, or its id when the title came from outside.
+import { TASK_STATUS_LABELS, TASK_STATUSES, type TaskStatus } from "../db/task-status.ts";
 import { isTrusted } from "../services/labels.ts";
 import { type FormContext, postForm } from "./forms.ts";
 import { type Html, html } from "./html.ts";
@@ -51,7 +52,28 @@ ${postForm(
 )}`;
 }
 
-export type EditableTask = TaskRef & { dueAt: string | null; description: string | null };
+export const statusAction = (id: string): string => `${taskPath(id)}/status`;
+export const BLOCKED_REASON_MAX = 500;
+
+/** Status and, while Blocked is chosen, its reason (hidden by board.css otherwise); posts in place like Done and Snooze. */
+export function statusForm(task: TaskRef, form: FormContext, state: { status: string; reason: string; error?: string }): Html {
+  const id = `status-${task.id}`;
+  return postForm(
+    "task-status-form",
+    statusAction(task.id),
+    form,
+    html`<div class="task-status">
+${field({ id, name: "status", label: "Status", kind: "choice", value: state.status, options: TASK_STATUSES.map((key) => ({ value: key, label: TASK_STATUS_LABELS[key] })), error: state.error })}
+<div class="task-status-reason">
+${field({ id: `${id}-reason`, name: "blocked_reason", label: "Blocked reason", kind: "text", value: state.reason, maxlength: BLOCKED_REASON_MAX, hint: "Only for Blocked." })}
+</div>
+</div>
+<button class="button button-small" type="submit">Set status${hiddenName(taskName(task))}</button>`,
+    { novalidate: true, live: {} },
+  );
+}
+
+export type EditableTask = TaskRef & { dueAt: string | null; description: string | null; status?: TaskStatus; blockedReason?: string | null };
 
 const TITLE_REQUIRED = "Give the task a title.";
 const titleSpec = (): Spec => line("title", "Title", "text", "deal", { required: true, requiredMessage: TITLE_REQUIRED });
@@ -117,6 +139,7 @@ ${
     : ""
 }
 ${startTimerForm({ kind: "task", id: task.id }, form, name)}
+${statusForm(task, form, { status: task.status ?? "not_started", reason: task.blockedReason ?? "" })}
 <details class="task-snooze" id="snooze-${task.id}">
 <summary>Snooze${hiddenName(name)}</summary>
 ${snoozeForms(task, form)}

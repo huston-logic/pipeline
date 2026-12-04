@@ -4,6 +4,7 @@
 // A row's forms are sent inside a <noscript>: with scripts off the browser draws them as they are; with scripts on they
 // are one text node, never read, and when the row opens public/live.js fetches the same forms from /tasks/<id>/actions
 // (pages/task-actions.ts), so a list of a hundred rows loads light.
+import type { TaskStatus } from "../db/task-status.ts";
 import { dayBoundsUtc, formatLocal, localDate } from "../time.ts";
 import { type FormContext, postForm } from "./forms.ts";
 import { type Html, html } from "./html.ts";
@@ -21,6 +22,9 @@ export type RowTask = TaskRef & {
   doneAt?: string | null;
   description: string | null;
   snoozedUntil?: string | null;
+  /** The task's status key and, while Blocked, the owner's reason (outside text is never shown as a link). */
+  status?: TaskStatus;
+  blockedReason?: string | null;
   dealId?: string | null;
   dealTitle?: string | null;
   contactId?: string | null;
@@ -199,6 +203,14 @@ function subsSummary(task: RowTask, children: RowTask[]): Html {
   return html`${words}${hiddenName(taskName(task))}`;
 }
 
+/** In progress, or Blocked with its reason, beside the title; Not started shows nothing so rows stay quiet. */
+function statusTag(task: RowTask): Html | "" {
+  if (task.status === "in_progress") return html` <span class="tag task-status-tag">In progress</span>`;
+  if (task.status !== "blocked") return "";
+  const reason = task.blockedReason ?? "";
+  return html` <span class="tag task-status-tag">Blocked</span>${reason === "" ? "" : html` <span class="task-reason">${reason}</span>`}`;
+}
+
 /** One row. `after` is the id of the next row's Done box, where focus goes when this one is done. */
 export async function taskRow(task: RowTask, opts: RowOptions, form: FormContext, after?: string): Promise<Html> {
   const children = task.level < MAX_LEVEL ? (task.children ?? []) : [];
@@ -207,7 +219,7 @@ export async function taskRow(task: RowTask, opts: RowOptions, form: FormContext
   return html`<li class="${classes}" data-task-row id="t-${task.id}">
 ${doneBox(task, form, after)}
 <details class="task-open" id="open-${task.id}">
-<summary><span class="task-title">${labelled(task.title, outsideIn(task, "title"))}</span> ${dueCell(task, opts)} ${opts.showBelongs ? belongsCell(task) : ""}</summary>
+<summary><span class="task-title">${labelled(task.title, outsideIn(task, "title"))}${statusTag(task)}</span> ${dueCell(task, opts)} ${opts.showBelongs ? belongsCell(task) : ""}</summary>
 ${await openContent(task, opts, form)}
 </details>
 ${

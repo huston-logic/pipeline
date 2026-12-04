@@ -2233,6 +2233,42 @@ section.inline-panel > h2 {
   font-weight: 600;
 }
 
+/* A row's status beside its title: a small tag, and a Blocked task's reason as plain text. */
+.task-status-tag {
+  margin-left: 0.25rem;
+  vertical-align: baseline;
+}
+
+.task-reason {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+/* The Status form of an open row: the reason shows only while Blocked is chosen. Browsers without :has() show it always. */
+.task-status-form {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+}
+
+.task-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.task-status select,
+.task-status input,
+.task-status-form .button {
+  min-height: 44px;
+}
+
+.task-status:has(select option:checked:not([value="blocked"])) .task-status-reason {
+  display: none;
+}
+
 /* The quiet header line of a top-level list: from 40rem, on the row's own grid, so each word sits over its column. */
 .task-rows-head {
   display: none;

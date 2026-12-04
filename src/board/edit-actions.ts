@@ -33,6 +33,8 @@ import {
   refusedPage,
   stateOf,
 } from "./action-kit.ts";
+import { isTaskStatus } from "../db/task-status.ts";
+import { setTaskStatus } from "../services/set-task-status.ts";
 import { descendants } from "../services/subtasks.ts";
 import { type FormContext, hidden, postForm, RETURN_FIELD } from "./forms.ts";
 import { renderPage } from "./layout.ts";
@@ -51,7 +53,7 @@ import { collectEdit, collectNew, dealSpecs, line, parseValue, personDealSpecs, 
 import { fieldId } from "./record-fields.ts";
 import { withChange } from "./return-to.ts";
 import { MORNING, snoozePresets } from "./snooze.ts";
-import { addTaskForm, quickSpecs, refusedQuickAdd, snoozeForms, type Subject, subjectHref, taskEditForm, taskEditSpecs, taskName, taskSpecs } from "./task-forms.ts";
+import { addTaskForm, BLOCKED_REASON_MAX, quickSpecs, refusedQuickAdd, snoozeForms, statusAction, statusForm, type Subject, subjectHref, taskEditForm, taskEditSpecs, taskName, taskSpecs } from "./task-forms.ts";
 
 const NOTHING_TO_SAVE = "Nothing to save: every field is as it was. Change a value, or cancel to go back.";
 
@@ -245,11 +247,16 @@ async function taskHome(
 }
 
 /** The question a task with open sub-tasks asks before it is done (no sub-task text is shown, only the count). */
-function subTasksPage(ctx: ActionContext, id: string, task: { title: string; untrusted: string }, open: number, back: string): string {
+function subTasksPage(ctx: ActionContext, id: string, task: { title: string; untrusted: string }, open: number, back: string, viaStatus = false): string {
   const name = taskName({ id, title: task.title, untrusted_fields: task.untrusted });
   const form: FormContext = { csrf: ctx.csrf, here: back };
   const choice = (value: string, label: string, className: string) =>
-    postForm("confirm", `/tasks/${id}/complete`, form, html`${hidden("subtasks", value)}<button class="${className}" type="submit">${label}</button>`);
+    postForm(
+      "confirm",
+      viaStatus ? statusAction(id) : `/tasks/${id}/complete`,
+      form,
+      html`${viaStatus ? hidden("status", "completed") : ""}${hidden("subtasks", value)}<button class="${className}" type="submit">${label}</button>`,
+    );
   return renderPage({
     title: "Complete its sub-tasks too?",
     description: "This task has open sub-tasks. Complete them too, or only this task, or cancel to go back.",
@@ -282,7 +289,41 @@ async function complete(ctx: ActionContext, id: string): Promise<ActionResult> {
   }
 }
 
-const untilSpec = line("until", "Or until", "when", "deal");
+/** POST /tasks/<id>/status: set_task_status. The reason goes to the service only with Blocked (an empty one is none). */
+async function setStatus(ctx: ActionContext, id: string): Promise<ActionResult> {
+  const home = await taskHome(ctx, id);
+  if (!home.found) return notFound(ctx);
+  const posted = ctx.form.get("status") ?? "";
+  const reason = ctx.form.get("blocked_reason") ?? "";
+  const refused = (message: string) =>
+    page(
+      422,
+      refusedFormPage(
+        ctx,
+        "The status wasn't set",
+        html`${errorSummary([{ id: `status-${id}`, message }])}<div class="card refused-form">${statusForm({ id, title: home.title, untrusted_fields: home.untrusted }, { csrf: ctx.csrf, here: home.back }, { status: posted, reason, error: message })}</div>`,
+        home.back,
+        home.home,
+      ),
+    );
+  if (!isTaskStatus(posted)) return refused("Choose one of the five statuses.");
+  if (reason.length > BLOCKED_REASON_MAX) return refused(`Keep the reason to ${BLOCKED_REASON_MAX} characters or fewer.`);
+  try {
+    const asked = ctx.form.get("subtasks");
+    const subTasks = asked === "complete" || asked === "leave" ? asked : undefined;
+    if (posted === "completed" && subTasks === undefined) {
+      const open = (await descendants(ctx.db, id)).filter((kid) => kid.done_at === null).length;
+      if (open > 0 && (await getTask(ctx.db, id))?.done_at === null) return page(200, subTasksPage(ctx, id, home, open, home.back, true));
+    }
+    const blockedReason = posted === "blocked" ? (reason.trim() === "" ? null : reason) : undefined;
+    const result = await setTaskStatus(asOwner(ctx, "set_task_status"), id, { status: posted, blockedReason, subTasks });
+    return redirectBack(ctx, withChange(home.back, result.changeId));
+  } catch (error) {
+    return refused(refusal(error, "task"));
+  }
+}
+
+const untilSpec =line("until", "Or until", "when", "deal");
 
 /** POST /tasks/<id>/snooze: snooze_task to a preset (9:00 tomorrow, next Monday 9:00) or a date and time. */
 async function snooze(ctx: ActionContext, id: string): Promise<ActionResult> {
@@ -355,6 +396,7 @@ export const EDIT_ROUTES: Route[] = [
   { path: /^\/contacts\/([^/]+)\/log$/, handle: logOn("contact"), big: true },
   { path: /^\/tasks\/([^/]+)\/complete$/, handle: complete },
   { path: /^\/tasks\/([^/]+)\/snooze$/, handle: snooze },
+  { path: /^\/tasks\/([^/]+)\/status$/, handle: setStatus },
   { path: /^\/tasks\/([^/]+)\/edit$/, handle: editTask, big: true },
 ];
 
