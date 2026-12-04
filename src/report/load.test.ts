@@ -21,11 +21,11 @@ async function addRuleRow(db: Db) {
   await run(db, `INSERT INTO rules (id, type, params, description, created_by) VALUES ('rl_a', 'gone_quiet', '{"type":"gone_quiet","days":5}', 'x', 'owner')`);
 }
 
-async function nudge(db: Db, n: number, target: { dealId?: string; contactId?: string }, firedAt: Date, doneAt: Date | null = null) {
+async function nudge(db: Db, n: number, target: { dealId?: string; contactId?: string }, firedAt: Date, doneAt: Date | null = null, status = doneAt === null ? "not_started" : "completed") {
   await run(
     db,
-    `INSERT INTO tasks (id, deal_id, contact_id, title, source, done_at, created_at, updated_at) VALUES (?, ?, ?, 'Follow up', 'rl_a', ?, ?, ?)`,
-    `tk_${n}`, target.dealId ?? null, target.contactId ?? null, doneAt?.toISOString() ?? null, firedAt.toISOString(), firedAt.toISOString(),
+    `INSERT INTO tasks (id, deal_id, contact_id, title, source, status, done_at, created_at, updated_at) VALUES (?, ?, ?, 'Follow up', 'rl_a', ?, ?, ?, ?)`,
+    `tk_${n}`, target.dealId ?? null, target.contactId ?? null, status, doneAt?.toISOString() ?? null, firedAt.toISOString(), firedAt.toISOString(),
   );
   await run(
     db,
@@ -85,6 +85,16 @@ test("a task completed later counts; a reach on an archived deal's nudge still c
   const report = composeCaught(await loadCaughtInput(db, "2026-10", TZ));
   assert.equal(report.actedOn, 1);
   assert.equal(report.valueTouched, 700);
+});
+
+test("an Archived rule-made task is not acted on; a Completed one is", async () => {
+  const db = await openTestDb();
+  await addRuleRow(db);
+  const deal = await addDeal(ctxFor(db, MADE), { name: "Pat Example", dealTitle: "Website refresh", value: 500 });
+  await nudge(db, 1, { dealId: deal.dealId }, MADE, new Date(MADE.getTime() + DAY), "archived");
+  assert.equal(composeCaught(await loadCaughtInput(db, "2026-10", TZ)).actedOn, 0);
+  await nudge(db, 2, { dealId: deal.dealId }, MADE, new Date(MADE.getTime() + DAY));
+  assert.equal(composeCaught(await loadCaughtInput(db, "2026-10", TZ)).actedOn, 1);
 });
 
 test("What it caught counts only rule-made tasks: a standalone task of the owner's is left out without an error", async () => {

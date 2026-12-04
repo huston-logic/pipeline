@@ -361,7 +361,7 @@ export function scaleSeed(now: Date, tz: string = DEFAULT_TZ): ScaleSeed {
     // Most tasks are done; the open ones are spread around today.
     const done = rand() < 0.8;
     task(b.deal, pick(["Send the fee range", "Pull the drawings", "Call back about access", "Check the soil report"]), at(dueDays), created, done
-      ? { done_at: created, version: 2 }
+      ? { done_at: created, status: "completed", version: 2 }
       : {});
   }
 
@@ -507,7 +507,7 @@ function scaleLeads(now: Date, out: LeadParts): Row[] {
         reach(id, "email", "Sent a short intro about free structural checks.", statusDays);
         const firedAt = new Date(now.getTime() - Math.round(statusDays * DAY) + 5 * DAY + 30 * 60_000).toISOString();
         const statusAt = at(statusDays);
-        const t = task(id, `Follow up with ${first} ${last}`, statusDays - 5, statusDays - 5, { source: ruleId, created_at: firedAt, updated_at: firedAt, done_at: firedAt, version: 2 });
+        const t = task(id, `Follow up with ${first} ${last}`, statusDays - 5, statusDays - 5, { source: ruleId, created_at: firedAt, updated_at: firedAt, done_at: firedAt, status: "completed", version: 2 });
         out.ruleFirings.push({
           id: `rf_scalelead${pad(out.ruleFirings.length)}`,
           rule_id: ruleId,
@@ -537,7 +537,7 @@ function scaleLeads(now: Date, out: LeadParts): Row[] {
     // A few New and Contacted leads have an open or finished call task of their own.
     if (!dueNow && (status === "new" || status === "contacted") && rand() < 0.25) {
       const done = rand() < 0.3;
-      task(id, pick(TASK_TITLES), 3 - rand() * 30, statusDays, done ? { done_at: at(rand() * 5), version: 2 } : {});
+      task(id, pick(TASK_TITLES), 3 - rand() * 30, statusDays, done ? { done_at: at(rand() * 5), status: "completed", version: 2 } : {});
     }
     const createdDays = statusDays + (status === "new" ? 0 : rand() * 30);
     const row: Row = {

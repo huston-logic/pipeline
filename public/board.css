@@ -2233,6 +2233,56 @@ section.inline-panel > h2 {
   font-weight: 600;
 }
 
+/* A row's status tag sits beside the title, outside its two-line clamp, so a long title never hides it. */
+.task-head {
+  grid-area: title;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.task-head > .task-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.task-status-tag {
+  flex: none;
+  vertical-align: baseline;
+}
+
+.task-reason {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+/* The Status form of an open row: the reason shows only while Blocked is chosen. Browsers without :has() show it always. */
+.task-status-form {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+}
+
+.task-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.task-status select,
+.task-status input,
+.task-status-form .button {
+  min-height: 44px;
+}
+
+.task-status:has(select option:checked:not([value="blocked"])) .task-status-reason {
+  display: none;
+}
+
 /* The quiet header line of a top-level list: from 40rem, on the row's own grid, so each word sits over its column. */
 .task-rows-head {
   display: none;
@@ -2713,6 +2763,14 @@ section.inline-panel > h2 {
 
 .today-group .task-title {
   flex: 1 1 100%;
+}
+
+.today-group .task-head {
+  flex: 1 1 100%;
+}
+
+.today-group .task-head > .task-title {
+  flex: 0 1 auto;
 }
 
 .today-group .task-due {
@@ -3910,6 +3968,12 @@ section.inline-panel > h2 {
   margin: 1.25rem 0 0.5rem;
   font-size: 1rem;
   color: var(--ink-2);
+}
+
+/* A proposed note or description is shown whole, with its line breaks. */
+.list-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .sub-rows {

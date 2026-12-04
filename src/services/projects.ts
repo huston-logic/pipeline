@@ -27,6 +27,7 @@ import {
 import { projectStatusRows } from "./memo.ts";
 import { defaultProjectStatus, projectStatusLabels } from "./project-statuses.ts";
 import { requireProjects } from "./settings.ts";
+import { taskStatusPatch } from "./task-status.ts";
 
 export interface ProjectInput {
   /** At most 200 characters on one line; defaults to the deal's title when that is the owner's. */
@@ -162,7 +163,7 @@ export async function addProject(ctx: Ctx, input: ProjectInput): Promise<ChangeR
   // Moved tasks are appended at top level in order (the project is new, so they number from 1).
   for (const [i, task] of open.entries()) {
     const set = complete
-      ? { done_at: ctx.now.toISOString() }
+      ? taskStatusPatch(task, "completed", undefined, ctx.now)
       : { project_id: project.id, deal_id: null, contact_id: contact?.id ?? null, parent_id: null, position: i + 1 };
     changes.push({ table: "tasks", id: task.id, before: task, after: updatedRow(task, set, ctx.now) });
   }

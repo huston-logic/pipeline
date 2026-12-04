@@ -172,6 +172,7 @@ hooks and the commands are in `CLAUDE.md`.
   marking it applied. Names that came from outside never win a match (`name-match.ts`). `@n` names a record an earlier
   action adds, only as a note's, task's, timer's or time entry's subject (a time subject may be a task too). At most 10 open, 2 hours each (an 11th drops the oldest open one in its own batch, `replaced_by` the new
   id, decision 0045); the hourly run deletes expired ones.
+  `update_task` (`src/services/update-task.ts`; run 15) is a record action with no tool of its own (`PROPOSAL_ONLY_ACTIONS`): the AI app sets a task's status, blocked reason, title, description or due date only inside `propose_changes`, as one change (status first, then the edits); a change summary never carries a blocked reason's text.
   The record tools themselves propose a one-action list the same way (decision 0045, the MCP bullet), and a refusal
   of that one action reads as the service's own message (no "Action 1: "). `src/mcp` imports services, never the
   reverse (`src/services/layering.test.ts`).
@@ -245,6 +246,14 @@ hooks and the commands are in `CLAUDE.md`.
   non-default view has its own title and description). Quick add is `POST /tasks/quick` (`quickAddForm` in
   `src/board/task-forms.ts`, route in `edit-actions.ts`): `add_task` as the owner with no deal or contact. The deals
   due keep their Overdue and Due today sections beneath. A row's belongs cell says the kind first (Project, Deal, Lead or Contact; `personKind` and `kindAndName` in `src/board/task-row.ts`, the person's status riding on the same query, never in MCP output), and a top-level task list starts with an `aria-hidden` header line (Task, Due, Tied to) while its rows are in columns (a container query on `ul.task-rows`; decision 0063).
+- **Task status** (decision 0067, migration 0030): every task has a fixed status (`src/db/task-status.ts`: Not started,
+  In progress, Blocked, Archived, Completed) and a `blocked_reason` only while Blocked. `done_at` is when a task was
+  closed: Completed and Archived set it, the open three clear it, so a read of open tasks stays `done_at IS NULL`; a
+  read of done work counts `status = 'completed'`. Only `taskStatusPatch` (`src/services/task-status.ts`) sets status,
+  `done_at` and the reason (`task-status-invariant.test.ts` scans for others); `setTaskStatus` is the board's
+  `POST /tasks/<id>/status` (tool `set_task_status`, the row's Status form, in place); the AI app uses `update_task`
+  (the Proposals bullet). The reason is the owner's text: no import, intake or rule writes it, and no summary quotes it.
+  Archived tasks leave the project tree.
 - **Time tracking** (decision 0049): off until `settings.time_tracking` (migration 0018; `update_settings timeTracking`);
   while off every time service and tool refuses with `TIME_TRACKING_OFF` (`src/services/settings.ts`). Tables
   `work_types` (`wt_`), `client_rates` (`cr_`, one live per work type and person) and `time_entries` (`te_`). A running

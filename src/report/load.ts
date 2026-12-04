@@ -10,7 +10,7 @@ import { monthBounds } from "./month.ts";
 const DAY_MS = 86_400_000;
 
 type FiringRow = { rule_id: string; deal_id: string | null; contact_id: string | null; task_id: string | null; fired_at: string };
-type TaskRow = { id: string; done_at: string | null; created_at: string };
+type TaskRow = { id: string; status: string; done_at: string | null; created_at: string };
 type ReachRow = { deal_id: string | null; contact_id: string | null; occurred_at: string };
 type DealRow = { id: string; value: number | null };
 type LeadRow = {
@@ -36,7 +36,7 @@ export async function loadCaughtInput(db: Db, month: string, tz: string): Promis
     .bind(from, to)
     .all<FiringRow>();
   const tasks = await db
-    .prepare(`SELECT id, done_at, created_at FROM tasks WHERE id IN (SELECT task_id FROM rule_firings WHERE ${FIRED_IN_MONTH})`)
+    .prepare(`SELECT id, status, done_at, created_at FROM tasks WHERE id IN (SELECT task_id FROM rule_firings WHERE ${FIRED_IN_MONTH})`)
     .bind(from, to)
     .all<TaskRow>();
   const reaches = await db
@@ -77,7 +77,7 @@ export async function loadCaughtInput(db: Db, month: string, tz: string): Promis
       taskId: row.task_id,
       firedAt: row.fired_at,
     })),
-    tasks: tasks.results.map((row) => ({ id: row.id, doneAt: row.done_at, createdAt: row.created_at })),
+    tasks: tasks.results.map((row) => ({ id: row.id, doneAt: row.status === "completed" ? row.done_at : null, createdAt: row.created_at })),
     reaches: reaches.results.map((row) => ({ dealId: row.deal_id, contactId: row.contact_id, occurredAt: row.occurred_at })),
     deals: deals.results,
     leads: leads.results.map((row) => ({

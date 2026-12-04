@@ -11,6 +11,7 @@ import type { Ctx } from "./change.ts";
 import { getProject, listProjects } from "./project-read.ts";
 import { addProject, updateProject } from "./projects.ts";
 import { getDealBrief, listTaskItems, openTaskLists, projectTaskItems, whatsDue } from "./read.ts";
+import { setTaskStatus } from "./set-task-status.ts";
 import { addTask, completeTask } from "./tasks.ts";
 import { addTimeEntry } from "./time-entries.ts";
 import { startTimer } from "./timer.ts";
@@ -151,6 +152,44 @@ test("getProject: notes, open and done tasks, the timeline and the time totals",
   assert.deepEqual(ids(detail.timeline), [note.activityId]);
   assert.equal(detail.timeline[0]?.summary, "Anchors ordered.");
   assert.deepEqual(detail.time, { minutes: 120, billableMinutes: 90, nonBillableMinutes: 30, amountCents: 14250, running: true });
+});
+
+test("an Archived task is left out of the project tree, its done count and its Done list", async () => {
+  const { db, retrofit } = await setup();
+  const ctx = ctxFor(db, "add_task");
+  const finished = await addTask(ctx, { project: "Retrofit", title: "Pour footing" });
+  const shelved = await addTask(ctx, { project: "Retrofit", title: "Paint trim" });
+  await addTask(ctx, { project: "Retrofit", title: "Order anchors" });
+  await setTaskStatus(ctxFor(db, "set_task_status"), finished.taskId, { status: "completed" });
+  await setTaskStatus(ctxFor(db, "set_task_status"), shelved.taskId, { status: "archived" });
+  const detail = await getProject(db, retrofit, NOW);
+  assert.deepEqual(detail.taskTree.counts, { done: 1, total: 2 });
+  assert.deepEqual(detail.taskTree.open.map((n) => n.title), ["Order anchors"]);
+  assert.deepEqual(detail.taskTree.done.map((n) => n.title), ["Pour footing"]);
+  assert.deepEqual(detail.doneTasks.map((t) => t.title), ["Pour footing"]);
+});
+
+test("a task cannot be reopened under an archived ancestor, and an orphaned open task shows at the top level", async () => {
+  const { db, retrofit } = await setup();
+  const ctx = ctxFor(db, "add_task");
+  const status = ctxFor(db, "set_task_status");
+  const top = (await addTask(ctx, { project: "Retrofit", title: "Frame walls" })).taskId;
+  const mid = (await addTask(ctx, { parent: top, title: "Pick supplier" })).taskId;
+  const leaf = (await addTask(ctx, { parent: mid, title: "Get quotes" })).taskId;
+  await setTaskStatus(status, leaf, { status: "archived" });
+  await setTaskStatus(status, mid, { status: "archived" });
+  await setTaskStatus(status, top, { status: "archived" });
+  await assert.rejects(
+    () => setTaskStatus(status, leaf, { status: "in_progress" }),
+    /is under an archived task\. Set that task to Not started or In progress first\./,
+  );
+  await setTaskStatus(status, top, { status: "not_started" });
+  await assert.rejects(() => setTaskStatus(status, leaf, { status: "blocked" }), /is under an archived task/);
+  await setTaskStatus(status, mid, { status: "not_started" });
+  await setTaskStatus(status, leaf, { status: "not_started" });
+  await db.prepare("UPDATE tasks SET status = 'archived', done_at = ? WHERE id = ?").bind(NOW.toISOString(), mid).run();
+  const detail = await getProject(db, retrofit, NOW);
+  assert.deepEqual(detail.taskTree.open.map((n) => n.title).sort(), ["Frame walls", "Get quotes"]);
 });
 
 test("getProject keeps the latest 20 done tasks and 20 notes; the time is null while time tracking is off", async () => {

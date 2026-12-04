@@ -18,6 +18,7 @@ import type {
   TaskRow,
 } from "../db/db.ts";
 import { countDealsByStage, getAudit, latestTimerAudit, listAudit, listStages, searchContacts as searchContactRows, stopAuditOf } from "../db/queries.ts";
+import { type TaskStatus, taskStatusOf } from "../db/task-status.ts";
 import { isQuiet } from "../rules/engine.ts";
 import { addDays, dayBoundsUtc, dueText, formatLocal, localDate } from "../time.ts";
 import { UserError } from "./errors.ts";
@@ -61,6 +62,10 @@ export interface TaskItem {
   dueAt: string | null;
   dueAtLocal: string | null;
   snoozedUntil: string | null;
+  /** The task's status key: not_started, in_progress, blocked, archived or completed. */
+  status: TaskStatus;
+  /** Why it is blocked; present only for a Blocked task that has a reason. */
+  blockedReason?: string;
   /** "owner", or the id of the rule that created it. */
   source: string;
   dealId: string | null;
@@ -184,6 +189,8 @@ export function toTaskItem(row: TaskJoin, tz: string): TaskItem {
     dueAt: row.due_at,
     dueAtLocal: row.due_at === null ? null : dueText(row.due_at, tz),
     snoozedUntil: row.snoozed_until,
+    status: taskStatusOf(row),
+    ...(row.status === "blocked" && row.blocked_reason ? { blockedReason: row.blocked_reason } : {}),
     source: row.source,
     dealId: row.deal_id,
     dealTitle: row.deal_title,
@@ -271,7 +278,7 @@ export const TASK_SELECT = `SELECT t.*, d.title AS deal_title, d.untrusted_field
      UNION SELECT x.parent_id, up.n + 1 FROM tasks x JOIN up ON x.id = up.id WHERE x.parent_id IS NOT NULL AND up.n < 50)
    SELECT COUNT(DISTINCT id) FROM up WHERE id <> t.id) AS depth,
   (SELECT COUNT(*) FROM tasks k WHERE k.parent_id = t.id AND k.done_at IS NULL AND p.id IS NOT NULL) AS sub_open,
-  (SELECT COUNT(*) FROM tasks k WHERE k.parent_id = t.id AND k.done_at IS NOT NULL AND p.id IS NOT NULL) AS sub_done
+  (SELECT COUNT(*) FROM tasks k WHERE k.parent_id = t.id AND k.status = 'completed' AND p.id IS NOT NULL) AS sub_done
   FROM tasks t LEFT JOIN deals d ON d.id = t.deal_id
   LEFT JOIN projects p ON p.id = t.project_id AND (SELECT projects FROM settings LIMIT 1) = 1
   LEFT JOIN tasks pt ON pt.id = t.parent_id AND p.id IS NOT NULL
@@ -422,7 +429,8 @@ export async function openTaskLists(db: Db, now: Date, tz: string, view: TaskVie
 }
 
 export interface TaskListFilter {
-  status?: "open" | "done";
+  /** open (the default: Not started, In progress, Blocked), any one status key, or done (an alias of completed). */
+  status?: "open" | "done" | TaskStatus;
   contact?: string;
   deal?: string;
   standalone?: boolean;
@@ -439,8 +447,9 @@ export async function listTaskItems(db: Db, filter: TaskListFilter, tz: string):
   if (filter.standalone === true && (filter.contact !== undefined || filter.deal !== undefined)) {
     throw new UserError("standalone means tasks with no person, no deal and no project, so it can't be combined with contact or deal. Leave one out.");
   }
-  const clauses = [filter.status === "done" ? "t.done_at IS NOT NULL" : "t.done_at IS NULL"];
-  const params: unknown[] = [];
+  const wanted = filter.status === undefined || filter.status === "open" ? null : filter.status === "done" ? "completed" : filter.status;
+  const clauses = [wanted === null ? "t.done_at IS NULL" : "t.status = ?"];
+  const params: unknown[] = wanted === null ? [] : [wanted];
   if (filter.standalone === true) clauses.push("t.deal_id IS NULL AND t.contact_id IS NULL AND t.project_id IS NULL");
   if (filter.contact !== undefined) {
     clauses.push("(t.contact_id = ? OR d.contact_id = ?)");
@@ -474,20 +483,20 @@ export async function projectTaskItems(db: Db, projectId: string, status: "open"
   const order = status === "open" ? "t.due_at IS NULL, t.due_at, t.created_at, t.id" : "t.done_at DESC, t.id DESC";
   const found = await rows<TaskJoin>(
     db,
-    `${TASK_SELECT} WHERE t.project_id = ? AND t.done_at IS ${status === "open" ? "" : "NOT "}NULL ORDER BY ${order} LIMIT ?`,
+    `${TASK_SELECT} WHERE t.project_id = ? AND ${status === "open" ? "t.done_at IS NULL" : "t.status = 'completed'"} ORDER BY ${order} LIMIT ?`,
     [projectId, limit],
   );
   return found.map((row) => toTaskItem(row, tz));
 }
 
 /**
- * A project's tasks, open and done, for its page's tree: at most `limit`, parents before their children (fewest levels
+ * A project's tasks, open and done (never Archived ones), for its page's tree: at most `limit`, parents before their children (fewest levels
  * first, then by position), so a cut drops the deepest ones. `more` says there were more.
  */
 export async function projectTaskRows(db: Db, projectId: string, tz: string, limit: number): Promise<{ tasks: (TaskItem & { doneAt: string | null })[]; more: boolean }> {
   const found = await rows<TaskJoin>(
     db,
-    `${TASK_SELECT} WHERE t.project_id = ? ORDER BY depth, t.position, t.created_at, t.id LIMIT ?`,
+    `${TASK_SELECT} WHERE t.project_id = ? AND t.status <> 'archived' ORDER BY depth, t.position, t.created_at, t.id LIMIT ?`,
     [projectId, limit + 1],
   );
   return { tasks: found.slice(0, limit).map((row) => ({ ...toTaskItem(row, tz), doneAt: row.done_at })), more: found.length > limit };

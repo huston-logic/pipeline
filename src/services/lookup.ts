@@ -131,6 +131,7 @@ export async function taskWithLinks(src: Source, id: string): Promise<{ task: Ta
         .bind(id),
     ]);
     task = (tasks?.results[0] as TaskRow | undefined) ?? null;
+    plan.remember("tasks", id, task as Row | null);
     read = { deal: deals?.results[0] as DealRow | undefined, contact: contacts?.results[0] as ContactRow | undefined };
   }
   if (task === null) return null;

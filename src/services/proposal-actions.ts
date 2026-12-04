@@ -31,6 +31,7 @@ import {
   updateContactInput,
   updateDealInput,
   updateProjectInput,
+  updateTaskInput,
   updateTimeEntryInput,
 } from "./record-inputs.ts";
 import { logActivity } from "./activities.ts";
@@ -39,6 +40,7 @@ import { addDeal } from "./add-deal.ts";
 import type { ChangeResult, Ctx } from "./change.ts";
 import { updateContact } from "./contacts.ts";
 import { updateDeal } from "./deals.ts";
+import { updateTaskFields } from "./update-task.ts";
 import { short } from "./describe.ts";
 import { UserError } from "./errors.ts";
 import { contactRef, dealTitle, isTrusted, projectTitle, taskTitle } from "./labels.ts";
@@ -68,6 +70,7 @@ export const RECORD_ACTIONS = [
   "add_task",
   "complete_task",
   "snooze_task",
+  "update_task",
   "start_timer",
   "stop_timer",
   "cancel_timer",
@@ -82,6 +85,9 @@ export const RECORD_ACTIONS = [
 ] as const;
 
 export type RecordActionName = (typeof RECORD_ACTIONS)[number];
+
+/** Record actions with no MCP tool of their own: the AI app sends them inside propose_changes only (run 15). */
+export const PROPOSAL_ONLY_ACTIONS: readonly RecordActionName[] = ["update_task"];
 
 /**
  * The rule tools a proposal can hold (decision 0061). They are not record tools: while the owner approves in chat they
@@ -118,6 +124,7 @@ const ACTION_SCHEMAS = {
   add_task: addTaskInput.extend({ action: named("add_task") }),
   complete_task: completeTaskInput.extend({ action: named("complete_task") }),
   snooze_task: snoozeTaskInput.extend({ action: named("snooze_task") }),
+  update_task: updateTaskInput.extend({ action: named("update_task") }),
   start_timer: startTimerInput.extend({ action: named("start_timer") }),
   stop_timer: stopTimerInput.extend({ action: named("stop_timer") }),
   cancel_timer: cancelTimerInput.extend({ action: named("cancel_timer") }),
@@ -148,6 +155,7 @@ export const recordActionSchema = z.discriminatedUnion("action", [
   ACTION_SCHEMAS.add_task,
   ACTION_SCHEMAS.complete_task,
   ACTION_SCHEMAS.snooze_task,
+  ACTION_SCHEMAS.update_task,
   ACTION_SCHEMAS.start_timer,
   ACTION_SCHEMAS.stop_timer,
   ACTION_SCHEMAS.cancel_timer,
@@ -202,6 +210,7 @@ const REF_FIELDS: Record<ProposalActionName, RefSpec[]> = {
   ],
   complete_task: [{ field: "task", kind: "task", subject: false }],
   snooze_task: [{ field: "task", kind: "task", subject: false }],
+  update_task: [{ field: "task", kind: "task", subject: false }],
   // What the time is for may be a person, deal or task an earlier action adds.
   start_timer: TIME_SUBJECT,
   stop_timer: [],
@@ -462,6 +471,10 @@ export async function runAction(ctx: Ctx, action: ResolvedAction, _deps: { extra
       return completeTask(ctx, action.task, { subTasks: action.subTasks });
     case "snooze_task":
       return snoozeTask(ctx, action.task, action.until);
+    case "update_task": {
+      const { task, ...patch } = omitAction(action);
+      return updateTaskFields(ctx, task, patch);
+    }
     case "start_timer":
       return startTimer(ctx, omitAction(action));
     case "stop_timer": {

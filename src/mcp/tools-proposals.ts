@@ -40,6 +40,7 @@ export function registerProposalTools(server: McpServer, deps: ToolDeps): void {
       description:
         `Plans up to ${PROPOSAL_MAX_ACTIONS} record changes as one list and answers the list to show the owner; nothing ` +
         `changes yet. Each action is a record tool's input plus action, the tool's name (${RECORD_ACTIONS.join(", ")}). ` +
+        "update_task (task, then any of title, description, dueAt, status, blockedReason, subTasks) has no tool of its own: it only goes here. " +
         "While approveIn is board, an action may also be a rule tool (add_rule, update_rule, pause_rule, resume_rule; at most " + `${RULE_ACTIONS_MAX}` + " a list); in chat those tools write at once. " +
         "Name records by id or by name: a name that matches several records, or none, answers questions to ask the owner " +
         "and stores nothing. \"@n\" names the person, deal or task action n adds: as the deal or contact of a later " +

@@ -227,7 +227,7 @@ test("list_tasks: undated standalone tasks, standalone filter, contact filter, d
   await addTask(ctx, { contactId: ann.contactId, title: "Call Ann", dueAt: "2026-11-18" });
   await addTask(ctx, { contactId: bo.contactId, title: "Email Bo", dueAt: "2026-11-25" });
   const done = await addTask(ctx, { title: "Old chore" });
-  await db.prepare("UPDATE tasks SET done_at = ? WHERE id = ?").bind(NOW.toISOString(), done.taskId).run();
+  await db.prepare("UPDATE tasks SET done_at = ?, status = 'completed' WHERE id = ?").bind(NOW.toISOString(), done.taskId).run();
   await db.prepare("UPDATE tasks SET untrusted_fields = '[\"title\"]' WHERE title = 'Email Bo'").run();
   await db.prepare("UPDATE tasks SET description = 'Ask about the quote.', untrusted_fields = '[\"title\",\"description\"]' WHERE title = 'Email Bo'").run();
   const c = await connectInMemory(createMcpServer({ db, now: () => NOW }));

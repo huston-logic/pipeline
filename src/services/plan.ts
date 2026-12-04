@@ -135,6 +135,23 @@ export class PlanCollector {
     return row;
   }
 
+  /** Keeps a row a batch read along with its task or deal as the database's row, so readOnce doesn't read it again. */
+  remember(table: ChangeTable, id: string, row: Row | null): void {
+    const key = rowKey(table, id);
+    if (!this.#fromDatabase.has(key)) this.#fromDatabase.set(key, row);
+  }
+
+  readonly #listsFromDatabase = new Map<string, readonly Row[]>();
+
+  /** A list read (by a key naming it) from the database at most once for this plan; the caller lays the planned rows over it. */
+  async readListOnce<T extends Row>(key: string, read: () => Promise<readonly T[]>): Promise<readonly T[]> {
+    const seen = this.#listsFromDatabase.get(key);
+    if (seen !== undefined) return seen as readonly T[];
+    const rows = await read();
+    this.#listsFromDatabase.set(key, rows);
+    return rows;
+  }
+
   /** Planned rows of a table matching a predicate, for list reads such as a contact's open deals. */
   rows(table: ChangeTable, match: (row: Row) => boolean): Row[] {
     const out: Row[] = [];

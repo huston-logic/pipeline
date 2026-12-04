@@ -51,6 +51,11 @@ const TEMPLATE_KIT =
   "INSERT INTO template_tasks (id, template_id, parent_id, position, title, due_days, work_type_id) VALUES " +
   "('tt_a', 'tp_kit', NULL, 1, 'Survey', 3, 'wt_design'), ('tt_b', 'tp_kit', 'tt_a', 1, 'Measure', NULL, NULL)";
 
+/** Casey's task, Blocked with a reason, a description and a due date to clear. */
+const BLOCKED_SEED02 =
+  "UPDATE tasks SET status = 'blocked', blocked_reason = 'Waiting on the owner', description = 'Ring twice.', due_at = '2026-11-24T17:00:00.000Z' WHERE id = 'tk_seed02'";
+const KID_OF_PROJ = "INSERT INTO tasks (id, contact_id, project_id, parent_id, position, title) VALUES ('tk_kid', 'ct_seed01', 'pj_seed01', 'tk_proj', 1, 'Check anchors')";
+
 /** A lead rule and a stage-entry rule to edit. */
 const MORE_RULES =
   "INSERT INTO rules (id, type, params, description, active, created_by) VALUES " +
@@ -114,6 +119,17 @@ const VARIANTS: Record<ProposalActionName, Variant[]> = {
     { input: { task: "tk_proj", subTasks: "leave" }, setup: `${ENTRY_ON_PROJECT}; INSERT INTO tasks (id, contact_id, project_id, parent_id, position, title) VALUES ('tk_kid', 'ct_seed01', 'pj_seed01', 'tk_proj', 1, 'Check anchors')` },
   ],
   snooze_task: [{ input: { task: "tk_seed02", until: "2026-11-22" } }],
+  update_task: [
+    { input: { task: "tk_seed02", title: "Call Casey back", description: "Ring twice.", dueAt: "2026-11-24" } },
+    { input: { task: "tk_seed02", description: null, dueAt: null }, setup: BLOCKED_SEED02 },
+    { input: { task: "tk_seed02", status: "blocked", blockedReason: "Waiting on the quote" } },
+    { input: { task: "tk_seed02", blockedReason: null }, setup: BLOCKED_SEED02 },
+    { input: { task: "tk_seed02", status: "in_progress" } },
+    { input: { task: "tk_seed02", status: "completed" }, setup: BLOCKED_SEED02 },
+    { input: { task: "tk_seed02", status: "archived" } },
+    { input: { task: "tk_proj", status: "completed", subTasks: "complete" }, setup: `${ENTRY_ON_PROJECT}; ${KID_OF_PROJ}` },
+    { input: { task: "tk_seed06", status: "not_started", title: "Send Alex the pack again", dueAt: "2026-11-30" } },
+  ],
   start_timer: [
     { input: { deal: "dl_seed01", workType: "Design" } },
     { input: { contact: "ct_seed03" } },

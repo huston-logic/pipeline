@@ -9,6 +9,7 @@
 // with a bulk change and described with counts.
 import type { AuditRow, ContactRow, Db, ProjectStatusRow, RuleType } from "../db/db.ts";
 import { getSettings as getSettingsRow } from "../db/queries.ts";
+import { taskStatusOf } from "../db/task-status.ts";
 import { newId } from "../ids.ts";
 import { chunkBy, sqlBytes } from "./bulk.ts";
 import {
@@ -829,6 +830,11 @@ export async function undoChange(ctx: Ctx, changeId: string, options: { origin?:
         // An undone pause is a resume, with the same cut-over (decision 0010).
         restored.params = resumedParams({ type: restored.type as RuleType, params: String(restored.params) }, ctx.now);
       }
+    }
+    if (restored !== null && entry.table === "tasks" && !("status" in restored)) {
+      // A snapshot from before migration 0030 has no status: put back the one its done_at implies, for an update and for
+      // a row written again alike (a missing column would otherwise take the default, Not started).
+      restored = { ...restored, status: taskStatusOf(restored), blocked_reason: null };
     }
     return { table: entry.table, id: entry.id, before: now, after: restored };
   });

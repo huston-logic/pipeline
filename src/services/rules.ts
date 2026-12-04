@@ -31,6 +31,7 @@ import { LEAD_STATUS_LABELS, type LeadStatus, leadStatusFromText } from "./lead-
 import { findStage, ownerTimezone, ruleById, type Source, stageLabels } from "./lookup.ts";
 import { type Reader, stageRows } from "./memo.ts";
 import { type StatusLabels, statusLabels } from "./status-labels.ts";
+import { taskStatusPatch } from "./task-status.ts";
 
 export type { RuleParams };
 
@@ -556,7 +557,7 @@ function ruleTask(firing: DueTask, dealId: string | null, contactId: string, at:
     contact_id: contactId,
     title: firing.title.slice(0, 500),
     due_at: firing.dueAt,
-    done_at: null,
+    ...taskStatusPatch(null, "not_started", undefined, new Date(at)),
     snoozed_until: null,
     source: firing.ruleId,
     untrusted_fields: firing.titleUntrusted ? '["title"]' : "[]",

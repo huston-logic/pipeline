@@ -20,7 +20,7 @@ export interface CaughtInput {
   month: string;
   tz: string;
   firings: CaughtFiring[];
-  /** The tasks the firings made. */
+  /** The tasks the firings made; `doneAt` is set only for a Completed one (an Archived task was not acted on). */
   tasks: { id: string; doneAt: string | null; createdAt: string }[];
   /** Activities that reached someone (isReach), on a deal or a person. */
   reaches: { dealId: string | null; contactId: string | null; occurredAt: string }[];

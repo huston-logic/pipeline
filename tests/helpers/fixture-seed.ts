@@ -162,6 +162,7 @@ export function buildFixtureSeed(now: Date, tz: string): string {
     task("05", "06", "Find Morgan's business card", null, day(-12, "09:00"), { deal_id: null }),
     task("06", "07", "Send Alex the welcome pack", day(-9, "09:00"), day(-10, "14:00"), {
       done_at: day(-9, "10:00"),
+      status: "completed",
       updated_at: day(-9, "10:00"),
     }),
   ];
