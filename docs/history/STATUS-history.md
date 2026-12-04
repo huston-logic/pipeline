@@ -208,6 +208,27 @@ Changes to scope, product or a decision since run 3, one line each:
 - 2026-11-25, run 9, "Projects": core, data and the AI app (#82); the board pages (#83); exports, acceptance 35 to 38 and the final-review fixes.
 - 2026-11-25, run 10, "Projects, finished": projects shaped by the owner (#87); sub-tasks (#88); AI task plans (#89); project templates (#90); approve on the board and the closing docs (#91).
 
+## Run 14, in-place actions for leads, deals and projects (2026-11-30 to 12-01)
+
+Moved from docs/STATUS.md on 2026-12-04. Plan: `docs/superpowers/plans/2026-11-30-run14-in-place-records.md`. Decisions 0064 (Archive deal), 0065 and 0066 (undo chains). No migration, no new dependency, no new words. Before and after screenshots: docs/audits/2026-11-30-run14-in-place.md.
+
+The target: a new lead to a started project took 9 page loads on main and takes 2 now (the new lead's page and the new deal's page), measured in Chrome at 1440, 390 and 320 and held by a browser test.
+
+| PR | What | Work window (PST) | Commits | Checks | CI |
+|---|---|---|---|---|---|
+| Archive deal #99 | the button, its service, decision 0064 | 14:35 to 14:53 (opened), merged 15:05 | 3 | check:fast per commit; full check before push; local a11y 459 passed; one code and one accessibility review | 12 min; all green first time |
+| Run 14 #100 | scripts, panels, regions, live forms, tests, docs | 14:54 to 15:00, paused for usage, 18:32 to open, merged 19:25 | 8 | check:fast per commit; full check before push; local a11y 475 passed; three code, two security and one accessibility review | 13 min (Lighthouse last); all green |
+| Undo fix #101 | `undo.ts`, 16 new tests, decision 0066 | after #100 opened, merged 2026-12-01 03:30 UTC | see the PR | check:fast per commit; full check before push; in-place browser tests; one adversarial code review | green |
+
+Judgment calls (one line each):
+- A project started from a deal or a person stays on that page with scripts on; before, its own page opened. (cost: small, drop `stay`)
+- A new lead's page and a new deal's page still load: whole-page swaps need `pushState`, which AGENTS.md rules out. (cost: medium, its own decision)
+- Edit, Add a deal and Add contact open as panels too; the mechanism is the same. (cost: small)
+- The sub-task question (F19) and the notice's words (F2 b) are as they were: your decisions. (cost: none)
+- A drag leaves the page where it is; the Move form follows the card with the focus. (cost: small)
+- Archive deal is board only, has no confirm page and no Bring back; its open tasks move to the person. (cost: small; run 15's decision 0068 added the AI path and Bring back)
+- Task A's scripts and the CSS were written by Opus; the server side by Sonnet; docs and test strings by Haiku. (cost: none)
+
 ## Run 13, UX audit, then the cleanup list (2026-11-30)
 
 Plan: `docs/superpowers/plans/2026-11-30-run13-ux-audit-cleanup.md`. Decision 0063, no migration, no new dependency. Before and after screenshots: the last section of docs/audits/2026-11-30-ux-audit.md. Run 12 is in the history file.
