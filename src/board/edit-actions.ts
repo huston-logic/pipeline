@@ -34,7 +34,9 @@ import {
   stateOf,
 } from "./action-kit.ts";
 import { isTaskStatus } from "../db/task-status.ts";
+import { UserError } from "../services/errors.ts";
 import { setTaskStatus } from "../services/set-task-status.ts";
+import { blockedReason } from "../services/task-status.ts";
 import { descendants } from "../services/subtasks.ts";
 import { type FormContext, hidden, postForm, RETURN_FIELD } from "./forms.ts";
 import { renderPage } from "./layout.ts";
@@ -53,7 +55,7 @@ import { collectEdit, collectNew, dealSpecs, line, parseValue, personDealSpecs, 
 import { fieldId } from "./record-fields.ts";
 import { withChange } from "./return-to.ts";
 import { MORNING, snoozePresets } from "./snooze.ts";
-import { addTaskForm, BLOCKED_REASON_MAX, quickSpecs, reasonFieldId, REASON_LENGTH_ERROR, refusedQuickAdd, snoozeForms, statusAction, STATUS_CHOICE_ERROR, statusFieldId, statusForm, type Subject, subjectHref, taskEditForm, taskEditSpecs, taskName, taskSpecs } from "./task-forms.ts";
+import { addTaskForm, quickSpecs, reasonFieldId, REASON_LENGTH_ERROR, refusedQuickAdd, snoozeForms, statusAction, STATUS_CHOICE_ERROR, statusFieldId, statusForm, type Subject, subjectHref, taskEditForm, taskEditSpecs, taskName, taskSpecs } from "./task-forms.ts";
 
 const NOTHING_TO_SAVE = "Nothing to save: every field is as it was. Change a value, or cancel to go back.";
 
@@ -311,7 +313,14 @@ async function setStatus(ctx: ActionContext, id: string): Promise<ActionResult> 
     );
   };
   if (!isTaskStatus(posted)) return refused("status");
-  if (posted === "blocked" && reason.length > BLOCKED_REASON_MAX) return refused("reason");
+  if (posted === "blocked") {
+    try {
+      blockedReason(reason);
+    } catch (error) {
+      if (error instanceof UserError) return refused("reason", error.message);
+      throw error;
+    }
+  }
   try {
     const asked = ctx.form.get("subtasks");
     const subTasks = asked === "complete" || asked === "leave" ? asked : undefined;
@@ -319,8 +328,8 @@ async function setStatus(ctx: ActionContext, id: string): Promise<ActionResult> 
       const open = (await descendants(ctx.db, id)).filter((kid) => kid.done_at === null).length;
       if (open > 0 && (await getTask(ctx.db, id))?.done_at === null) return page(200, subTasksPage(ctx, id, home, open, home.back, true));
     }
-    const blockedReason = posted === "blocked" ? (reason.trim() === "" ? null : reason) : undefined;
-    const result = await setTaskStatus(asOwner(ctx, "set_task_status"), id, { status: posted, blockedReason, subTasks });
+    const reasonText = posted === "blocked" ? (reason.trim() === "" ? null : reason) : undefined;
+    const result = await setTaskStatus(asOwner(ctx, "set_task_status"), id, { status: posted, blockedReason: reasonText, subTasks });
     return redirectBack(ctx, withChange(home.back, result.changeId));
   } catch (error) {
     return refused("status", refusal(error, "task"));

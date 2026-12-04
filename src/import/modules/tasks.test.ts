@@ -86,7 +86,7 @@ test("tasks: a status column is read through the status patch; anything else is 
   const db = await withRecords();
   const csv = ["title,status,done_at", "A,In_Progress,", "B,blocked,", "C,sleeping,", "D,completed,2026-11-20", "E,,2026-11-21", "F,,", "G,not_started,2026-11-20"].join("\r\n");
   const { ctx, plan: planned } = await plan(db, csv);
-  assert.deepEqual(planned.skipped, [{ line: 4, reason: "status isn't one of not_started, in_progress, blocked, archived, completed" }]);
+  assert.deepEqual(planned.skipped, [{ line: 4, reason: "status isn't one of Not started, In progress, Blocked, Archived, Completed (or Done)" }]);
   const input = tasksModule.change(planned, ctx, NOW);
   assert.ok(input);
   await commitChange({ db, now: NOW, ...IMPORT_ACTOR }, input);
@@ -100,6 +100,29 @@ test("tasks: a status column is read through the status patch; anything else is 
       ["E", "completed", "2026-11-21T08:00:00.000Z"],
       ["F", "not_started", null],
       ["G", "not_started", null],
+    ],
+  );
+});
+
+test("tasks: labels read like keys, an open status drops the done date and its untrusted mark", async () => {
+  const db = await withRecords();
+  const csv = ["title,status,done_at", "A,In progress,2026-11-20", "B,in-progress,", "C,Not started,", "D,Done,2026-11-20", "E,BLOCKED,", "F,Archived,", "G,Completed,"].join("\r\n");
+  const { ctx, plan: planned } = await plan(db, csv);
+  assert.deepEqual(planned.skipped, []);
+  const input = tasksModule.change(planned, ctx, NOW);
+  assert.ok(input);
+  await commitChange({ db, now: NOW, ...IMPORT_ACTOR }, input);
+  const added = (await tasks(db)).filter((task) => task.id !== "tk_onfile");
+  assert.deepEqual(
+    added.map((task) => [task.title, task.status, task.done_at !== null, JSON.parse(task.untrusted_fields).includes("done_at")]),
+    [
+      ["A", "in_progress", false, false],
+      ["B", "in_progress", false, false],
+      ["C", "not_started", false, false],
+      ["D", "completed", true, true],
+      ["E", "blocked", false, false],
+      ["F", "archived", true, false],
+      ["G", "completed", true, false],
     ],
   );
 });

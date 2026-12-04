@@ -72,7 +72,7 @@ test("a blocked reason goes with Blocked only, one line of 1 to 500 characters",
   assert.deepEqual(taskStatusPatch(task(), "blocked", "   ", NOW).blocked_reason, null);
   assert.throws(() => taskStatusPatch(task(), "in_progress", "Waiting", NOW), /^UserError: A blocked reason goes with the Blocked status only\.$/);
   assert.throws(() => taskStatusPatch(task(), "blocked", "one\ntwo", NOW), /one line/);
-  assert.throws(() => taskStatusPatch(task(), "blocked", "x".repeat(501), NOW), /at most 500/);
+  assert.throws(() => taskStatusPatch(task(), "blocked", "x".repeat(501), NOW), /Keep the reason to 500 characters or fewer/);
   assert.equal(taskStatusPatch(task(), "blocked", "x".repeat(500), NOW).blocked_reason?.length, 500);
 });
 

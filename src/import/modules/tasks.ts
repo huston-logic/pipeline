@@ -4,12 +4,14 @@
 // deal_id, contact_id, email and name filled is a standalone task (decision 0046). A done_at makes the task one already done.
 // Every value from the file is outside text: the change lists it in the task's untrusted_fields.
 import type { ContactRow, DealRow, TaskRow } from "../../db/db.ts";
-import { isTaskStatus, TASK_STATUSES, type TaskStatus } from "../../db/task-status.ts";
+import { CLOSED_TASK_STATUSES, isTaskStatus, TASK_STATUS_LABELS, TASK_STATUSES, type TaskStatus } from "../../db/task-status.ts";
 import { isContactId, isDealId, isTaskId, newId } from "../../ids.ts";
 import { type ChangeInput, type RowChange, updatedRow } from "../../services/change.ts";
 import { taskStatusPatch } from "../../services/task-status.ts";
 import type { ColumnDef, ImportModule, MappedRow, PlanBase } from "../engine.ts";
 import { EMAIL, emailKey, idList, nameKey, readWhen } from "./values.ts";
+
+const TASK_STATUS_LABELS_TEXT = `${TASK_STATUSES.map((key) => TASK_STATUS_LABELS[key]).join(", ")} (or Done)`;
 
 const TASK_COLUMNS: readonly ColumnDef[] = [
   { key: "id", label: "Task id", aliases: [], multiline: false },
@@ -148,9 +150,11 @@ export function planTasks(rows: readonly MappedRow[], ctx: TasksCtx): TasksPlan 
       continue;
     }
     const statusText = values.status ?? null;
-    const statusKey = statusText?.trim().toLowerCase() ?? null;
+    // A key (in_progress), its label (In progress, in-progress) or Done, which means Completed.
+    const typed = statusText?.trim().toLowerCase().replace(/[\s_-]+/g, "_") ?? null;
+    const statusKey = typed === "done" ? "completed" : typed;
     if (statusKey !== null && !isTaskStatus(statusKey)) {
-      skip(`status isn't one of ${TASK_STATUSES.join(", ")}`);
+      skip(`status isn't one of ${TASK_STATUS_LABELS_TEXT}`);
       continue;
     }
     const status: TaskStatus = statusKey !== null && isTaskStatus(statusKey) ? statusKey : doneAt === null ? "not_started" : "completed";
@@ -170,7 +174,7 @@ export function planTasks(rows: readonly MappedRow[], ctx: TasksCtx): TasksPlan 
       skip(subject.reason);
       continue;
     }
-    plan.create.push({ line, id, dealId: subject.deal?.id ?? null, contactId: subject.contact?.id ?? null, title, description: values.description ?? null, dueAt, doneAt, status });
+    plan.create.push({ line, id, dealId: subject.deal?.id ?? null, contactId: subject.contact?.id ?? null, title, description: values.description ?? null, dueAt, doneAt: CLOSED_TASK_STATUSES.includes(status) ? doneAt : null, status });
   }
   return plan;
 }

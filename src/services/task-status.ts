@@ -12,7 +12,7 @@ export function blockedReason(value: string | null | undefined): string | null {
   const text = clean(value);
   if (text === null) return null;
   if (/[\r\n]/.test(text)) throw new UserError("A blocked reason is one line. Leave out the line breaks.");
-  if ([...text].length > BLOCKED_REASON_MAX) throw new UserError("A blocked reason holds at most 500 characters.");
+  if ([...text].length > BLOCKED_REASON_MAX) throw new UserError("Keep the reason to 500 characters or fewer.");
   return text;
 }
 

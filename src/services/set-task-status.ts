@@ -4,6 +4,7 @@ import { TASK_STATUS_LABELS, type TaskStatus, taskStatusOf } from "../db/task-st
 import { type ChangeResult, commitChange, type Ctx, type RowChange, updatedRow } from "./change.ts";
 import { capitalize } from "./describe.ts";
 import { UserError } from "./errors.ts";
+import { taskById } from "./lookup.ts";
 import { settingsRow } from "./memo.ts";
 import { descendants } from "./subtasks.ts";
 import { blockedReason, taskStatusPatch } from "./task-status.ts";
@@ -24,6 +25,21 @@ export interface StatusPlan {
   summary: string;
   /** The same in words for an edit's summary ("status Blocked, with a reason"). */
   parts: string[];
+}
+
+/** Reopening a task under an archived ancestor would leave an open task the project page cannot show. */
+async function refuseUnderArchived(ctx: Ctx, task: TaskRow, described: string): Promise<void> {
+  const seen = new Set<string>([task.id]);
+  let parentId = task.parent_id;
+  while (parentId != null && !seen.has(parentId)) {
+    seen.add(parentId);
+    const parent = await taskById(ctx, parentId);
+    if (!parent) return;
+    if (parent.status === "archived") {
+      throw new UserError(`${capitalize(described)} is under an archived task. Set that task to Not started or In progress first.`);
+    }
+    parentId = parent.parent_id;
+  }
 }
 
 /**
@@ -47,6 +63,7 @@ export async function planStatus(ctx: Ctx, before: TaskRow, described: string, i
       throw new UserError(`${capitalize(described)} has ${open.length} open sub-task${open.length === 1 ? "" : "s"}. Archive or finish them first.`);
     }
   }
+  if (before.done_at !== null && input.status !== "archived") await refuseUnderArchived(ctx, before, described);
   const label = TASK_STATUS_LABELS[input.status];
   const stays = taskStatusOf(before) === input.status;
   const reason = patch.blocked_reason === null ? "" : ", with a reason";

@@ -134,4 +134,17 @@ test("a refused status names its own field: the select for a bad status, the rea
   assert.match(long.body, /id="status-tk_seed02-reason"[^>]*aria-invalid="true"/);
   assert.doesNotMatch(long.body, /id="status-tk_seed02"[^>]*aria-invalid/);
   assert.match(long.body, /status-tk_seed02-reason-error/);
+  const lines = await post(env, "/tasks/tk_seed02/status", { status: "blocked", blocked_reason: "one\ntwo", return_to: "/" });
+  assert.equal(lines.res.status, 422);
+  assert.match(lines.body, /<a href="#status-tk_seed02-reason">A blocked reason is one line\./);
+  assert.match(lines.body, /id="status-tk_seed02-reason"[^>]*aria-invalid="true"/);
+  assert.doesNotMatch(lines.body, /id="status-tk_seed02"[^>]*aria-invalid/);
+});
+
+test("a reason of 500 emoji is accepted: the service counts characters, not code units", async () => {
+  const db = await seededDb();
+  const env = devEnv(db);
+  const ok = await post(env, "/tasks/tk_seed02/status", { status: "blocked", blocked_reason: "\u{1F600}".repeat(500), return_to: "/" });
+  assert.equal(ok.res.status, 303);
+  assert.equal([...((await task(db, "tk_seed02"))?.blocked_reason ?? "")].length, 500);
 });
