@@ -275,6 +275,7 @@ test.describe.serial("lead, deal and project actions in place", () => {
     await expect(page.locator('[data-region="deal"]')).toContainText("This deal is archived.");
     await page.goto("/pipeline/archived", { waitUntil: "networkidle" });
     await expect(page.getByRole("link", { name: "Website refresh for Example Plumbing" })).toBeVisible();
+    await expectClean(page, "Archived deals with a row");
     await setMark(page);
     await page.getByRole("button", { name: /^Bring back deal/ }).click();
     await expect(page.getByText("No archived deals.")).toBeVisible();

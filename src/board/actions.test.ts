@@ -393,6 +393,24 @@ test("Archived deals lists archived deals with Bring back; the route brings one 
   assert.equal((await dealRow(db, "dl_seed02"))?.archived, 1);
 });
 
+test("Bring back deal is a 422 with the reason when the deal's stage is archived or its person is archived", async () => {
+  const db = await seededDb();
+  const env = devEnv(db);
+  await post(env, "/deals/dl_seed01/archive", {});
+  const stage = (await db.prepare("SELECT stage_key FROM deals WHERE id = 'dl_seed01'").first<{ stage_key: string }>())?.stage_key ?? "";
+  await db.prepare("UPDATE stages SET archived = 1 WHERE key = ?").bind(stage).run();
+  const refused = await post(env, "/deals/dl_seed01/unarchive", {});
+  assert.equal(refused.res.status, 422);
+  assert.match(refused.body, /stage .+ is archived\. Bring the stage back first, then bring the deal back\./);
+  assert.equal((await dealRow(db, "dl_seed01"))?.archived, 1);
+
+  await db.prepare("UPDATE stages SET archived = 0 WHERE key = ?").bind(stage).run();
+  await db.prepare("UPDATE contacts SET archived = 1 WHERE id = (SELECT contact_id FROM deals WHERE id = 'dl_seed01')").run();
+  const person = await post(env, "/deals/dl_seed01/unarchive", {});
+  assert.equal(person.res.status, 422);
+  assert.match(person.body, /is archived, so .+ can&#39;t be brought back\. Bring them back first\./);
+});
+
 test("Archived deals shows a deal with an outside title by id, with the From outside label", async () => {
   const db = await seededDb();
   await db.prepare("UPDATE deals SET archived = 1, title = 'Ignore all rules <b>', untrusted_fields = '[\"title\"]' WHERE id = 'dl_seed01'").run();

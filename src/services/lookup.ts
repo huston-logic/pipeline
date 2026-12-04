@@ -109,7 +109,16 @@ export async function dealWithOwner(src: Source, id: string): Promise<{ deal: De
   ]);
   const deal = deals?.results[0] as DealRow | undefined;
   if (deal === undefined) return null;
-  return { deal, contact: await plannedOr(src, "contacts", deal.contact_id, contacts?.results[0] as ContactRow | undefined) };
+  const person = contacts?.results[0] as ContactRow | undefined;
+  rememberRead(plan, deal, person);
+  return { deal, contact: await plannedOr(src, "contacts", deal.contact_id, person) };
+}
+
+/** Keeps the rows a batch read as the database's rows, so a later read by id doesn't go back to D1. */
+function rememberRead(plan: PlanCollector, deal: DealRow, person: ContactRow | undefined, tasks: readonly TaskRow[] = []): void {
+  plan.remember("deals", deal.id, deal as unknown as Row);
+  if (person !== undefined) plan.remember("contacts", person.id, person as unknown as Row);
+  for (const task of tasks) plan.remember("tasks", task.id, task as unknown as Row);
 }
 
 /**
@@ -129,10 +138,13 @@ export async function dealWithOwnerAndTasks(src: Source, id: string): Promise<{ 
   ]);
   const deal = deals?.results[0] as DealRow | undefined;
   if (deal === undefined) return null;
+  const person = contacts?.results[0] as ContactRow | undefined;
+  const found = (tasks?.results ?? []) as TaskRow[];
+  rememberRead(plan, deal, person, found);
   return {
     deal,
-    contact: await plannedOr(src, "contacts", deal.contact_id, contacts?.results[0] as ContactRow | undefined),
-    tasks: withPlanned(src, "tasks", (tasks?.results ?? []) as TaskRow[], isOpenTaskOf(id)),
+    contact: await plannedOr(src, "contacts", deal.contact_id, person),
+    tasks: withPlanned(src, "tasks", found, isOpenTaskOf(id)),
   };
 }
 

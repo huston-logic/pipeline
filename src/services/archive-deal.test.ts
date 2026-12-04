@@ -148,6 +148,37 @@ test("unarchiveDeal leaves a lead alone when the deal is closed", async () => {
   assert.equal((await contactRow(db, kim.contactId))?.person_status, "lead");
 });
 
+test("unarchiveDeal refuses an open deal whose stage was archived, and lets a closed one back", async () => {
+  const db = await openTestDb();
+  const kim = await addDeal(ctxFor(db), { name: "Kim Example" });
+  const lee = await addDeal(ctxFor(db), { name: "Lee Example" });
+  await db.prepare("UPDATE deals SET status = 'lost', stage_key = 'lost' WHERE id = ?").bind(lee.dealId).run();
+  await archiveDeal(later(db, "archive_deal"), kim.dealId);
+  await archiveDeal(later(db, "archive_deal"), lee.dealId);
+  const stageKey = (await dealRow(db, kim.dealId))?.stage_key ?? "";
+  await db.prepare("UPDATE stages SET archived = 1 WHERE key = ?").bind(stageKey).run();
+  await assert.rejects(
+    unarchiveDeal(later(db, "unarchive_deal"), kim.dealId),
+    /^UserError: "Kim Example inquiry"'s stage .+ is archived\. Bring the stage back first, then bring the deal back\.$/,
+  );
+  assert.equal((await dealRow(db, kim.dealId))?.archived, 1);
+  await db.prepare("UPDATE stages SET archived = 1 WHERE key = 'lost'").run();
+  await unarchiveDeal(later(db, "unarchive_deal"), lee.dealId);
+  assert.equal((await dealRow(db, lee.dealId))?.archived, 0);
+});
+
+test("unarchiveDeal refuses a deal whose person is archived", async () => {
+  const db = await openTestDb();
+  const kim = await addDeal(ctxFor(db), { name: "Kim Example" });
+  await archiveDeal(later(db, "archive_deal"), kim.dealId);
+  await db.prepare("UPDATE contacts SET archived = 1 WHERE id = ?").bind(kim.contactId).run();
+  await assert.rejects(
+    unarchiveDeal(later(db, "unarchive_deal"), kim.dealId),
+    /^UserError: Kim Example is archived, so "Kim Example inquiry" can't be brought back\. Bring them back first\.$/,
+  );
+  assert.equal((await dealRow(db, kim.dealId))?.archived, 1);
+});
+
 test("a timer running on an archived deal still stops, with its note on the deal", async () => {
   const db = await timeDb(NOW);
   await startTimer(ctxFor(db, "start_timer"), { deal: "dl_seed01" });
