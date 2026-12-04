@@ -6,7 +6,7 @@
   "description": "Sales follow-up engine: one Cloudflare Worker per client copy.",
   "scripts": {
     "dev": "node scripts/dev.mjs --port 4821",
-    "preview": "node scripts/dev.mjs --port 4822 --fresh",
+    "preview": "node scripts/dev.mjs --port 4831 --fresh",
     "build": "node scripts/build.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests/a11y",

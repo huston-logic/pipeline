@@ -62,7 +62,7 @@ Cloudflare account: there is no login, no remote resource and no deploy.
 | Command | What it does |
 |---|---|
 | `npm run dev` | Local Worker on port 4821, local state kept between runs |
-| `npm run preview` | Local Worker on port 4822 with a fresh `.wrangler/preview-<timestamp>` state folder; the accessibility and Lighthouse checks start it |
+| `npm run preview` | Local Worker on port 4831 with a fresh `.wrangler/preview-<timestamp>` state folder; the accessibility and Lighthouse checks start it |
 | `npm run build` | Writes `out/` (the static files the Worker serves) |
 | `npm run types` | Regenerates `src/worker-configuration.d.ts` (Workers runtime types) after `wrangler.jsonc` changes; commit the result |
 | `npm run check:config` | Fails if client data could be tracked (decision 0002) |

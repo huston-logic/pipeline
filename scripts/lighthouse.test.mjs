@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RETRIES, unfinished } from "./lighthouse.mjs";
 
-const A = "http://localhost:4822/";
-const B = "http://localhost:4822/pipeline";
-const C = "http://localhost:4822/import/im_seed01";
+const A = "http://localhost:4831/";
+const B = "http://localhost:4831/pipeline";
+const C = "http://localhost:4831/import/im_seed01";
 
 test("a crash leaves the page it hit and every page after it to collect again; finished pages stay", () => {
   const saved = [
