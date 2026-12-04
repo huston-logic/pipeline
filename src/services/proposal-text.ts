@@ -47,7 +47,7 @@ const fieldText = ({ field, from, to }: Item["fields"][number]) =>
   field === "" ? to : from === undefined ? `${field} ${to}` : `${field} ${from} -> ${to}`;
 
 const itemLine = (item: Item) =>
-  [`- ${item.record}${item.fields.length > 0 ? `: ${item.fields.map(fieldText).join("; ")}` : ""}`, ...(item.lines ?? [])].join("\n");
+  [`- ${item.record}${item.fields.length > 0 ? `: ${item.fields.map(fieldText).join("; ")}` : ""}`, ...(item.lines ?? [])].map(withBreaks).join("\n");
 
 /** The ends of the AI-directed first line and closing paragraph of a list; the board draws a stored list without them. */
 export const INTRO_END = "Nothing has changed yet.";
@@ -66,13 +66,29 @@ export function shownLines(text: string): ShownLine[] {
   const lines = text.split("\n");
   const body = lines.slice(lines[0]?.endsWith(INTRO_END) ? 1 : 0);
   const end = body.findIndex((line) => line.startsWith(FOOTER_START));
-  return (end < 0 ? body : body.slice(0, end))
-    .filter((line) => line.trim() !== "")
-    .map((line) => {
-      const indent = line.length - line.trimStart().length;
-      const trimmed = line.trim();
-      return { depth: Math.floor(indent / 2), text: trimmed.replace(/^- /, ""), heading: indent === 0 && headings.has(trimmed) };
-    });
+  const out: ShownLine[] = [];
+  for (const line of (end < 0 ? body : body.slice(0, end)).filter((one) => one.trim() !== "")) {
+    const indent = line.length - line.trimStart().length;
+    const trimmed = line.trim();
+    const last = out.at(-1);
+    // A line break inside a value (see withBreaks) continues the line before it.
+    if (last !== undefined && (trimmed === "|" || trimmed.startsWith("| "))) {
+      last.text += `\n${trimmed.slice(2)}`;
+      continue;
+    }
+    out.push({ depth: Math.floor(indent / 2), text: trimmed.replace(/^- /, ""), heading: indent === 0 && headings.has(trimmed) });
+  }
+  return out;
+}
+
+/**
+ * A line whose value holds line breaks, written as the stored text: each later line sits two spaces deeper than the
+ * line's own indent and starts "| ", so it can never be read as an item or a heading (shownLines joins them again).
+ */
+function withBreaks(line: string): string {
+  const [first = "", ...rest] = line.split(/\r?\n/);
+  const pad = " ".repeat(first.length - first.trimStart().length + 2);
+  return [first, ...rest.map((more) => `${pad}| ${more}`)].join("\n");
 }
 
 export function renderProposal(list: ProposalList, meta: { id: string; expiresLocal: string }): string {
@@ -236,8 +252,12 @@ function shown(names: Names, table: ChangeTable, column: string, value: unknown)
   if (table === "tasks" && column === "status" && isTaskStatus(value)) return TASK_STATUS_LABELS[value];
   if (table === "projects" && column === "status_key") return names.projectStatuses.get(String(value)) ?? String(value);
   if (typeof value === "boolean") return value ? "yes" : "no";
+  if (FULL_TEXT.has(`${table}.${column}`)) return String(value);
   return short(String(value), SHOWN_MAX);
 }
+
+/** The columns whose text the owner reads whole, line breaks kept: they are what a yes would write. */
+const FULL_TEXT = new Set(["tasks.description", "tasks.blocked_reason", "time_entries.notes"]);
 
 /** A value, or OUTSIDE when the row marks the column (or the custom field) as outside text. */
 function cell(names: Names, table: ChangeTable, row: Row, column: string, value: unknown, fieldKey?: string): string {
@@ -385,7 +405,7 @@ async function noteItem(names: Names, id: string, row: Row): Promise<Item> {
   const project = await planned<ProjectRow>(names, "projects", (row.project_id as string | null | undefined) ?? null);
   const words = TYPE_WORDS[String(row.type)] ?? `${capitalize(String(row.type))} with`;
   const who = contact ? contactName(contact) : NONE;
-  const fields: Item["fields"] = [{ field: "", to: short(activityText({ id, summary: String(row.summary), actor: String(row.actor) }), SHOWN_MAX) }];
+  const fields: Item["fields"] = [{ field: "", to: activityText({ id, summary: String(row.summary), actor: String(row.actor) }) }];
   if (row.occurred_at !== row.created_at) fields.push({ field: "on", to: shown(names, "activities", "occurred_at", row.occurred_at) });
   return { record: `${words} ${who}${deal ? ` about ${dealTitle(deal)}` : project ? ` about ${projectWord(project)}` : ""}`, id, fields };
 }
@@ -399,7 +419,7 @@ async function taskItem(names: Names, id: string, before: Row | null, after: Row
   show(names, "tasks", id, ["title", "deal_id", "contact_id", "project_id", "parent_id", "position", "due_at", "description", "status", "blocked_reason", ...(after.source === "owner" ? ["source"] : [])]);
   const parent = await planned<TaskRow>(names, "tasks", (after.parent_id as string | null | undefined) ?? null);
   const under = parent ? [{ field: "under", to: `task ${taskTitle(parent)}` }] : [];
-  const about = typeof after.description === "string" ? [{ field: "description", to: short(cell(names, "tasks", after, "description", after.description), 80) }] : [];
+  const about = typeof after.description === "string" ? [{ field: "description", to: cell(names, "tasks", after, "description", after.description) }] : [];
   return {
     record: `New task ${taskTitle(after as unknown as { id: string; title: string })}`,
     id,
@@ -449,7 +469,7 @@ async function taskLines(names: Names, rows: readonly Row[]): Promise<string[]> 
     if (row.due_at !== null && row.due_at !== undefined) words.push(`due ${shown(names, "tasks", "due_at", row.due_at)}`);
     const type = await workTypeName(names, row.work_type_id);
     if (type !== null) words.push(type);
-    if (typeof row.description === "string") words.push(`Description: ${short(row.description, 80)}`);
+    if (typeof row.description === "string") words.push(`Description: ${row.description}`);
     nodes.push({ row, words });
   }
   return treeLines(nodes, taskTitleOf);
@@ -489,7 +509,7 @@ async function templateLines(names: Names, rows: readonly Row[]): Promise<string
     if (typeof row.due_days === "number") words.push(`due ${row.due_days} ${row.due_days === 1 ? "day" : "days"} after the start`);
     const type = await workTypeName(names, row.work_type_id);
     if (type !== null) words.push(type);
-    if (typeof row.description === "string") words.push(`Description: ${short(row.description, 80)}`);
+    if (typeof row.description === "string") words.push(`Description: ${row.description}`);
     nodes.push({ row, words });
   }
   return treeLines(nodes, templateTitle);

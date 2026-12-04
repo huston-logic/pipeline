@@ -3948,6 +3948,12 @@ section.inline-panel > h2 {
   color: var(--ink-2);
 }
 
+/* A proposed note or description is shown whole, with its line breaks. */
+.list-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .sub-rows {
   margin: 0.25rem 0 0;
   padding-left: 1.25rem;

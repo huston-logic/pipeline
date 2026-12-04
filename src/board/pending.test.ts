@@ -39,6 +39,23 @@ test("the page lists only open, unexpired lists, with named buttons", async () =
   assert.match(body, /Pat/);
 });
 
+test("a long note and a task description with a line break show whole, escaped, in a pre-wrapped span", async () => {
+  const db = await seededDb();
+  const note = `${"Pat asked about the spring schedule. ".repeat(17)}End <b>.`;
+  const first = `First paragraph ${"x".repeat(200)}`;
+  await propose(db, [
+    { action: "log_activity", deal: "Pat", type: "note", summary: note },
+    { action: "add_task", contact: "Pat", title: "Send the pack", description: `${first}\nSecond paragraph` },
+  ]);
+  const { body } = await load(devEnv(db), "/pending");
+  assert.ok(note.length > 600);
+  assert.ok(body.includes(note.replace("<b>", "&lt;b&gt;")));
+  assert.ok(body.includes(`${first}\nSecond paragraph`));
+  assert.doesNotMatch(body, /…/);
+  assert.match(body, /<span class="list-text">/);
+  assert.doesNotMatch(body, /<b>\./);
+});
+
 test("two lists made in the same minute get different button names", async () => {
   const db = await seededDb();
   await propose(db, TASK);
@@ -171,8 +188,8 @@ test("the card shows the owner's list: no AI-directed lines, headings as heading
   assert.doesNotMatch(body, /apply_changes|Show this list|Nothing has changed yet|Proposal pr_/);
   assert.match(body, /<h3 class="list-heading">Add<\/h3>/);
   assert.match(body, /<h3 class="list-heading">Tasks<\/h3>/);
-  assert.match(body, /<li>Design<ul class="sub-rows"><li>Mockups<ul class="sub-rows"><li>Logo<\/li><\/ul><\/li><\/ul><\/li>/);
-  assert.match(body, /<li>Task Call Pat<\/li>/);
+  assert.match(body, /<li><span class="list-text">Design<\/span><ul class="sub-rows"><li><span class="list-text">Mockups<\/span><ul class="sub-rows"><li><span class="list-text">Logo<\/span><\/li><\/ul><\/li><\/ul><\/li>/);
+  assert.match(body, /<li><span class="list-text">Task Call Pat<\/span><\/li>/);
 });
 
 test("Approve of a list that marks one deal Won goes on to Start a project while projects are on", async () => {

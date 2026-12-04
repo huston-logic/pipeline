@@ -248,7 +248,7 @@ export const updateTaskInput = z.strictObject({
   blockedReason: orNull(shortText("Why the task is blocked, on one line, at most 500 characters; null clears it."))
     .optional()
     .describe("Only with status blocked (or on a task that is already Blocked). Leave it out to keep the current reason; null clears it."),
-  subTasks: z.enum(["complete", "leave"]).optional().describe('Needed to complete or archive a task with open sub-tasks: "complete" finishes them too, "leave" keeps them open (a task with open sub-tasks cannot be archived).'),
+  subTasks: z.enum(["complete", "leave"]).optional().describe('Used when completing a task that has open sub-tasks: "complete" finishes them too, "leave" keeps them open. It does not apply to archiving: a task with open sub-tasks cannot be archived until they are archived or finished.'),
 });
 
 export const snoozeTaskInput = z.strictObject({

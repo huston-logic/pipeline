@@ -49,6 +49,22 @@ test("every source file that writes a task's status, done_at or blocked reason d
   assert.deepEqual(offenders, [], "set status, done_at and blocked_reason with taskStatusPatch, or list the file in NOT_WRITERS with a reason");
 });
 
+// The blocked reason is always the owner's own text (decision for run 15): only the board and an owner-approved
+// update_task write it. No import, intake or rule passes a reason, and no summary or error carries its text.
+test("a blocked reason is only ever passed to taskStatusPatch by set-task-status", () => {
+  const callers = sources(SRC)
+    .map((path) => ({ path: relative(SRC, path), text: readFileSync(path, "utf8") }))
+    .filter(({ text }) => /taskStatusPatch\(/.test(text));
+  const withReason = callers.filter(({ text }) => [...text.matchAll(/taskStatusPatch\(([^)]*)\)/g)].some((call) => !/^[^,]*,[^,]*,\s*undefined\s*,/.test(call[1] ?? "")));
+  assert.deepEqual(
+    withReason.map(({ path }) => path).filter((path) => path !== "services/task-status.ts"),
+    ["services/set-task-status.ts"],
+  );
+  const reasonFiles = sources(SRC).filter((path) => /\b(blocked_reason|blockedReason)\b/.test(readFileSync(path, "utf8"))).map((path) => relative(SRC, path));
+  const intake = reasonFiles.filter((path) => /^(import|http|email|campaigns)\//.test(path) || /intake|rules\.ts$|^report\//.test(path));
+  assert.deepEqual(intake, [], "import, intake, rules and email never touch the blocked reason");
+});
+
 test("every allow-listed file exists", () => {
   const all = new Set(sources(SRC).map((path) => relative(SRC, path)));
   for (const path of Object.keys(NOT_WRITERS)) assert.ok(all.has(path), path);

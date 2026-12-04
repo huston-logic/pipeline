@@ -69,11 +69,34 @@ test("one action edits and sets the status in one change; undo restores the row 
 
 test("a closed task is reopened and edited in the same action, and refused without the reopen", async () => {
   const db = await setup();
-  await proposeText(db, [{ action: "update_task", task: "tk_seed06", status: "in_progress", title: "Send Alex the pack again" }]);
   await assert.rejects(
     proposeChanges(ctxFor(db), { actions: [{ action: "update_task", task: "tk_seed06", title: "New" }] }, DEPS),
     /This task is Completed\. Set its status to Not started or In progress before editing it\./,
   );
+  await assert.rejects(
+    proposeChanges(ctxFor(db), { actions: [{ action: "update_task", task: "tk_seed06", blockedReason: "Because" }] }, DEPS),
+    /Blocked status only/,
+  );
+  const { id } = await proposeText(db, [{ action: "update_task", task: "tk_seed06", status: "in_progress", title: "Send Alex the pack again" }]);
+  await applyChanges(ctxFor(db, "apply_changes"), id, DEPS);
+  const reopened = await stored(db, "tk_seed06");
+  assert.deepEqual([reopened.status, reopened.done_at, reopened.title], ["in_progress", null, "Send Alex the pack again"]);
+});
+
+test("archiving applies, completing with an edit and subTasks complete applies, and list_tasks shows archived", async () => {
+  const db = await setup();
+  const archived = await proposeText(db, [{ action: "update_task", task: "tk_seed02", status: "archived" }]);
+  await applyChanges(ctxFor(db, "apply_changes"), archived.id, DEPS);
+  const row = await stored(db, "tk_seed02");
+  assert.deepEqual([row.status, row.done_at === null], ["archived", false]);
+  const ids = async (status: "archived" | "open") => (await listTaskItems(db, { status, limit: 100 }, DEFAULT_TZ)).map((item) => item.id);
+  assert.ok((await ids("archived")).includes("tk_seed02"));
+  assert.ok(!(await ids("open")).includes("tk_seed02"));
+
+  const both = await proposeText(db, [{ action: "update_task", task: "tk_par", status: "completed", subTasks: "complete", description: "All done." }]);
+  await applyChanges(ctxFor(db, "apply_changes"), both.id, DEPS);
+  assert.deepEqual([(await stored(db, "tk_par")).status, (await stored(db, "tk_par")).description], ["completed", "All done."]);
+  assert.equal((await stored(db, "tk_kid")).status, "completed");
 });
 
 test("a reason alone changes the reason of a Blocked task, and is refused on another status", async () => {

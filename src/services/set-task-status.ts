@@ -20,7 +20,7 @@ export interface SetTaskStatusInput {
 export interface StatusPlan {
   /** The task's row first, then each sub-task a completion finishes too. */
   changes: RowChange[];
-  /** The change line: never the reason's text, which may have come from outside. */
+  /** The change line: never the reason's text. It is always the owner's (only the board and an owner-approved update_task write it), but summaries stay free of free text. */
   summary: string;
   /** The same in words for an edit's summary ("status Blocked, with a reason"). */
   parts: string[];
