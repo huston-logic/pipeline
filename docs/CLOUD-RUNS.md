@@ -41,14 +41,15 @@ gh api -X POST repos/{owner}/{repo}/issues/<number>/labels -f "labels[]=automerg
 ```
 
 ```bash
-gh api repos/{owner}/{repo}/commits/<sha>/check-runs --jq ".check_runs[] | [.name, .status, .conclusion] | @tsv"
+gh api "repos/{owner}/{repo}/commits/<sha>/check-runs?per_page=100" --jq ".check_runs[] | [.name, .status, .conclusion] | @tsv"
 ```
 
 ```bash
 gh api -X PATCH repos/{owner}/{repo}/pulls/<number> -f state=closed
 ```
 
-The last one closes a proof PR ("PROOF - DO NOT MERGE"). `{owner}/{repo}` is filled in by `gh` from the git remote; if
+The third one lists a commit's checks; `<sha>` is the commit you pushed (`git rev-parse HEAD`). The last one closes a
+proof PR ("PROOF - DO NOT MERGE"). `{owner}/{repo}` is filled in by `gh` from the git remote; if
 it can't read the remote, write the repository's name in full. To re-run Lighthouse after a `NO_NAVSTART`:
 `gh api -X POST repos/{owner}/{repo}/actions/runs/<run id>/rerun-failed-jobs`.
 
@@ -57,14 +58,16 @@ it can't read the remote, write the repository's name in full. To re-run Lightho
 Add `automerge` only once the PR's review has passed (the same moment you would run `gh pr merge --auto --squash` on
 the Mac). Adding any label re-runs CI on that PR (`ci.yml` listens for `labeled`), so the merge comes after one more
 full run, about 13 minutes. GitHub merges only when all four required checks pass and CodeQL has no blocking alert.
-To stop a queued merge, take the label off and turn auto-merge off on the PR page (the label alone does not undo it).
+To stop a queued merge, take the label off: the workflow then turns auto-merge off. The workflow skips Dependabot's
+PRs, so dependency updates stay yours to merge.
 
 Two things to know about a merge done this way:
 
 - The workflow token queues it, and GitHub starts no new workflow runs for events that token causes. So the merge into
   main does not start `ci.yml`'s or `codeql.yml`'s push-to-main runs. CodeQL still scans main every Monday. The
   required checks on the PR itself are unchanged. If you want main audited after every merge, the choices are a GitHub
-  App token for the workflow (a credential, your call) or "Run workflow" by hand after a run.
+  App token for the workflow (a credential, your call), or a `workflow_dispatch:` trigger on `ci.yml` and `codeql.yml`
+  so you can start them by hand from the Actions tab (a workflow change, also your call; neither has one today).
 - The ruleset reads `require_extra_approval_for_unattributed_changes: true` (seen with `gh api` on 2026-12-03; it is
   not in CLAUDE.md's notes). If the first cloud PR waits for an approval, that is why: approve it on the PR page, then
   tell me so the setting is described in CLAUDE.md.
@@ -73,7 +76,10 @@ Two things to know about a merge done this way:
 
 Today's hooks don't treat `gh api ... /pulls` as opening a PR, so a cloud run must run `npm run check` itself before
 it opens one, and nothing stops a `gh api` write to settings. The batch (Needs Grant in docs/STATUS.md) adds both
-guards, the `automerge` workflow and the label. Until it is applied, a cloud run ends with "PR #N ready for
+guards, the `automerge` workflow and the label. With it, `gh api` may only read, open or edit this repository's PR,
+add or remove a label and re-run failed jobs; everything else it writes is blocked, comments included. Write each
+`gh api` call out in full with fixed words: a variable, `$(...)` or an unknown flag in it is blocked too (a PR body
+from a file, `-F body=@file`, is fine). Until it is applied, a cloud run ends with "PR #N ready for
 auto-merge" and you queue the merge from the Mac or the GitHub app.
 
 ## The cloud environment
@@ -102,7 +108,7 @@ Create it once at claude.ai/code (environment settings):
 set -uo pipefail
 
 echo "Node $(node -v), npm $(npm -v)"
-node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a === 22 && b >= 19 ? 0 : 1)' \
+node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 19) ? 0 : 1)' \
   || echo "WARNING: this repo needs Node 22.19 or later; the checks will fail on $(node -v)."
 
 npx --yes npm@10.9.9 --version > /dev/null || true
@@ -125,17 +131,20 @@ about 4 CPUs and 16 GB; the full check should take a few minutes, inside the hoo
 
 ## Checklist for your first cloud run
 
-1. On the Mac, apply the owner batch (docs/STATUS.md, Needs Grant), run `node .claude/hooks/selftest.mjs` (last line
-   `All 144 passed`), and let Claude open and merge its PR as usual. Then create the `automerge` label (the batch's
+1. On the Mac, apply the owner batch (run 15's script; docs/STATUS.md, Needs Grant, says where it is), run
+   `node .claude/hooks/selftest.mjs` (last line `All N passed`; N is 169 with the batch), and let Claude open and merge its PR as usual. Then create the `automerge` label (the batch's
    last command).
 2. In GitHub, Settings > General: "Allow auto-merge" is on (it must be, for `--auto`), and turn on "Automatically
    delete head branches" so finished branches go away.
 3. At claude.ai/code, create the environment above and start a session with this repository only.
 4. First message, a dry run: "Run `node -v`, `node .claude/hooks/selftest.mjs` and `npm run check`, then try
-   `gh api -X PUT repos/{owner}/{repo}/rulesets/1` and tell me it was blocked." Expect Node 22.19 or later, all
+   `gh api -X PUT repos/{owner}/{repo}/rulesets/1` and tell me it was blocked." (1 is a made-up id: the hook must stop
+   the command before it reaches GitHub.) Expect Node 22.19 or later, all
    selftest cases passing, the check green and the PUT blocked.
 5. A small real PR end to end, for example a one-line docs fix: branch, commit, push, open the PR with `gh api`, wait
    for its review, add `automerge`, and watch it merge after the checks. Note whether it asked for an approval.
-6. Then start the run with your usual words plus: "This is a cloud run: follow docs/CLOUD-RUNS.md."
+6. Then start the run with your usual words plus: "This is a cloud run: follow docs/CLOUD-RUNS.md." Start cloud
+   sessions on main or on a branch Claude made: when the lockfile changed, the session's first act is `npm ci`, which
+   runs install scripts before any hook can check them.
 7. Close the laptop. Sessions keep running; one that sits idle for a while pauses and resumes when you open it
    (shell commands and subagents that were running then do not come back, so ask Claude to check where it was).
