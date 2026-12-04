@@ -43,7 +43,15 @@ AI change of this kind. A list of archived deals makes Undo-after-30-days unnece
   do.", the refusals for an archived person or stage, the list lines "archive this deal" and "bring this deal back",
   the `get_deal` headline "is archived (it was in <stage>)", and the reworded instructions line.
 - A deal edited while archived moves to the top of Archived deals.
+- No open task is ever on an archived deal: archiving moves them to the person; reopening a done task on an archived
+  deal, adding a task to one, and undoing a Bring back after the deal got new open tasks are each refused.
+- Bringing a deal back keeps the time it entered its stage, so a stage follow-up rule that came due while it was
+  archived fires on the next hourly run, with a past due date. (small: count Bring back as a new stage entry)
 - One list can't hold `return_to_lead` and then `unarchive_deal` for the same person (a lead can't have an open deal
   while the list is checked); sent as two lists, the person ends up Qualified with the deal back. Safe, and rare.
-- New refusals: "<Person> is archived, so "<deal>" can't be brought back. Bring them back first." and ""<deal>"'s stage
-  <stage> is archived. Bring the stage back first, then bring the deal back."
+- New refusals: "<Person> is archived, so "<deal>" can't be brought back. Bring them back first."; ""<deal>"'s stage
+  <stage> is archived. Bring the stage back first, then bring the deal back."; "<Task> is on an archived deal. Bring
+  the deal back first."; "<Deal> is archived, so it can't take a new task. Bring the deal back first."; and the undo
+  refusal "deal <title> has open tasks now. Archive it with archive_deal (or on its page) instead, which moves them to
+  the person." Completing or snoozing a closed task now names its status ("is Archived", "is Completed") instead of
+  "is already done".
