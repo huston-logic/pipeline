@@ -50,8 +50,11 @@ export async function descendants(src: Source, taskId: string): Promise<TaskRow[
   const root = await taskById(src, taskId);
   if (!root || root.project_id == null) return [];
   const projectId = root.project_id;
-  const found = await sourceOf(src).db.prepare("SELECT * FROM tasks WHERE project_id = ?").bind(projectId).all<TaskRow>();
-  const all = withPlanned(src, "tasks", found.results, (row) => row.project_id === projectId);
+  const { db, plan } = sourceOf(src);
+  const read = async () => (await db.prepare("SELECT * FROM tasks WHERE project_id = ?").bind(projectId).all<TaskRow>()).results;
+  // In a plan nothing is written until the apply, so a project's tasks are read once however many actions look at it.
+  const found = plan === undefined ? await read() : await plan.readListOnce(`tasks:project:${projectId}`, read);
+  const all = withPlanned(src, "tasks", found, (row) => row.project_id === projectId);
   const children = new Map<string, TaskRow[]>();
   for (const task of all) {
     if (task.parent_id == null) continue;

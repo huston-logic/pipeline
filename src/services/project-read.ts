@@ -104,14 +104,15 @@ export interface TaskTree {
 
 export const TREE_TASK_LIMIT = 500;
 
-/** Arranges the rows (parents first) into nodes; a task whose parent is not among the rows is left out. */
+/** Arranges the rows (parents first) into nodes; a task whose parent is not among the rows goes to the top level. */
 async function taskTree(db: Db, projectId: string, tz: string): Promise<TaskTree> {
   const { tasks, more } = await projectTaskRows(db, projectId, tz, TREE_TASK_LIMIT);
   const nodes = new Map<string, TaskNode>(tasks.map((task) => [task.id, { ...task, children: [] }]));
   const top: TaskNode[] = [];
   for (const node of nodes.values()) {
-    if (node.parentId === null) top.push(node);
-    else nodes.get(node.parentId)?.children.push(node);
+    const parent = node.parentId === null ? undefined : nodes.get(node.parentId);
+    if (parent) parent.children.push(node);
+    else top.push(node);
   }
   const doneFirst = (a: TaskNode, b: TaskNode) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "") || b.id.localeCompare(a.id);
   return {

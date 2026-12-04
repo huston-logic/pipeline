@@ -100,7 +100,22 @@ test("the sample, planned through the services: the list comes from the rows the
   assert.equal(answer.list.update[0]?.id, "dl_seed06");
 });
 
-test("a single new task's description shows its first 80 characters with an ellipsis, never the whole text", async () => {
+test("a proposed contact note shows whole, never cut at 300 characters", async () => {
+  const db = await createTestDb();
+  db.exec(buildFixtureSeed(NOW, DEFAULT_TZ));
+  const notes = `${"b".repeat(600)} tail`;
+  const answer = await proposeChanges(
+    { db, now: NOW, actor: "ai", tool: "propose_changes" },
+    { actions: [{ action: "update_contact", contact: "Morgan", notes }] },
+    { extraOwnerEmails: [] },
+  );
+  assert.equal(answer.kind, "proposal");
+  if (answer.kind !== "proposal") return;
+  assert.ok(answer.text.includes(notes));
+  assert.doesNotMatch(answer.text, /…/);
+});
+
+test("a single new task's description shows whole (cleanup item C6), never cut", async () => {
   const db = await createTestDb();
   db.exec(buildFixtureSeed(NOW, DEFAULT_TZ));
   const description = `${"a".repeat(100)} tail`;
@@ -111,6 +126,6 @@ test("a single new task's description shows its first 80 characters with an elli
   );
   assert.equal(answer.kind, "proposal");
   if (answer.kind !== "proposal") return;
-  assert.match(answer.text, new RegExp(`description ${"a".repeat(79)}…`));
-  assert.doesNotMatch(answer.text, /tail/);
+  assert.ok(answer.text.includes(`description ${description}`));
+  assert.doesNotMatch(answer.text, /…/);
 });

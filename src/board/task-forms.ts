@@ -1,6 +1,7 @@
 // Task forms (decision 0018): Done and Snooze on every task card (Today, the deal page, the contact page), and Add a
 // task on the deal and contact pages. Plain forms that work without JavaScript; a task's name in a control's hidden
 // words is its title, or its id when the title came from outside.
+import { TASK_STATUS_LABELS, TASK_STATUSES, type TaskStatus } from "../db/task-status.ts";
 import { isTrusted } from "../services/labels.ts";
 import { type FormContext, postForm } from "./forms.ts";
 import { type Html, html } from "./html.ts";
@@ -51,7 +52,34 @@ ${postForm(
 )}`;
 }
 
-export type EditableTask = TaskRef & { dueAt: string | null; description: string | null };
+export const statusAction = (id: string): string => `${taskPath(id)}/status`;
+export const BLOCKED_REASON_MAX = 500;
+
+export const statusFieldId = (taskId: string): string => `status-${taskId}`;
+export const reasonFieldId = (taskId: string): string => `${statusFieldId(taskId)}-reason`;
+export const STATUS_CHOICE_ERROR = "Choose one of the five statuses.";
+export const REASON_LENGTH_ERROR = `Keep the reason to ${BLOCKED_REASON_MAX} characters or fewer.`;
+
+/** Status and, while Blocked is chosen, its reason (hidden by board.css otherwise); each error sits on its own field. Posts in place like Done and Snooze. */
+export function statusForm(task: TaskRef, form: FormContext, state: { status: string; reason: string; statusError?: string; reasonError?: string }): Html {
+  const id = statusFieldId(task.id);
+  const name = taskName(task);
+  return postForm(
+    "task-status-form",
+    statusAction(task.id),
+    form,
+    html`<div class="task-status">
+${field({ id, name: "status", label: "Status", kind: "choice", value: state.status, hiddenLabel: name, options: TASK_STATUSES.map((key) => ({ value: key, label: TASK_STATUS_LABELS[key] })), error: state.statusError })}
+<div class="task-status-reason">
+${field({ id: reasonFieldId(task.id), name: "blocked_reason", label: "Blocked reason", kind: "text", value: state.reason, hiddenLabel: name, maxlength: BLOCKED_REASON_MAX, hint: "Only for Blocked.", error: state.reasonError })}
+</div>
+</div>
+<button class="button button-small" type="submit">Set status${hiddenName(name)}</button>`,
+    { novalidate: true, live: {} },
+  );
+}
+
+export type EditableTask = TaskRef & { dueAt: string | null; description: string | null; status?: TaskStatus; blockedReason?: string | null };
 
 const TITLE_REQUIRED = "Give the task a title.";
 const titleSpec = (): Spec => line("title", "Title", "text", "deal", { required: true, requiredMessage: TITLE_REQUIRED });
@@ -117,6 +145,7 @@ ${
     : ""
 }
 ${startTimerForm({ kind: "task", id: task.id }, form, name)}
+${statusForm(task, form, { status: task.status ?? "not_started", reason: task.blockedReason ?? "" })}
 <details class="task-snooze" id="snooze-${task.id}">
 <summary>Snooze${hiddenName(name)}</summary>
 ${snoozeForms(task, form)}

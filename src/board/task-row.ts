@@ -4,6 +4,7 @@
 // A row's forms are sent inside a <noscript>: with scripts off the browser draws them as they are; with scripts on they
 // are one text node, never read, and when the row opens public/live.js fetches the same forms from /tasks/<id>/actions
 // (pages/task-actions.ts), so a list of a hundred rows loads light.
+import type { TaskStatus } from "../db/task-status.ts";
 import { dayBoundsUtc, formatLocal, localDate } from "../time.ts";
 import { type FormContext, postForm } from "./forms.ts";
 import { type Html, html } from "./html.ts";
@@ -21,6 +22,9 @@ export type RowTask = TaskRef & {
   doneAt?: string | null;
   description: string | null;
   snoozedUntil?: string | null;
+  /** The task's status key and, while Blocked, the owner's reason (outside text is never shown as a link). */
+  status?: TaskStatus;
+  blockedReason?: string | null;
   dealId?: string | null;
   dealTitle?: string | null;
   contactId?: string | null;
@@ -185,6 +189,7 @@ async function openContent(task: RowTask, opts: RowOptions, form: FormContext): 
 ${long ? html`<p class="task-fulltitle">${labelled(task.title, outsideIn(task, "title"))}</p>` : ""}
 ${who === null ? "" : html`<p class="task-for">For ${who.name}</p>`}
 ${snoozed === null ? "" : html`<p class="task-note">Snoozed until ${when(snoozed, formatLocal(snoozed, opts.tz))}</p>`}
+${task.status === "blocked" && (task.blockedReason ?? "") !== "" ? html`<p class="task-note">Blocked reason: <span class="task-reason">${task.blockedReason}</span></p>` : ""}
 ${byRule ? html`<p class="task-note">Added by rule ${task.source}</p>` : ""}
 ${descriptionLine(task)}
 ${linksLine(task)}
@@ -199,6 +204,19 @@ function subsSummary(task: RowTask, children: RowTask[]): Html {
   return html`${words}${hiddenName(taskName(task))}`;
 }
 
+/** In progress or Blocked, beside the title and outside its clamp; Not started shows nothing so rows stay quiet. The reason is in the open body. */
+function statusTag(task: RowTask): Html | "" {
+  if (task.status === "in_progress") return html`<span class="tag task-status-tag">In progress</span>`;
+  return task.status === "blocked" ? html`<span class="tag task-status-tag">Blocked</span>` : "";
+}
+
+/** The title, and with a status tag the two together in one head so the tag is never cut off. */
+function titleCell(task: RowTask): Html {
+  const title = html`<span class="task-title">${labelled(task.title, outsideIn(task, "title"))}</span>`;
+  const tag = statusTag(task);
+  return tag === "" ? title : html`<span class="task-head">${title}${tag}</span>`;
+}
+
 /** One row. `after` is the id of the next row's Done box, where focus goes when this one is done. */
 export async function taskRow(task: RowTask, opts: RowOptions, form: FormContext, after?: string): Promise<Html> {
   const children = task.level < MAX_LEVEL ? (task.children ?? []) : [];
@@ -207,7 +225,7 @@ export async function taskRow(task: RowTask, opts: RowOptions, form: FormContext
   return html`<li class="${classes}" data-task-row id="t-${task.id}">
 ${doneBox(task, form, after)}
 <details class="task-open" id="open-${task.id}">
-<summary><span class="task-title">${labelled(task.title, outsideIn(task, "title"))}</span> ${dueCell(task, opts)} ${opts.showBelongs ? belongsCell(task) : ""}</summary>
+<summary>${titleCell(task)} ${dueCell(task, opts)} ${opts.showBelongs ? belongsCell(task) : ""}</summary>
 ${await openContent(task, opts, form)}
 </details>
 ${

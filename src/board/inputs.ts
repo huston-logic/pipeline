@@ -32,6 +32,8 @@ export type FieldProps = {
   /** The blank option's words with groups (default "None"). */
   blank?: string;
   maxlength?: number;
+  /** Words only a screen reader hears after the label (a safe name for what the control belongs to, never outside text). */
+  hiddenLabel?: string;
 };
 
 export type FieldError = { id?: string; message: string };
@@ -50,7 +52,8 @@ const outsideOf = (props: FieldProps): Html | "" =>
 
 function labelFor(props: FieldProps): Html {
   const required = props.required ? html` <span class="field-required">(required)</span>` : "";
-  return html`<label for="${props.id}">${props.label}${required}</label>${outsideOf(props)}`;
+  const hidden = props.hiddenLabel === undefined ? "" : html`<span class="visually-hidden">: ${props.hiddenLabel}</span>`;
+  return html`<label for="${props.id}">${props.label}${required}${hidden}</label>${outsideOf(props)}`;
 }
 
 const hintOf = (props: FieldProps) =>

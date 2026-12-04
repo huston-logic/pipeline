@@ -3,6 +3,7 @@
 // stop_timer, add_time_entry, update_time_entry, and decision 0055's add_project, update_project). src/mcp/tools-write.ts registers each tool
 // with its schema, and a proposal's action is the same object plus `action` (proposal-actions.ts, decision 0044).
 import { z } from "zod";
+import { TASK_STATUSES } from "../db/task-status.ts";
 import { CONTACT_TYPES } from "./activities.ts";
 import {
   contactRef,
@@ -233,6 +234,21 @@ export const addTaskPlanInput = z.strictObject({
 export const completeTaskInput = z.strictObject({
   task: taskRef(),
   subTasks: z.enum(["complete", "leave"]).optional().describe('Needed when the task has open sub-tasks: "complete" finishes them too, "leave" keeps them open.'),
+});
+
+export const updateTaskInput = z.strictObject({
+  task: taskRef(),
+  title: shortText("The new title, on one line.").optional(),
+  description: orNull(longText("The new description (steps and detail, at most 10,000 characters), or null to clear it.")).optional(),
+  dueAt: orNull(when("The new due date")).optional(),
+  status: z
+    .enum(TASK_STATUSES)
+    .optional()
+    .describe("The new status: not_started, in_progress, blocked, archived or completed. A closed task (archived or completed) can only be edited by reopening it in the same action."),
+  blockedReason: orNull(shortText("Why the task is blocked, on one line, at most 500 characters; null clears it."))
+    .optional()
+    .describe("Only with status blocked (or on a task that is already Blocked). Leave it out to keep the current reason; null clears it."),
+  subTasks: z.enum(["complete", "leave"]).optional().describe('Used when completing a task that has open sub-tasks: "complete" finishes them too, "leave" keeps them open. It does not apply to archiving: a task with open sub-tasks cannot be archived until they are archived or finished.'),
 });
 
 export const snoozeTaskInput = z.strictObject({

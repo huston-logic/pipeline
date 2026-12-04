@@ -37,7 +37,7 @@ test("the Snooze, Edit and Add a task disclosures have stable ids, so they stay 
 test("Done, the snooze forms, Edit save and Start timer on a task card post in place", async () => {
   const task = { id: "tk_aaaaaaaaaaaa", title: "Send the plan", untrusted_fields: [], dueAt: null, description: null };
   const out = (await taskActions(task, { ...FORM, startTimer: true }, "America/Los_Angeles")).value;
-  assert.equal(out.match(/<form [^>]*data-live/g)?.length, 5, "done, start timer, two snooze forms and edit save");
+  assert.equal(out.match(/<form [^>]*data-live/g)?.length, 6, "done, start timer, set status, two snooze forms and edit save");
   assert.match(out, /class="task-done" method="post" action="\/tasks\/tk_aaaaaaaaaaaa\/complete" data-live>/);
   assert.equal(snoozeForms(task, FORM).value.match(/data-live/g)?.length, 2);
 });

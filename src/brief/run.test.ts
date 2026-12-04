@@ -447,7 +447,7 @@ async function novemberNudge(db: Db) {
   await db.prepare(`INSERT INTO rules (id, type, params, description, created_by) VALUES ('rl_a', 'gone_quiet', '{"type":"gone_quiet","days":5}', 'x', 'owner')`).run();
   const deal = await addDeal(ctxFor(db, at), { name: "Pat Example", dealTitle: "Website refresh", value: 1200 });
   await db
-    .prepare(`INSERT INTO tasks (id, deal_id, title, source, done_at, created_at, updated_at) VALUES ('tk_1', ?, 'Follow up', 'rl_a', ?, ?, ?)`)
+    .prepare(`INSERT INTO tasks (id, deal_id, title, source, status, done_at, created_at, updated_at) VALUES ('tk_1', ?, 'Follow up', 'rl_a', 'completed', ?, ?, ?)`)
     .bind(deal.dealId, "2026-11-11T18:00:00.000Z", at.toISOString(), at.toISOString())
     .run();
   await db

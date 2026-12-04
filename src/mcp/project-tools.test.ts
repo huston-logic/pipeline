@@ -128,7 +128,7 @@ test("get_project's task nodes and list_tasks carry a task's description, and th
   assert.equal(listed.tasks[0]?.description, "Ask for the stainless ones.");
 
   const added = await okText(c, "add_task", { project: "Retrofit", title: "Measure", description: "Wall one first.\nThen wall two." });
-  assert.match(added.headline, /description Wall one first\. Then wall two\./);
+  assert.match(added.headline, /description Wall one first\.\n +\| Then wall two\./);
   const plan = await okText(c, "add_task_plan", { project: "Retrofit", tasks: [{ title: "Survey", description: "Bring a tape." }] });
   assert.match(plan.headline, /Description: Bring a tape\./);
   const proposed = await okText(c, "propose_changes", { actions: [{ action: "add_task", title: "Buy ink", description: "Black, two packs." }] });

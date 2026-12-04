@@ -3,6 +3,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getRulebook } from "../db/queries.ts";
+import { TASK_STATUS_LABELS, TASK_STATUSES } from "../db/task-status.ts";
 import { UserError } from "../services/errors.ts";
 import { fieldOverview } from "../services/fields.ts";
 import { ownerTimezone } from "../services/lookup.ts";
@@ -251,12 +252,16 @@ export function registerReadTools(server: McpServer, deps: ToolDeps): void {
       title: "List tasks",
       kind: "read",
       description:
-        "The owner's to-dos: open ones by default (snoozed ones included, and ones with no date or no person), or done " +
-        "ones with status done. Overdue first, undated last, then newest. Filters: contact (id or name; their own " +
+        "The owner's to-dos: open ones by default (Not started, In progress and Blocked; snoozed ones included, and ones with no " +
+        "date or no person), or those with one status: not_started, in_progress, blocked, archived or completed (done is the " +
+        "same as completed). Each task carries its status and, when Blocked, its blockedReason. Overdue first, undated last, then newest. Filters: contact (id or name; their own " +
         "tasks and their deals'), deal (id or name), standalone true (only tasks with no person, no deal and no project), limit " +
         "(1 to 100, default 50). Use it for \"What's on my list?\" and to find a task's id.",
       input: z.strictObject({
-        status: z.enum(["open", "done"]).optional().describe("open (the default) or done."),
+        status: z
+          .enum(["open", "done", ...TASK_STATUSES])
+          .optional()
+          .describe("open (the default: Not started, In progress, Blocked), one status key, or done (the same as completed)."),
         contact: shortText("Only this person's tasks and their deals' tasks: id or exact name.").optional(),
         deal: shortText("Only this deal's tasks: id or title.").optional(),
         standalone: z.boolean().optional().describe("true: only tasks that belong to no person, no deal and no project."),
@@ -265,7 +270,7 @@ export function registerReadTools(server: McpServer, deps: ToolDeps): void {
       }),
       async run({ status, contact, deal, standalone, project, limit }, { db }) {
         const tasks = await listTaskItems(db, { status, contact, deal, standalone, project, limit }, await ownerTimezone(db));
-        const kind = status === "done" ? "done" : "open";
+        const kind = status === undefined || status === "open" || status === "done" ? (status ?? "open") : TASK_STATUS_LABELS[status].toLowerCase();
         const headline = tasks.length === 0 ? `No ${kind} tasks.` : count(tasks.length, `${kind} task`);
         return toolResult(tasks.length === 0 ? headline : `${headline}.`, { tasks });
       },

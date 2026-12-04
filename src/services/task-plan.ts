@@ -13,6 +13,7 @@ import { requireTimeTracking } from "./settings.ts";
 import { findWorkType } from "./work-types.ts";
 import { parentLinks } from "./subtasks.ts";
 import { listLevels, MAX_TASK_LEVEL, TOO_DEEP } from "./task-depth.ts";
+import { taskStatusPatch } from "./task-status.ts";
 
 export const TASK_PLAN_MAX = 100;
 
@@ -109,7 +110,7 @@ export async function addTaskPlan(ctx: Ctx, input: TaskPlanInput): Promise<Chang
       title: titles[i] ?? "",
       description: descriptions[i] ?? null,
       due_at: dueAt[i] ?? null,
-      done_at: null,
+      ...taskStatusPatch(null, "not_started", undefined, ctx.now),
       snoozed_until: null,
       ...(workTypes[i] === null || workTypes[i] === undefined ? {} : { work_type_id: workTypes[i] }),
       source: "owner",
