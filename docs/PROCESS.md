@@ -6,6 +6,7 @@ was decided and what enforces it; `npm run check:process` fails if a rule has no
 ## Where facts live
 - Build rules for this repo: docs/PROCESS.md (this file).
 - Status of this repo: docs/STATUS.md (current state, Needs Grant, For the master, the last run); older runs in docs/history/STATUS-history.md.
+- Runs in a Claude Code cloud session (claude.ai/code, Mac off): docs/CLOUD-RUNS.md (what differs, the environment's setup script, the first-run checklist; decision 0070).
 - Technical decisions: docs/decisions/ (read the index, docs/decisions/README.md, and open only the decisions a task needs).
 - Business facts (offers, prices, priorities, clients, feature order) live in the Google Doc master "00 Huston Logic: Source of Truth" and the "09 Feature Requests" doc. Link to them by name. Never copy business facts into this repo, because it is public.
 
