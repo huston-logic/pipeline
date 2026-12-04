@@ -306,7 +306,7 @@ test("Done: complete_task in one tap; a task already done is refused; an unknown
   const again = await post(env, "/tasks/tk_seed01/complete", { return_to: "/" });
   assert.equal(again.res.status, 422);
   assert.match(again.body, /<h1>The task wasn&#39;t marked done<\/h1>/);
-  assert.match(again.body, /is already done/);
+  assert.match(again.body, /is Completed/);
   for (const path of ["/tasks/tk_nothing0000/complete", "/tasks/bad/complete", "/tasks/tk_nothing0000/snooze"]) {
     assert.equal((await post(env, path, { preset: "tomorrow" })).res.status, 404, path);
   }

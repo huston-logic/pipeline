@@ -556,7 +556,7 @@ test("an action's refusal names the action", async () => {
   const db = await setup();
   await assert.rejects(
     proposeChanges(ctxFor(db), { actions: [PATS_DAY[0] as RecordAction, { action: "complete_task", task: "tk_seed06" }] }, DEPS),
-    /^UserError: Action 2: Task "Send Alex the welcome pack" is already done/,
+    /^UserError: Action 2: Task "Send Alex the welcome pack" is Completed/,
   );
   // The duplicate checks see what earlier actions plan: the second add of one email is refused as it would be alone.
   await assert.rejects(

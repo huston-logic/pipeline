@@ -4,6 +4,7 @@ import { TASK_STATUS_LABELS, taskStatusOf } from "../db/task-status.ts";
 import { newId } from "../ids.ts";
 import { formatLocal, parseWhen } from "../time.ts";
 import { type ChangeResult, commitChange, type Ctx, type Row, type RowChange, updatedRow } from "./change.ts";
+import { refuseNewTaskOnArchivedDeal } from "./archived-deal-guard.ts";
 import { capitalize, rowLabel } from "./describe.ts";
 import { UserError } from "./errors.ts";
 import { clean, taskDescription, whenOrNull } from "./input.ts";
@@ -53,6 +54,7 @@ export async function addTask(ctx: Ctx, input: TaskInput): Promise<ChangeResult 
     where = { deal: null, ...found.links };
   } else if (input.project === undefined) {
     where = { ...(await findSubject(ctx, input, { optional: true })), project: null };
+    refuseNewTaskOnArchivedDeal(where.deal, where.contact);
   } else {
     where = { deal: null, ...(await projectSubject(ctx, input.project, input)) };
   }
@@ -205,7 +207,8 @@ export async function planFinish(
 ): Promise<{ changes: RowChange[]; summary: string; kids: number }> {
   if (before.done_at !== null && !(fromArchived && taskStatusOf(before) === "archived")) {
     const tz = await ownerTimezone(ctx);
-    throw new UserError(`${capitalize(taskName(before))} is already done (${formatLocal(before.done_at, tz)}). Nothing to do.`);
+    const state = taskStatusOf(before) === "archived" ? "Archived" : "Completed";
+    throw new UserError(`${capitalize(taskName(before))} is ${state} (${formatLocal(before.done_at, tz)}). Nothing to do.`);
   }
   // Sub-tasks belong to projects: while they are off a task has none to ask about.
   const kids = (await settingsRow(ctx)).projects === 1 ? await descendants(ctx, before.id) : [];
@@ -228,7 +231,7 @@ export async function snoozeTask(ctx: Ctx, ref: string, until: string): Promise<
   const tz = await ownerTimezone(ctx);
   const { task: before, described } = await findTask(ctx, ref);
   if (before.done_at !== null) {
-    throw new UserError(`${capitalize(taskName(before))} is already done, so there is nothing to snooze.`);
+    throw new UserError(`${capitalize(taskName(before))} is ${TASK_STATUS_LABELS[taskStatusOf(before)]}, so there is nothing to snooze.`);
   }
   const wake = parseWhen(until, tz);
   if (wake.getTime() <= ctx.now.getTime()) {

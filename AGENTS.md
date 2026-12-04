@@ -130,7 +130,7 @@ hooks and the commands are in `CLAUDE.md`.
   the services only. Headlines, change summaries and error messages never contain outside text: services name records
   through `src/services/labels.ts` (outside values become ids such as "contact ct_…"), and read items list their
   outside keys in `untrusted_fields`. Deals and tasks have `untrusted_fields` too (migration 0002). Every write tool acts as the `ai` actor. The record
-  tools (exactly the `RECORD_ACTIONS` tools: contacts, leads, deals, activities, tasks) propose instead of writing
+  tools (exactly the `RECORD_ACTIONS` tools that have a tool: contacts, leads, deals, activities, tasks; the proposal-only actions in `RECORD_ACTIONS` have no tool of their own) propose instead of writing
   (decision 0045): each one's `run` is `recordWrite` (`src/mcp/record-write.ts`), which answers exactly as
   `propose_changes` does (`proposeResult`), unless the "AI edits" setting (`settings.ai_edits`, migration 0015;
   `update_settings` `aiEdits`: `review_first`, the default, or `apply_small`) is Apply small changes and the action is
@@ -172,7 +172,7 @@ hooks and the commands are in `CLAUDE.md`.
   marking it applied. Names that came from outside never win a match (`name-match.ts`). `@n` names a record an earlier
   action adds, only as a note's, task's, timer's or time entry's subject (a time subject may be a task too). At most 10 open, 2 hours each (an 11th drops the oldest open one in its own batch, `replaced_by` the new
   id, decision 0045); the hourly run deletes expired ones.
-  `update_task` (`src/services/update-task.ts`; run 15) is a record action with no tool of its own (`PROPOSAL_ONLY_ACTIONS`): the AI app sets a task's status, blocked reason, title, description or due date only inside `propose_changes`, as one change (status first, then the edits); a change summary never carries a blocked reason's text.
+  `update_task` (`src/services/update-task.ts`; run 15) is a record action with no tool of its own (`PROPOSAL_ONLY_ACTIONS` holds `update_task`, `archive_deal` and `unarchive_deal`): the AI app sets a task's status, blocked reason, title, description or due date only inside `propose_changes`, as one change (status first, then the edits); a change summary never carries a blocked reason's text.
   The record tools themselves propose a one-action list the same way (decision 0045, the MCP bullet), and a refusal
   of that one action reads as the service's own message (no "Action 1: "). `src/mcp` imports services, never the
   reverse (`src/services/layering.test.ts`).

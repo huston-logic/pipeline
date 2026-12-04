@@ -4,11 +4,11 @@ import { TASK_STATUS_LABELS, type TaskStatus, taskStatusOf } from "../db/task-st
 import { type ChangeResult, commitChange, type Ctx, type RowChange, updatedRow } from "./change.ts";
 import { capitalize } from "./describe.ts";
 import { UserError } from "./errors.ts";
-import { taskById } from "./lookup.ts";
+import { dealById, taskById } from "./lookup.ts";
 import { settingsRow } from "./memo.ts";
 import { descendants } from "./subtasks.ts";
 import { blockedReason, taskStatusPatch } from "./task-status.ts";
-import { findTask, planFinish } from "./tasks.ts";
+import { findTask, planFinish, taskName } from "./tasks.ts";
 
 export interface SetTaskStatusInput {
   status: TaskStatus;
@@ -63,7 +63,11 @@ export async function planStatus(ctx: Ctx, before: TaskRow, described: string, i
       throw new UserError(`${capitalize(described)} has ${open.length} open sub-task${open.length === 1 ? "" : "s"}. Archive or finish them first.`);
     }
   }
-  if (before.done_at !== null && input.status !== "archived") await refuseUnderArchived(ctx, before, described);
+  if (before.done_at !== null && input.status !== "archived") {
+    await refuseUnderArchived(ctx, before, described);
+    const deal = before.deal_id === null ? null : await dealById(ctx, before.deal_id);
+    if (deal?.archived === 1) throw new UserError(`${capitalize(taskName(before))} is on an archived deal. Bring the deal back first.`);
+  }
   const label = TASK_STATUS_LABELS[input.status];
   const stays = taskStatusOf(before) === input.status;
   const reason = patch.blocked_reason === null ? "" : ", with a reason";

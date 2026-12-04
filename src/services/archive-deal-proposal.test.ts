@@ -50,7 +50,10 @@ test("an archive_deal action is listed, applied as one change and undone", async
 });
 
 test("an unarchive_deal action brings a deal back, and undo archives it again", async () => {
-  const db = await seeded("UPDATE deals SET archived = 1 WHERE id = 'dl_seed01'");
+  // The seed's open tasks on the deal are closed first: an archived deal never keeps an open task (decision 0068).
+  const db = await seeded(
+    "UPDATE tasks SET status = 'completed', done_at = '2026-11-18T10:00:00.000Z' WHERE deal_id = 'dl_seed01'; UPDATE deals SET archived = 1 WHERE id = 'dl_seed01'",
+  );
   const answer = await proposed(db, "unarchive_deal", "dl_seed01");
   assert.match(answer.text, /: bring this deal back\n/);
   const result = await applyChanges(ctxFor(db, "apply_changes"), answer.id, DEPS);

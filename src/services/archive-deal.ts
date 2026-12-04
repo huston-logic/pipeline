@@ -33,7 +33,7 @@ export async function archiveDeal(ctx: Ctx, dealRef: string): Promise<ChangeResu
 }
 
 /**
- * unarchive_deal (a proposal action; decision 0067's follow-up): an archived deal comes back with its stage and status.
+ * unarchive_deal (a proposal action; decision 0068): an archived deal comes back with its stage and status.
  * Its tasks stay with the person. A reopened open deal gives an unqualified lead a deal, so they are Qualified in the
  * same change, as update_deal does when it reopens one.
  */
