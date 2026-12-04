@@ -22,7 +22,7 @@ Checked on 2026-12-04 against the repo files and `gh` (PR states, open code-scan
 - **Build process (run 7):** `npm run check:fast` (commit check, decision 0052), one shared Worker for the e2e tests, `npm run check:process`, docs/PROCESS.md for the build rules, a one-line-per-decision index in docs/decisions/README.md.
 - **Sign-in, copies and protection:** Cloudflare Access for the board and `/api`, OAuth for `/mcp` (0006); the owner updates copies with `npm run copies:update` (0007); copies live in the owner's account (0054). The "Protect main" ruleset is active (details in CLAUDE.md). 0 open code-scanning alerts on 2026-12-03 (`gh`); 3 open Dependabot alerts (Needs Grant 2). The ruleset also reads `require_extra_approval_for_unattributed_changes: true` (seen 2026-12-03, not in CLAUDE.md's notes). Merging deploys nothing (decision 0007).
 - **Dependencies** (exact-pinned): runtime `agents` 0.33.0, `@modelcontextprotocol/server` 2.4.0, `@cloudflare/workers-oauth-provider` 1.2.4, `postal-mime` 4.2.1, `zod` 4.6.7. Dev: `@playwright/test` 1.65.1, `@modelcontextprotocol/client` 2.4.0, `typescript-eslint` 8.73.0 (Dependabot updates). Runs 5 to 15 added none.
-- **Tests:** npm run check passes (2395 unit, 81 e2e); local a11y 475 passed on run 14, and its in-place tests 28 of 28 on the undo fix. CI runs a11y and Lighthouse too.
+- **Tests:** npm run check passes (2481 unit, 82 e2e) on run 15's last branch; local a11y on port 4831: 467 passed in the full run, then the in-place file 32 of 32 after one test fix. The hooks selftest with the owner batch: 169 of 169. CI runs a11y and Lighthouse too.
 - **First copy:** your copy "grant" was updated to run 6 on 2026-11-24 (you confirmed). Runs 7 to 15 (migrations 0019 to 0030) reach it when you run the update (Needs Grant 4). Its live state, and which Cloudflare account holds it, cannot be checked from the repo or `gh`.
 
 ## Needs Grant
@@ -110,8 +110,8 @@ Plan: `docs/superpowers/plans/2026-12-03-run15-task-status-cleanup-cloud.md`. De
 | PR | What | Work window (PST) | Commits | Checks | CI |
 |---|---|---|---|---|---|
 | PR A #105 | task status (migration 0030), board form, `update_task`, full text in proposals (C6), C5 | 22:56 to 23:41 (opened), merged 23:54 | 11 | check:fast per commit; full check before push; in-place browser tests 30 of 30; 5 code, 1 security, 1 accessibility review | 13 min; all green first time (CI's a11y ran the full suite) |
-| PR C #106 | preview port 4831, docs/CLOUD-RUNS.md, decisions 0069 and 0070 | 23:42 to 23:53 (opened); merged after a merge of main | 5 | check:fast per commit; full check before each push; 1 code review, 1 security review of the owner batch | {{C_CI}} |
-| PR B (this PR) | archive and bring back deals (C7), closing docs | 23:55 to {{B_OPEN}} | {{B_COMMITS}} | check:fast per commit; full check before push; 2 code, 1 security, 1 accessibility review | {{B_CI}} |
+| PR C #106 | preview port 4831, docs/CLOUD-RUNS.md, decisions 0069 and 0070 | 23:42 to 23:53 (opened), merged 00:18 | 5 | check:fast per commit; full check before each push; 1 code review, 1 security review of the owner batch | 25 min: CI ran twice (main merged in after #105 changed the decisions index); all green |
+| PR B (this PR) | archive and bring back deals (C7), closing docs | 23:55 to 00:25 (opened) | 7 | check:fast per commit; full check before push; full local a11y on port 4831 (one test fixed, then green); 2 code, 1 security, 1 accessibility review, the final whole-run review | see the PR |
 
 Judgment calls (one line each; cost to change in brackets):
 - `done_at` now means "closed": Completed and Archived both set it, so no open-task read changed. (medium: a column of its own)
@@ -129,7 +129,6 @@ Judgment calls (one line each; cost to change in brackets):
 Stop queue (waiting for you): the owner batch (Needs Grant 0); Dependabot #103, #104 and the minimatch alerts (Needs Grant 2); new words (6i). Nothing reached a real copy.
 
 Queued:
-- The full local a11y suite could not run on 2026-12-03 (a stale preview held port 4822); CI's required `a11y` job ran it on each PR.
 - `live.js` is at 3,007 of 3,072 bytes gzipped; `panel.js` and `clock.js` have room.
 - A half-typed check-back date, an unsaved stage or status choice and an open task row's fields are lost when another action swaps their part.
 - From run 13, still open: the Add task line hides its Due hint from sighted users; the phone's stage links on Today take two rows.
