@@ -86,7 +86,7 @@ export function shownLines(text: string): ShownLine[] {
  * line's own indent and starts "| ", so it can never be read as an item or a heading (shownLines joins them again).
  */
 function withBreaks(line: string): string {
-  const [first = "", ...rest] = line.split(/\r?\n/);
+  const [first = "", ...rest] = line.replace(/\r\n|[\r\v\f\u0085\u2028\u2029]/g, "\n").split("\n");
   const pad = " ".repeat(first.length - first.trimStart().length + 2);
   return [first, ...rest.map((more) => `${pad}| ${more}`)].join("\n");
 }
@@ -420,7 +420,9 @@ async function taskItem(names: Names, id: string, before: Row | null, after: Row
   // A task the owner or the AI app adds is the owner's own: its source says so and isn't worth a word.
   // The position is the order among siblings: the list's own order shows it.
   // A new task is Not started: the "New task" line says it, as it does for the source.
-  show(names, "tasks", id, ["title", "deal_id", "contact_id", "project_id", "parent_id", "position", "due_at", "description", "status", "blocked_reason", ...(after.source === "owner" ? ["source"] : [])]);
+  show(names, "tasks", id, ["title", "deal_id", "contact_id", "project_id", "parent_id", "position", "due_at", "description", "status", "blocked_reason", "done_at", ...(after.source === "owner" ? ["source"] : [])]);
+  // A task added and then closed in the same list (its parent completed with its sub-tasks) is added as done.
+  const done = after.done_at === null || after.done_at === undefined ? [] : [{ field: "done", to: shown(names, "tasks", "done_at", after.done_at) }];
   const parent = await planned<TaskRow>(names, "tasks", (after.parent_id as string | null | undefined) ?? null);
   const under = parent ? [{ field: "under", to: `task ${taskTitle(parent)}` }] : [];
   const about = typeof after.description === "string" ? [{ field: "description", to: cell(names, "tasks", after, "description", after.description) }] : [];
@@ -431,6 +433,7 @@ async function taskItem(names: Names, id: string, before: Row | null, after: Row
       who === null ? { field: "", to: "no person or deal" } : { field: "for", to: who },
       ...under,
       { field: "due", to: shown(names, "tasks", "due_at", after.due_at) },
+      ...done,
       ...about,
     ],
   };
