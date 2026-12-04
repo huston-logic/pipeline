@@ -167,7 +167,15 @@ export const updateDealInput = z.strictObject({
   fields: fieldValues("deal").optional(),
 });
 
-export const logActivityInput = z.strictObject({
+export const archiveDealInput = z.strictObject({
+  deal: dealRef("The deal to archive: its id (dl_...) or exact title. Its open tasks move to its person."),
+});
+
+export const unarchiveDealInput = z.strictObject({
+  deal: dealRef("The archived deal to bring back: its id (dl_...); an archived deal is not found by title."),
+});
+
+export const logActivityInput =z.strictObject({
   deal: dealRef().optional(),
   contact: contactRef().optional(),
   project: projectRef().optional(),

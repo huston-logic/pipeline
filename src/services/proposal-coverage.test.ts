@@ -96,6 +96,15 @@ const VARIANTS: Record<ProposalActionName, Variant[]> = {
     { input: { deal: "dl_seed01", value: null, nextStep: null, nextAt: null } },
     { input: { deal: "dl_seed05", status: "won" } },
   ],
+  archive_deal: [{ input: { deal: "dl_seed01" } }, { input: { deal: "dl_seed07" }, setup: OPEN_TASK_ON_WON_DEAL }],
+  unarchive_deal: [
+    { input: { deal: "dl_seed01" }, setup: "UPDATE deals SET archived = 1 WHERE id = 'dl_seed01'" },
+    {
+      input: { deal: "dl_seed01" },
+      setup:
+        "UPDATE deals SET archived = 1 WHERE id = 'dl_seed01'; UPDATE contacts SET person_status = 'lead', sub_status = 'new', lead_status = 'new', lead_status_at = '2026-11-19T18:00:00.000Z' WHERE id = 'ct_seed01'",
+    },
+  ],
   qualify_lead: [
     { input: { contact: "ct_seed08", stage: "Call booked", dealTitle: "Repair shop site", value: 800, nextStep: "Call Sam", nextAt: "2026-11-23" } },
     { input: { contact: "ct_seed08", createDeal: false } },

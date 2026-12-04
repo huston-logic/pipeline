@@ -274,6 +274,16 @@ test("update_task is a proposal action with no tool of its own", async () => {
   assert.match(propose?.description ?? "", /update_task .* has no tool of its own/);
 });
 
+test("archive_deal and unarchive_deal are proposal-only actions: no tool, but propose_changes takes them", async () => {
+  const { tools } = await (await client()).listTools();
+  assert.deepEqual(PROPOSAL_ONLY_ACTIONS.filter((name) => name.includes("archive_deal")).sort(), ["archive_deal", "unarchive_deal"]);
+  for (const name of ["archive_deal", "unarchive_deal"]) assert.equal(tools.some((tool) => tool.name === name), false, name);
+  const propose = tools.find((tool) => tool.name === "propose_changes");
+  assert.match(JSON.stringify(propose?.inputSchema), /"unarchive_deal"/);
+  assert.match(JSON.stringify(propose?.inputSchema), /"archive_deal"/);
+  assert.match(propose?.description ?? "", /archive_deal .* unarchive_deal .* proposal-only/);
+});
+
 test("clients receive the server instructions", async () => {
   assert.equal((await client()).getInstructions(), SERVER_INSTRUCTIONS);
 });
