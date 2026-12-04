@@ -90,11 +90,11 @@ test("the row's actions hold a labelled Status select, the Blocked reason with i
   const db = await seededDb();
   const env = devEnv(db);
   let body = await actions(env, "tk_seed02");
-  assert.match(body, /<label for="status-tk_seed02">Status<\/label>/);
+  assert.match(body, /<label for="status-tk_seed02">Status<span class="visually-hidden">: [^<]+<\/span><\/label>/);
   const labels = [...body.matchAll(/<option value="(\w+)"[^>]*>([^<]*)<\/option>/g)].filter((m) => ["not_started", "in_progress", "blocked", "archived", "completed"].includes(m[1] ?? ""));
   assert.deepEqual(labels.map((m) => m[2]), ["Not started", "In progress", "Blocked", "Archived", "Completed"]);
   assert.match(body, /<option value="not_started" selected>/);
-  assert.match(body, /<label for="status-tk_seed02-reason">Blocked reason<\/label>/);
+  assert.match(body, /<label for="status-tk_seed02-reason">Blocked reason<span class="visually-hidden">: [^<]+<\/span><\/label>/);
   assert.match(body, /maxlength="500"/);
   assert.match(body, /id="status-tk_seed02-reason"[^>]*aria-describedby="status-tk_seed02-reason-hint"/);
   assert.match(body, /id="status-tk_seed02-reason-hint">Only for Blocked\.<\/p>/);
@@ -109,11 +109,29 @@ test("the row's actions hold a labelled Status select, the Blocked reason with i
 test("a row shows In progress, or Blocked with its reason as escaped text, and nothing for Not started", async () => {
   const db = await seededDb();
   const env = devEnv(db);
-  const row = (body: string) => /<li class="task-row[^"]*" data-task-row id="t-tk_seed02">([^]*?)<\/details>/.exec(body)?.[1] ?? "";
+  const row = (body: string) => /<li class="task-row[^"]*" data-task-row id="t-tk_seed02">([^]*?)<\/li>/.exec(body)?.[1] ?? "";
+  const summary = (body: string) => /<summary>([^]*?)<\/summary>/.exec(row(body))?.[1] ?? "";
   assert.doesNotMatch(row((await load(env, "/")).body), /task-status-tag/);
   await post(env, "/tasks/tk_seed02/status", { status: "in_progress", return_to: "/" });
   assert.match(row((await load(env, "/")).body), /<span class="tag task-status-tag">In progress<\/span>/);
   await post(env, "/tasks/tk_seed02/status", { status: "blocked", blocked_reason: "Waiting <b>on</b> the permit", return_to: "/" });
-  const blocked = row((await load(env, "/")).body);
-  assert.match(blocked, /<span class="tag task-status-tag">Blocked<\/span> <span class="task-reason">Waiting &lt;b&gt;on&lt;\/b&gt; the permit<\/span>/);
+  const body = (await load(env, "/")).body;
+  assert.match(summary(body), /<span class="task-head"><span class="task-title">[^<]*<\/span><span class="tag task-status-tag">Blocked<\/span><\/span>/, "the tag is beside the clamped title, not inside it");
+  assert.doesNotMatch(summary(body), /task-reason/, "the reason is not in the summary");
+  assert.match(row(body), /<p class="task-note">Blocked reason: <span class="task-reason">Waiting &lt;b&gt;on&lt;\/b&gt; the permit<\/span><\/p>/);
+});
+
+test("a refused status names its own field: the select for a bad status, the reason for one that is too long", async () => {
+  const db = await seededDb();
+  const env = devEnv(db);
+  const bad = await post(env, "/tasks/tk_seed02/status", { status: "sleeping", return_to: "/" });
+  assert.match(bad.body, /<a href="#status-tk_seed02">Choose one of the five statuses\./);
+  assert.match(bad.body, /id="status-tk_seed02"[^>]*aria-invalid="true"/);
+  assert.doesNotMatch(bad.body, /id="status-tk_seed02-reason"[^>]*aria-invalid/);
+  const long = await post(env, "/tasks/tk_seed02/status", { status: "blocked", blocked_reason: "x".repeat(501), return_to: "/" });
+  assert.equal(long.res.status, 422);
+  assert.match(long.body, /<a href="#status-tk_seed02-reason">Keep the reason to 500 characters or fewer\./);
+  assert.match(long.body, /id="status-tk_seed02-reason"[^>]*aria-invalid="true"/);
+  assert.doesNotMatch(long.body, /id="status-tk_seed02"[^>]*aria-invalid/);
+  assert.match(long.body, /status-tk_seed02-reason-error/);
 });

@@ -2233,9 +2233,23 @@ section.inline-panel > h2 {
   font-weight: 600;
 }
 
-/* A row's status beside its title: a small tag, and a Blocked task's reason as plain text. */
+/* A row's status tag sits beside the title, outside its two-line clamp, so a long title never hides it. */
+.task-head {
+  grid-area: title;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.task-head > .task-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .task-status-tag {
-  margin-left: 0.25rem;
+  flex: none;
   vertical-align: baseline;
 }
 
@@ -2749,6 +2763,14 @@ section.inline-panel > h2 {
 
 .today-group .task-title {
   flex: 1 1 100%;
+}
+
+.today-group .task-head {
+  flex: 1 1 100%;
+}
+
+.today-group .task-head > .task-title {
+  flex: 0 1 auto;
 }
 
 .today-group .task-due {

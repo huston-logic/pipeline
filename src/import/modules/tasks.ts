@@ -4,6 +4,7 @@
 // deal_id, contact_id, email and name filled is a standalone task (decision 0046). A done_at makes the task one already done.
 // Every value from the file is outside text: the change lists it in the task's untrusted_fields.
 import type { ContactRow, DealRow, TaskRow } from "../../db/db.ts";
+import { isTaskStatus, TASK_STATUSES, type TaskStatus } from "../../db/task-status.ts";
 import { isContactId, isDealId, isTaskId, newId } from "../../ids.ts";
 import { type ChangeInput, type RowChange, updatedRow } from "../../services/change.ts";
 import { taskStatusPatch } from "../../services/task-status.ts";
@@ -20,9 +21,14 @@ const TASK_COLUMNS: readonly ColumnDef[] = [
   { key: "email", label: "Email", aliases: [], multiline: false },
   { key: "name", label: "Name", aliases: [], multiline: false },
   { key: "done_at", label: "Done", aliases: ["done"], multiline: false },
+  { key: "status", label: "Status", aliases: [], multiline: false },
 ];
 
-/** The board export's tasks columns that are bookkeeping: recognised and never imported. */
+/**
+ * The board export's tasks columns that are bookkeeping: recognised and never imported. The export's blocked-reason
+ * column is not read at all: that reason is the owner's own text, so a file (outside text) never sets one, and a
+ * Blocked row imports as Blocked with no reason.
+ */
 const TASK_IGNORED = ["snoozed_until", "source", "untrusted_fields", "version", "created_at", "updated_at"];
 
 /** What a tasks plan reads: every contact, the deals and tasks the file's ids name, and the owner's timezone. */
@@ -46,6 +52,8 @@ export interface TaskCreate {
   description: string | null;
   dueAt: string | null;
   doneAt: string | null;
+  /** The file's status, or the one its done date implies (Completed with one, else Not started). */
+  status: TaskStatus;
 }
 
 export interface TaskMerge {
@@ -139,6 +147,13 @@ export function planTasks(rows: readonly MappedRow[], ctx: TasksCtx): TasksPlan 
       skip("done_at isn't a date like 2026-11-19");
       continue;
     }
+    const statusText = values.status ?? null;
+    const statusKey = statusText?.trim().toLowerCase() ?? null;
+    if (statusKey !== null && !isTaskStatus(statusKey)) {
+      skip(`status isn't one of ${TASK_STATUSES.join(", ")}`);
+      continue;
+    }
+    const status: TaskStatus = statusKey !== null && isTaskStatus(statusKey) ? statusKey : doneAt === null ? "not_started" : "completed";
     const match = id === null ? undefined : tasksById.get(id);
     if (match) {
       // A merge fills an empty due date or description only: it never completes, moves or renames a task.
@@ -155,7 +170,7 @@ export function planTasks(rows: readonly MappedRow[], ctx: TasksCtx): TasksPlan 
       skip(subject.reason);
       continue;
     }
-    plan.create.push({ line, id, dealId: subject.deal?.id ?? null, contactId: subject.contact?.id ?? null, title, description: values.description ?? null, dueAt, doneAt });
+    plan.create.push({ line, id, dealId: subject.deal?.id ?? null, contactId: subject.contact?.id ?? null, title, description: values.description ?? null, dueAt, doneAt, status });
   }
   return plan;
 }
@@ -179,8 +194,8 @@ export function tasksChange(plan: TasksPlan, ctx: TasksCtx, now: Date): ChangeIn
       title: row.title,
       description: row.description,
       due_at: row.dueAt,
-      // A done date means Completed on that date; the patch stamps the time it is given.
-      ...(row.doneAt === null ? taskStatusPatch(null, "not_started", undefined, now) : taskStatusPatch(null, "completed", undefined, new Date(row.doneAt))),
+      // A closed status is stamped with the file's done date when it has one; the reason is never imported.
+      ...taskStatusPatch(null, row.status, undefined, row.doneAt === null ? now : new Date(row.doneAt)),
       snoozed_until: null,
       source: "owner",
       untrusted_fields: JSON.stringify(outside),

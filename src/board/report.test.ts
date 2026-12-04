@@ -32,8 +32,8 @@ function seedMonth(db: SqliteD1, month: string) {
     INSERT INTO deals (id, contact_id, title, stage_key, value, stage_entered_at, created_at, updated_at)
       VALUES ('dl_rep001', 'ct_rep001', 'Website refresh', 'new_inquiry', 4200, '${day(0)}', '${day(0)}', '${day(0)}');
     INSERT INTO rules (id, type, params, description, created_by) VALUES ('rl_rep001', 'gone_quiet', '{"type":"gone_quiet","days":5}', 'x', 'owner');
-    INSERT INTO tasks (id, deal_id, title, source, done_at, created_at, updated_at)
-      VALUES ('tk_rep001', 'dl_rep001', 'Follow up', 'rl_rep001', '${day(4)}', '${day(3)}', '${day(4)}');
+    INSERT INTO tasks (id, deal_id, title, source, status, done_at, created_at, updated_at)
+      VALUES ('tk_rep001', 'dl_rep001', 'Follow up', 'rl_rep001', 'completed', '${day(4)}', '${day(3)}', '${day(4)}');
     INSERT INTO rule_firings (id, rule_id, deal_id, fire_key, task_id, fired_at) VALUES ('rf_rep001', 'rl_rep001', 'dl_rep001', 'k', 'tk_rep001', '${day(3)}');
     INSERT INTO contacts (id, name, source, lead_status, lead_status_at, created_at, updated_at)
       VALUES ('ct_rep002', 'Lead One', 'Referral', 'qualified', '${day(10)}', '${day(1)}', '${day(1)}');

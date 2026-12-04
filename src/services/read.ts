@@ -490,13 +490,13 @@ export async function projectTaskItems(db: Db, projectId: string, status: "open"
 }
 
 /**
- * A project's tasks, open and done, for its page's tree: at most `limit`, parents before their children (fewest levels
+ * A project's tasks, open and done (never Archived ones), for its page's tree: at most `limit`, parents before their children (fewest levels
  * first, then by position), so a cut drops the deepest ones. `more` says there were more.
  */
 export async function projectTaskRows(db: Db, projectId: string, tz: string, limit: number): Promise<{ tasks: (TaskItem & { doneAt: string | null })[]; more: boolean }> {
   const found = await rows<TaskJoin>(
     db,
-    `${TASK_SELECT} WHERE t.project_id = ? ORDER BY depth, t.position, t.created_at, t.id LIMIT ?`,
+    `${TASK_SELECT} WHERE t.project_id = ? AND t.status <> 'archived' ORDER BY depth, t.position, t.created_at, t.id LIMIT ?`,
     [projectId, limit + 1],
   );
   return { tasks: found.slice(0, limit).map((row) => ({ ...toTaskItem(row, tz), doneAt: row.done_at })), more: found.length > limit };

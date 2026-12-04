@@ -53,7 +53,7 @@ import { collectEdit, collectNew, dealSpecs, line, parseValue, personDealSpecs, 
 import { fieldId } from "./record-fields.ts";
 import { withChange } from "./return-to.ts";
 import { MORNING, snoozePresets } from "./snooze.ts";
-import { addTaskForm, BLOCKED_REASON_MAX, quickSpecs, refusedQuickAdd, snoozeForms, statusAction, statusForm, type Subject, subjectHref, taskEditForm, taskEditSpecs, taskName, taskSpecs } from "./task-forms.ts";
+import { addTaskForm, BLOCKED_REASON_MAX, quickSpecs, reasonFieldId, REASON_LENGTH_ERROR, refusedQuickAdd, snoozeForms, statusAction, STATUS_CHOICE_ERROR, statusFieldId, statusForm, type Subject, subjectHref, taskEditForm, taskEditSpecs, taskName, taskSpecs } from "./task-forms.ts";
 
 const NOTHING_TO_SAVE = "Nothing to save: every field is as it was. Change a value, or cancel to go back.";
 
@@ -295,19 +295,23 @@ async function setStatus(ctx: ActionContext, id: string): Promise<ActionResult> 
   if (!home.found) return notFound(ctx);
   const posted = ctx.form.get("status") ?? "";
   const reason = ctx.form.get("blocked_reason") ?? "";
-  const refused = (message: string) =>
-    page(
+  const refused = (which: "status" | "reason", said?: string) => {
+    const message = said ?? (which === "status" ? STATUS_CHOICE_ERROR : REASON_LENGTH_ERROR);
+    const target = which === "status" ? statusFieldId(id) : reasonFieldId(id);
+    const state = which === "status" ? { status: posted, reason, statusError: message } : { status: posted, reason, reasonError: message };
+    return page(
       422,
       refusedFormPage(
         ctx,
         "The status wasn't set",
-        html`${errorSummary([{ id: `status-${id}`, message }])}<div class="card refused-form">${statusForm({ id, title: home.title, untrusted_fields: home.untrusted }, { csrf: ctx.csrf, here: home.back }, { status: posted, reason, error: message })}</div>`,
+        html`${errorSummary([{ id: target, message }])}<div class="card refused-form">${statusForm({ id, title: home.title, untrusted_fields: home.untrusted }, { csrf: ctx.csrf, here: home.back }, state)}</div>`,
         home.back,
         home.home,
       ),
     );
-  if (!isTaskStatus(posted)) return refused("Choose one of the five statuses.");
-  if (reason.length > BLOCKED_REASON_MAX) return refused(`Keep the reason to ${BLOCKED_REASON_MAX} characters or fewer.`);
+  };
+  if (!isTaskStatus(posted)) return refused("status");
+  if (posted === "blocked" && reason.length > BLOCKED_REASON_MAX) return refused("reason");
   try {
     const asked = ctx.form.get("subtasks");
     const subTasks = asked === "complete" || asked === "leave" ? asked : undefined;
@@ -319,7 +323,7 @@ async function setStatus(ctx: ActionContext, id: string): Promise<ActionResult> 
     const result = await setTaskStatus(asOwner(ctx, "set_task_status"), id, { status: posted, blockedReason, subTasks });
     return redirectBack(ctx, withChange(home.back, result.changeId));
   } catch (error) {
-    return refused(refusal(error, "task"));
+    return refused("status", refusal(error, "task"));
   }
 }
 

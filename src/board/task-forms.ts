@@ -55,20 +55,26 @@ ${postForm(
 export const statusAction = (id: string): string => `${taskPath(id)}/status`;
 export const BLOCKED_REASON_MAX = 500;
 
-/** Status and, while Blocked is chosen, its reason (hidden by board.css otherwise); posts in place like Done and Snooze. */
-export function statusForm(task: TaskRef, form: FormContext, state: { status: string; reason: string; error?: string }): Html {
-  const id = `status-${task.id}`;
+export const statusFieldId = (taskId: string): string => `status-${taskId}`;
+export const reasonFieldId = (taskId: string): string => `${statusFieldId(taskId)}-reason`;
+export const STATUS_CHOICE_ERROR = "Choose one of the five statuses.";
+export const REASON_LENGTH_ERROR = `Keep the reason to ${BLOCKED_REASON_MAX} characters or fewer.`;
+
+/** Status and, while Blocked is chosen, its reason (hidden by board.css otherwise); each error sits on its own field. Posts in place like Done and Snooze. */
+export function statusForm(task: TaskRef, form: FormContext, state: { status: string; reason: string; statusError?: string; reasonError?: string }): Html {
+  const id = statusFieldId(task.id);
+  const name = taskName(task);
   return postForm(
     "task-status-form",
     statusAction(task.id),
     form,
     html`<div class="task-status">
-${field({ id, name: "status", label: "Status", kind: "choice", value: state.status, options: TASK_STATUSES.map((key) => ({ value: key, label: TASK_STATUS_LABELS[key] })), error: state.error })}
+${field({ id, name: "status", label: "Status", kind: "choice", value: state.status, hiddenLabel: name, options: TASK_STATUSES.map((key) => ({ value: key, label: TASK_STATUS_LABELS[key] })), error: state.statusError })}
 <div class="task-status-reason">
-${field({ id: `${id}-reason`, name: "blocked_reason", label: "Blocked reason", kind: "text", value: state.reason, maxlength: BLOCKED_REASON_MAX, hint: "Only for Blocked." })}
+${field({ id: reasonFieldId(task.id), name: "blocked_reason", label: "Blocked reason", kind: "text", value: state.reason, hiddenLabel: name, maxlength: BLOCKED_REASON_MAX, hint: "Only for Blocked.", error: state.reasonError })}
 </div>
 </div>
-<button class="button button-small" type="submit">Set status${hiddenName(taskName(task))}</button>`,
+<button class="button button-small" type="submit">Set status${hiddenName(name)}</button>`,
     { novalidate: true, live: {} },
   );
 }

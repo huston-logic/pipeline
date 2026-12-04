@@ -238,7 +238,7 @@ async function namedRows(db: Db, input: ChangeInput, planned: ReadonlyMap<string
 const SHOWN_MAX = 300;
 
 /** One value as the owner reads it. */
-function shown(names: Names, table: ChangeTable, column: string, value: unknown): string {
+function shown(names: Names, table: ChangeTable, column: string, value: unknown, old = false): string {
   if (value === null || value === undefined || value === "") return NONE;
   if (DATE_COLUMNS.has(column) && value === names.now) return "now";
   if (DATE_COLUMNS.has(column) && typeof value === "string") {
@@ -252,18 +252,22 @@ function shown(names: Names, table: ChangeTable, column: string, value: unknown)
   if (table === "tasks" && column === "status" && isTaskStatus(value)) return TASK_STATUS_LABELS[value];
   if (table === "projects" && column === "status_key") return names.projectStatuses.get(String(value)) ?? String(value);
   if (typeof value === "boolean") return value ? "yes" : "no";
-  if (FULL_TEXT.has(`${table}.${column}`)) return String(value);
+  const key = `${table}.${column}`;
+  if (FULL_TEXT.has(key) || (!old && NEW_FULL_TEXT.has(key))) return String(value);
   return short(String(value), SHOWN_MAX);
 }
 
 /** The columns whose text the owner reads whole, line breaks kept: they are what a yes would write. */
 const FULL_TEXT = new Set(["tasks.description", "tasks.blocked_reason", "time_entries.notes"]);
 
-/** A value, or OUTSIDE when the row marks the column (or the custom field) as outside text. */
-function cell(names: Names, table: ChangeTable, row: Row, column: string, value: unknown, fieldKey?: string): string {
+/** Notes on a person, deal or project: a proposed value shows whole, but the old value being replaced is still cut (it can be long). */
+const NEW_FULL_TEXT = new Set(["contacts.notes", "deals.notes", "projects.notes"]);
+
+/** A value, or OUTSIDE when the row marks the column (or the custom field) as outside text. `old` is the value being replaced. */
+function cell(names: Names, table: ChangeTable, row: Row, column: string, value: unknown, fieldKey?: string, old = false): string {
   const outside = untrustedFields(row);
   if (outside.has(column) || (fieldKey !== undefined && (outside.has(fieldKey) || outside.has(`fields.${fieldKey}`)))) return OUTSIDE;
-  return shown(names, table, column, value);
+  return shown(names, table, column, value, old);
 }
 
 const statusText = (names: Names, row: Row) => names.statuses.both(String(row.person_status), (row.sub_status as string | null) ?? null);
@@ -329,7 +333,7 @@ async function updatedFields(names: Names, table: ChangeTable, id: string, befor
       out.push({ field: "for", from: (await forWhom(names, before)) ?? NONE, to: (await forWhom(names, after)) ?? NONE });
     } else {
       const field = LABELS[column] ?? columnLabel(column);
-      out.push({ field, from: cell(names, table, before, column, before[column]), to: cell(names, table, after, column, after[column]) });
+      out.push({ field, from: cell(names, table, before, column, before[column], undefined, true), to: cell(names, table, after, column, after[column]) });
     }
   }
   // Values the owner confirms as their own (no longer outside text) without changing them.

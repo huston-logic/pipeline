@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TaskRow } from "../../db/db.ts";
 import { createTestDb, type SqliteD1 } from "../../db/sqlite-d1.ts";
+import { exportTableCsv } from "../../http/export.ts";
 import { commitChange } from "../../services/change.ts";
 import { IMPORT_ACTOR } from "../change.ts";
 import { mapCsv, planRows } from "../engine.ts";
@@ -77,6 +78,56 @@ test("tasks: an unmatched row is skipped with a reason", async () => {
       ["Send the quote", "2026-11-30T08:00:00.000Z", null, "owner", ["title", "due_at"]],
       ["Ring Robin", "2026-11-30T17:30:00.000Z", null, "owner", ["title", "due_at"]],
       ["Card for Pat", null, "2026-11-20T08:00:00.000Z", "owner", ["title", "done_at"]],
+    ],
+  );
+});
+
+test("tasks: a status column is read through the status patch; anything else is skipped; a file without one keeps the done-date rule", async () => {
+  const db = await withRecords();
+  const csv = ["title,status,done_at", "A,In_Progress,", "B,blocked,", "C,sleeping,", "D,completed,2026-11-20", "E,,2026-11-21", "F,,", "G,not_started,2026-11-20"].join("\r\n");
+  const { ctx, plan: planned } = await plan(db, csv);
+  assert.deepEqual(planned.skipped, [{ line: 4, reason: "status isn't one of not_started, in_progress, blocked, archived, completed" }]);
+  const input = tasksModule.change(planned, ctx, NOW);
+  assert.ok(input);
+  await commitChange({ db, now: NOW, ...IMPORT_ACTOR }, input);
+  const added = (await tasks(db)).filter((task) => task.id !== "tk_onfile");
+  assert.deepEqual(
+    added.map((task) => [task.title, task.status, task.done_at]),
+    [
+      ["A", "in_progress", null],
+      ["B", "blocked", null],
+      ["D", "completed", "2026-11-20T08:00:00.000Z"],
+      ["E", "completed", "2026-11-21T08:00:00.000Z"],
+      ["F", "not_started", null],
+      ["G", "not_started", null],
+    ],
+  );
+});
+
+test("tasks: the board's export imports into a fresh copy with every status kept and no blocked reason", async () => {
+  const from = await createTestDb();
+  from.exec(`INSERT INTO tasks (id, title, status, done_at, blocked_reason, untrusted_fields) VALUES
+    ('tk_ns', 'Not started one', 'not_started', NULL, NULL, '[]'),
+    ('tk_ip', 'In progress one', 'in_progress', NULL, NULL, '[]'),
+    ('tk_bl', 'Blocked one', 'blocked', NULL, 'Waiting on the permit', '[]'),
+    ('tk_ar', 'Archived one', 'archived', '2026-11-18T10:00:00.000Z', NULL, '[]'),
+    ('tk_co', 'Completed one', 'completed', '2026-11-19T10:00:00.000Z', NULL, '[]')`);
+  const csv = await exportTableCsv(from, "tasks");
+  assert.match(csv, /Waiting on the permit/, "the export carries the reason");
+  const db = await createTestDb();
+  const { ctx, plan: planned } = await plan(db, csv);
+  assert.deepEqual(planned.skipped, []);
+  const input = tasksModule.change(planned, ctx, NOW);
+  assert.ok(input);
+  await commitChange({ db, now: NOW, ...IMPORT_ACTOR }, input);
+  assert.deepEqual(
+    (await tasks(db)).map((task) => [task.id, task.status, task.blocked_reason ?? null, task.done_at !== null]),
+    [
+      ["tk_ns", "not_started", null, false],
+      ["tk_ip", "in_progress", null, false],
+      ["tk_bl", "blocked", null, false],
+      ["tk_ar", "archived", null, true],
+      ["tk_co", "completed", null, true],
     ],
   );
 });
