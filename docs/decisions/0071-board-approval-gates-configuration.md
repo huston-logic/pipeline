@@ -65,6 +65,11 @@ steers every later chat), so the owner asked for them to wait on the board too.
   characters, odd spaces; the class `own-list.ts` refuses) as a token such as "[U+200B]". The stored text keeps them;
   chat is unchanged. Line breaks are stored as "\n", so a change of break kind alone is "Nothing to change".
 - Built in this order in run 16: the rulebook first (its own PR), then the pipeline's shape (stages, fields, statuses,
-  views), then work types, rates and campaign drafts. Until the later PRs merge, those still write at once.
+  views), then work types, rates and campaign drafts, each PR on its own.
+- A work type shows its rate in dollars and whether it is billable by default; a client rate is shown beside the work
+  type's own rate (set, changed or cleared). A campaign draft shows who it goes to (a status, a view, or every person
+  by name), its subject, button, first-name fallback, suggested send time and whole body; a changed body shows the
+  changed lines, like a rulebook document. Under board a draft the AI app writes has no review address until the owner
+  approves it, so its answer gives the board link; sending still needs the campaign's own Approve (0053).
 - Wording: server rule 5, the gated tools' descriptions, `propose_changes`' description, SPEC.md, ACCEPTANCE.md,
   UPDATING.md. The Pending page's hint is unchanged (still true; it names small changes and rules only).
