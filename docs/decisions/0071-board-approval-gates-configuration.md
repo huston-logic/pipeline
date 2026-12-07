@@ -28,6 +28,9 @@ steers every later chat), so the owner asked for them to wait on the board too.
   written row changes shows. A replaced rulebook document shows the lines that change, numbered, in order
   ("line 4, removes: ...", "line 4, adds: ..."; `src/services/line-diff.ts`); the reads guard holds the old text at
   the version shown, so the old text plus those lines is exactly what a yes writes. A new document shows whole.
+  A stage or status added, moved or archived shows the order before and after ("order A, B -> A, C, B";
+  `src/services/proposal-positioned-text.ts`), because the service renumbers its neighbours; a sub-status's order is
+  only within its own status. A field shows its type and each choice; a view its filters, sort, layout and columns.
 - An approved list applies exactly what was shown: apply plans again and refuses when a row moved since or when the
   list would read differently now (0044's guards, unchanged).
 

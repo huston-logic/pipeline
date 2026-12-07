@@ -403,3 +403,11 @@ the board the AI app can no longer apply or undo.
   `get_rulebook` still returns the old text; the AI app's `apply_changes` is refused with a link to `/pending`. In chat the
   same tool writes at once. The unit tests (`src/mcp/approval-config.test.ts`) cover the owner's Approve, Undo and a changed document.
 - Test: `51. "Make the voice document warmer." (approval on the board only)`
+
+## 52. Add a stage Demo booked after Call booked, with approval on the board only.
+- Tools: `add_stage` (`after`), `list_stages`, `apply_changes`, `propose_changes`.
+- Asserts: `add_stage` answers a proposal with a board link, `Stage "Demo booked"` and the new order; `list_stages` is
+  unchanged; the AI app's `apply_changes` is refused with a link to `/pending`; a list with two configuration changes is
+  refused ("goes in a list of its own"). In chat the same tool writes at once. The unit tests
+  (`src/mcp/approval-config.test.ts`) cover the owner's Approve and Undo for stages, statuses, fields and views.
+- Test: `52. "Add a stage Demo booked after Call booked." (approval on the board only)`
