@@ -682,6 +682,35 @@ test("a bad value is a 400 and nothing is stored", async () => {
   assert.deepEqual(await counts(db), before);
 });
 
+test("a blank kind (an empty select) is no kind", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, { ...goodBody, kind: "  " })).status, 201);
+  assert.equal((await one<DealRow>(db, "SELECT * FROM deals"))?.title, "Pat Example inquiry");
+  assert.equal((await one<{ data: string | null }>(db, "SELECT * FROM activities"))?.data, null);
+});
+
+test("a JSON number off by float noise is rounded to the cent; one really further off is a 400; -0 is 0", async () => {
+  const { db, env } = await setup();
+  const send = (email: string, value: string) =>
+    post(env, null, { raw: `{"name":"Pat Example","email":"${email}","message":"Hi","value":${value}}` });
+  assert.equal((await send("a@example.com", String(0.1 + 0.2))).status, 201);
+  assert.equal((await send("b@example.com", "19.990000000000002")).status, 201);
+  assert.equal((await send("c@example.com", "-0")).status, 201);
+  const rows = await db.prepare("SELECT contact_id, value FROM deals").all<{ value: number }>();
+  assert.deepEqual(rows.results.map((r) => r.value).sort((a, b) => a - b), [0, 0.3, 19.99]);
+  assert.ok(rows.results.every((r) => !Object.is(r.value, -0)));
+  assert.equal((await send("d@example.com", "1e-7")).status, 400);
+  assert.equal((await send("d@example.com", "12.345")).status, 400);
+});
+
+test("the same key with another kind and value is a repeat: one deal, the first", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, { ...goodBody, key: "pay_1", kind: "quote", value: 10 })).status, 201);
+  assert.equal((await post(env, { ...goodBody, key: "pay_1", kind: "booking", value: 20 })).status, 200);
+  const deals = await db.prepare("SELECT title, value FROM deals").all<{ title: string; value: number }>();
+  assert.deepEqual(deals.results, [{ title: "Pat Example quote request", value: 10 }]);
+});
+
 test("the value limits themselves are accepted", async () => {
   const { db, env } = await setup();
   assert.equal((await post(env, { ...goodBody, value: 0 })).status, 201);

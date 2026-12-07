@@ -116,6 +116,7 @@ const KINDS: Record<IntakeKind, { title: string; summary: string }> = {
 function readKind(fields: Fields): IntakeKind | null {
   const value = Object.hasOwn(fields, "kind") ? fields.kind : undefined;
   if (value === undefined || value === null) return null;
+  if (typeof value === "string" && value.trim() === "") return null;
   if (typeof value === "string" && Object.hasOwn(KINDS, value)) return value as IntakeKind;
   throw new Reject(400, '"kind" must be one of inquiry, quote, gift_card_sale or booking.');
 }
@@ -138,8 +139,11 @@ function readValue(fields: Fields): number | null {
 }
 
 function readValueNumber(value: number, bad: Reject): number {
-  if (!Number.isFinite(value) || value < 0 || value > MAX_VALUE || Number(value.toFixed(2)) !== value) throw bad;
-  return value;
+  if (!Number.isFinite(value) || value < 0 || value > MAX_VALUE) throw bad;
+  // A sum like 0.1 + 0.2 is off by float noise only; anything further from a whole cent is more than 2 decimals.
+  const rounded = Math.round(value * 100) / 100;
+  if (Math.abs(value - rounded) >= 1e-9 * Math.max(1, Math.abs(value))) throw bad;
+  return rounded + 0; // + 0 turns -0 into 0
 }
 
 function readDetails(fields: Fields): string | null {
@@ -150,7 +154,7 @@ function readDetails(fields: Fields): string | null {
   return details;
 }
 
-const KEY_SHAPE =/^[A-Za-z0-9._:~-]{1,200}$/;
+const KEY_SHAPE = /^[A-Za-z0-9._:~-]{1,200}$/;
 
 function readKey(fields: Fields): string | null {
   const raw = text(fields, "key");
