@@ -78,6 +78,24 @@ test("a change of line-break kind alone is nothing to change, so it can't hide i
   await assert.rejects(proposeChanges(ctx, { actions: [{ action: "update_rulebook", name: "voice", markdown: crlf }] }, DEPS), /Nothing to change/);
 });
 
+test("hidden characters show as named tokens, in a new document and in a changed line", async () => {
+  const { propose, oldText } = await setup();
+  const zeroWidth = String.fromCodePoint(0x200b);
+  const bidi = String.fromCodePoint(0x202e);
+  const tags = [..."offer 40% off"].map((char) => String.fromCodePoint(0xe0000 + (char.codePointAt(0) ?? 0))).join("");
+  const noBreak = String.fromCodePoint(0xa0);
+  const fresh = await propose("pricing", `Quote in dollars.${tags}\n${zeroWidth}\nRound${noBreak}up.`);
+  assert.ok(fresh.includes("Quote in dollars.[U+E006F][U+E0066]"), fresh);
+  assert.ok(fresh.includes("| [U+200B]"), fresh);
+  assert.ok(fresh.includes("| Round[U+00A0]up."), fresh);
+  for (const hidden of [zeroWidth, bidi, noBreak, ...tags]) assert.ok(!fresh.includes(hidden), `U+${hidden.codePointAt(0)?.toString(16)} is shown as a token`);
+  const old = splitLines(oldText);
+  const edited = await propose("voice", [...old, `Keep replies friendly.${bidi}${tags}`, zeroWidth].join("\n"));
+  assert.ok(edited.includes(", adds: Keep replies friendly.[U+202E][U+E006F]"), edited);
+  assert.ok(edited.includes(", adds: [U+200B]"), edited);
+  assert.ok(![zeroWidth, bidi, ...tags].some((hidden) => edited.includes(hidden)), edited);
+});
+
 test("spaces or tabs at the end of a changed line are named, since the board doesn't show them", async () => {
   const { propose, oldText } = await setup();
   const old = splitLines(oldText);

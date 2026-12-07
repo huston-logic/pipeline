@@ -54,7 +54,11 @@ steers every later chat), so the owner asked for them to wait on the board too.
   settings (timezone, business name, accent colour, turning time tracking, projects, campaigns or the Brief on or off,
   the campaign daily limit, the project facts, the postal address) still apply at once. The owner's call (STATUS).
 - `undo_change` by the AI stays refused under board (0060); imports keep their own board step (0039).
-- Whitespace at the end of a rulebook line is not visible in the list; a change that only adds or removes it shows as
-  the same text removed and added.
+- What the board can't draw is named in the list: spaces and tabs at the end of a changed line ("(ends with 2 spaces)"),
+  and every character that draws nothing, reorders text or looks like a plain space (zero-width, bidi overrides, tag
+  characters, odd spaces; the class `own-list.ts` refuses) as a token such as "[U+200B]". The stored text keeps them;
+  chat is unchanged. Line breaks are stored as "\n", so a change of break kind alone is "Nothing to change".
+- Built in this order in run 16: the rulebook first (its own PR), then the pipeline's shape (stages, fields, statuses,
+  views), then work types, rates and campaign drafts. Until the later PRs merge, those still write at once.
 - Wording: server rule 5, the gated tools' descriptions, `propose_changes`' description, SPEC.md, ACCEPTANCE.md,
   UPDATING.md. The Pending page's hint is unchanged (still true; it names small changes and rules only).

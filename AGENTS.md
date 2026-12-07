@@ -135,8 +135,8 @@ hooks and the commands are in `CLAUDE.md`.
   `propose_changes` does (`proposeResult`), unless the "AI edits" setting (`settings.ai_edits`, migration 0015;
   `update_settings` `aiEdits`: `review_first`, the default, or `apply_small`) is Apply small changes and the action is
   small (`isSmallAction`: a call or note logged on an existing person or deal, `complete_task`, `start_timer` on existing records, or `stop_timer` without a next-step date) and the owner approves in chat, which writes at once
-  and answers the service's line. Settings, stages, fields, statuses, views, the rulebook, imports and
-  `undo_change` always write at once (rules too, except under `board`, decision 0061). A new record tool goes in `RECORD_ACTIONS` and through `recordWrite`. `instructions.ts`
+  and answers the service's line. Settings, stages, fields, statuses, views, imports and
+  `undo_change` always write at once (rules and the rulebook too, except under `board`, decisions 0061 and 0071). A new record tool goes in `RECORD_ACTIONS` and through `recordWrite`. `instructions.ts`
   holds the server instructions (rule 7: record edits need the owner's yes). Adding a tool means adding its name to the tool-list tests (`src/mcp/server.test.ts`,
   `tests/e2e/mcp.test.ts`).
 - **MCP import** (decision 0039): `import_rows` keeps a sheet's rows (at most 500 a call, 60 columns) in a board

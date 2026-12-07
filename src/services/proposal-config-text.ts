@@ -15,16 +15,35 @@ export function rulebookItem(before: Row | null, after: Row): ConfigItem {
   const name = String(after.name);
   const record = `Rulebook "${name}"`;
   const shows = ["name", "markdown"];
-  if (before === null) return { item: { record, id: name, fields: [{ field: "text", to: String(after.markdown) }] }, shows };
+  if (before === null) return { item: { record, id: name, fields: [{ field: "text", to: namedHidden(String(after.markdown)) }] }, shows };
   const edits = lineDiff(splitLines(String(before.markdown)), splitLines(String(after.markdown)));
   const lines = edits.map((edit) => `  - line ${edit.line}, ${edit.kind}: ${edit.text === "" ? "(blank line)" : lineText(edit.text)}`);
   return { item: { record, id: name, fields: [], lines }, shows };
 }
 
-/** A line as the owner reads it. Spaces and tabs at its end don't show on the board, so they are named. */
+/**
+ * Characters that draw nothing, reorder text or look like a plain space: format and control characters (zero-width,
+ * bidi overrides, tag characters that can spell out a hidden sentence), private-use and unassigned code points,
+ * default-ignorable ones and odd spaces (the class `own-list.ts` refuses). Tab and line breaks are kept.
+ */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}\p{Z}]/gu;
+const BRAILLE_BLANK = String.fromCodePoint(0x2800);
+
+/**
+ * The text with each hidden character written as a visible token, "[U+200B]", so what the owner reads on the board is
+ * all that a yes writes. The stored document keeps the characters; this is only how the list shows them.
+ */
+export function namedHidden(text: string): string {
+  return text.replace(HIDDEN, (char) => (char === " " || char === "\t" || char === "\n" ? char : token(char))).split(BRAILLE_BLANK).join(token(BRAILLE_BLANK));
+}
+
+const token = (char: string) => `[U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`;
+
+/** A line as the owner reads it: hidden characters named, and spaces and tabs at its end (the board doesn't show them). */
 function lineText(text: string): string {
-  const visible = text.trimEnd();
-  const end = text.slice(visible.length);
+  const named = namedHidden(text);
+  const visible = named.trimEnd();
+  const end = named.slice(visible.length);
   if (end === "") return visible;
   const what = /^ +$/.test(end) ? `${end.length} ${end.length === 1 ? "space" : "spaces"}` : `${end.length} spaces or tabs`;
   return visible === "" ? `(blank line with ${what})` : `${visible} (ends with ${what})`;
