@@ -113,7 +113,7 @@ test("a renamed stage shows the new name, and a rule whose description names it 
   await db.prepare("UPDATE rules SET description = ? WHERE id = 'ru_seed02'").bind(describeRule(params, "Call done")).run();
   const text = await propose({ action: "update_stage", stage: "call_done", label: "Call finished" });
   const lines = itemLines(text);
-  assert.equal(lines[1], '- Stage "Call done": label Call done -> Call finished');
+  assert.equal(lines[1], '- Stage "Call done": label "Call done" -> "Call finished"');
   assert.ok(lines.some((line) => line.startsWith("- Rule ru_seed02")), text);
   assert.ok(lines.every((line) => !line.includes("order ")), text);
 });
@@ -143,7 +143,7 @@ test("project statuses show kind, rename, order and archive in plain words", asy
   ]);
   assert.deepEqual(itemLines(await propose({ action: "update_project_status", key: "on_hold", label: "Paused", kind: "closed", position: 1 })), [
     "Update",
-    '- Project status "On hold": label On hold -> Paused; kind open -> closed; order Active, On hold, Done -> Paused, Active, Done',
+    '- Project status "On hold": label "On hold" -> "Paused"; kind open -> closed; order Active, On hold, Done -> Paused, Active, Done',
   ]);
   assert.deepEqual(itemLines(await propose({ action: "archive_project_status", key: "on_hold" })), [
     "Update",
@@ -205,7 +205,7 @@ test("a person status added shows its sub-status field and the new order", async
   const text = await propose({ action: "add_person_status", label: "Supplier", subLabel: "Supplier type", position: 2 });
   assert.deepEqual(itemLines(text), [
     "Add",
-    `- Person status "Supplier": sub-status field Supplier type; order ${STATUSES} -> Lead, Supplier, Contact, Partner`,
+    `- Person status "Supplier": sub-status field "Supplier type"; order ${STATUSES} -> Lead, Supplier, Contact, Partner`,
   ]);
 });
 
@@ -215,14 +215,14 @@ test("a person status nobody has, renamed and archived, shows each change", asyn
   const text = await propose({ action: "update_person_status", status: "supplier", label: "Vendor", subLabel: "Vendor type", archived: true });
   assert.deepEqual(itemLines(text), [
     "Update",
-    `- Person status "Supplier": label Supplier -> Vendor; sub-status field Sub-status -> Vendor type; archive; order ${STATUSES}, Supplier -> ${STATUSES}`,
+    `- Person status "Supplier": label "Supplier" -> "Vendor"; sub-status field "Sub-status" -> "Vendor type"; archive; order ${STATUSES}, Supplier -> ${STATUSES}`,
   ]);
 });
 
 test("a sub-status is named with its status and shows that status's order only", async () => {
   const { propose } = await setupStages();
   const text = await propose({ action: "add_sub_status", status: "partner", label: "Wholesale" });
-  assert.deepEqual(itemLines(text), ["Add", '- Sub-status "Wholesale" of Partner: order (none) -> Wholesale']);
+  assert.deepEqual(itemLines(text), ["Add", '- Sub-status "Wholesale" of "Partner": order (none) -> Wholesale']);
 });
 
 test("a sub-status moved shows the order inside its own status", async () => {
@@ -230,7 +230,7 @@ test("a sub-status moved shows the order inside its own status", async () => {
   const text = await propose({ action: "update_sub_status", status: "lead", subStatus: "bad", position: 1 });
   assert.deepEqual(itemLines(text), [
     "Update",
-    '- Sub-status "Bad lead" of Lead: order New, Contacted, Not now, Not a fit, Bad lead -> Bad lead, New, Contacted, Not now, Not a fit',
+    '- Sub-status "Bad lead" of "Lead": order New, Contacted, Not now, Not a fit, Bad lead -> Bad lead, New, Contacted, Not now, Not a fit',
   ]);
 });
 
@@ -255,7 +255,7 @@ test("choices added to a field, a rename and an archive show before and after", 
   ]);
   assert.deepEqual(itemLines(await propose({ action: "update_field", field: "fd_size", label: "Deal size", archived: true })), [
     "Update",
-    '- Field "Size" on deals: label Size -> Deal size; archive',
+    '- Field "Size" on deals: label "Size" -> "Deal size"; archive',
   ]);
 });
 
@@ -322,7 +322,7 @@ test("a people view added shows its filters, sort, layout, columns and place in 
   });
   assert.deepEqual(itemLines(text), [
     "Add",
-    '- View "Referrals" (people): filters person status Partner, source referral; sort newest first; layout table; columns Name, Email, Tier; order Partners, Allies -> Referrals, Partners, Allies',
+    '- View "Referrals" (people): filters person status Partner, source "referral"; sort newest first; layout table; columns Name, Email, Tier; order Partners, Allies -> Referrals, Partners, Allies',
   ]);
 });
 
@@ -332,7 +332,7 @@ test("a view with no filters says so, and a view renamed and moved shows each ch
   assert.ok(itemLines(await propose({ action: "add_view", name: "Everyone", module: "people" }))[1]?.includes("filters (none);"));
   assert.deepEqual(itemLines(await propose({ action: "update_view", view: "Allies", name: "Friends", position: 1, filters: { source: "referral" }, sort: "business", direction: "desc" })), [
     "Update",
-    '- View "Allies" (people): name Allies -> Friends; filters (none) -> source referral; sort by name, A to Z -> by account, Z to A; order Partners, Allies -> Friends, Partners',
+    '- View "Allies" (people): name "Allies" -> "Friends"; filters (none) -> source "referral"; sort by name, A to Z -> by account, Z to A; order Partners, Allies -> Friends, Partners',
   ]);
 });
 
@@ -350,6 +350,22 @@ test("a view name or search text with a hidden character is shown with the chara
   const { propose } = await setupStages();
   const text = await propose({ action: "add_view", name: `Par${String.fromCodePoint(0x200b)}tners`, module: "people", filters: { q: `a${String.fromCodePoint(0x202e)}b` } });
   assert.ok(text.includes('View "Par[U+200B]tners"') && text.includes("a[U+202E]b"), text);
+});
+
+test("a view's search text is shown whole and quoted, so a long one or one with a quote can't hide or fake a filter", async () => {
+  const { propose } = await setupStages();
+  const long = `${"a".repeat(60)}${"z".repeat(40)}`;
+  assert.ok(itemLines(await propose({ action: "add_view", name: "Long", module: "people", filters: { q: long } }))[1]?.includes(`search "${long}";`));
+  const sneaky = itemLines(await propose({ action: "add_view", name: "Sneaky", module: "people", filters: { q: 'x", stage Won' } }));
+  assert.ok(sneaky[1]?.includes('filters search "x\\", stage Won";'), sneaky.join("\n"));
+  const nbsp = itemLines(await propose({ action: "add_view", name: "Spaced", module: "people", filters: { source: `trade${String.fromCodePoint(0xa0)}show` } }));
+  assert.ok(nbsp[1]?.includes('source "trade[U+00A0]show"'), nbsp.join("\n"));
+});
+
+test("a label with a separator in it reads as one quoted value", async () => {
+  const { propose } = await setupStages();
+  const lines = itemLines(await propose({ action: "update_stage", stage: "call_done", label: "Demo; kind won" }));
+  assert.ok(lines[1]?.startsWith('- Stage "Call done": label "Call done" -> "Demo; kind won"'), lines.join("\n"));
 });
 
 test("a projects view is refused while projects are off, before it is proposed", async () => {

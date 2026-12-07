@@ -7,7 +7,7 @@ import type { ViewModule } from "../db/db.ts";
 import type { ChangeInput, ChangeTable, Row, RowChange } from "./change.ts";
 import { changedColumns } from "./change.ts";
 import { personStatusRows, projectStatusRows, type Reader, readerOf, stageRows, subStatusRows } from "./memo.ts";
-import { keyFields, namedHidden } from "./proposal-config-text.ts";
+import { keyFields, namedHidden, quotedText } from "./proposal-config-text.ts";
 import type { Item } from "./proposal-text.ts";
 import { parseColumns, parseFilters, parseSort } from "./view-spec.ts";
 import { columnWords, filterLabels, filterWords, sortLine, viewRows } from "./views.ts";
@@ -17,6 +17,8 @@ interface Extra {
   column: string;
   field: string;
   words?: Record<string, string>;
+  /** Free text, shown quoted (`quotedText`); "(none)" when empty. */
+  quoted?: boolean;
 }
 
 /** How a row's column reads in words, for the columns whose stored text is not the words (a view's filters). */
@@ -61,7 +63,7 @@ const SPECS: readonly PositionedSpec[] = [
     table: "person_statuses",
     noun: "Person status",
     idOf: (row) => String(row.key),
-    extras: [{ column: "sub_label", field: "sub-status field" }],
+    extras: [{ column: "sub_label", field: "sub-status field", quoted: true }],
     quiet: ["key", "locked"],
     keyed: true,
   },
@@ -91,7 +93,7 @@ const SPECS: readonly PositionedSpec[] = [
       const labels = await filterLabels(readerOf(src).db);
       const moduleOf = (row: Row) => String(row.module) as ViewModule;
       return {
-        filters: (row) => filterWords(moduleOf(row), parseFilters(String(row.filters)), labels).join(", ") || "(none)",
+        filters: (row) => filterWords(moduleOf(row), parseFilters(String(row.filters)), labels, quotedText).join(", ") || "(none)",
         sort: (row) => sortLine(parseSort(moduleOf(row), String(row.sort))),
         columns: (row) => columnWords(moduleOf(row), parseColumns(moduleOf(row), String(row.columns)), labels).join(", "),
       };
@@ -108,6 +110,7 @@ export interface PositionedItem {
 }
 
 const nameOf = (spec: PositionedSpec, row: Row) => namedHidden(String(row[spec.nameColumn ?? "label"]));
+const quotedName = (spec: PositionedSpec, row: Row) => quotedText(String(row[spec.nameColumn ?? "label"]));
 
 const livePlaces = (rows: Iterable<Row>): Row[] =>
   [...rows].filter((row) => row.archived === 0).sort((a, b) => Number(a.position) - Number(b.position));
@@ -123,11 +126,11 @@ async function wholeTable(src: Reader, table: ChangeTable): Promise<Row[]> {
 
 /** `Sub-status "Wholesale" of Supplier`: a sub-status is named with its status; `View "Partners" (people)`: a view with its module. */
 async function recordOf(src: Reader, spec: PositionedSpec, row: Row): Promise<string> {
-  const own = `${spec.noun} "${nameOf(spec, row)}"`;
+  const own = `${spec.noun} ${quotedName(spec, row)}`;
   if (spec.table === "views") return `${own} (${String(row.module)})`;
   if (spec.table !== "person_substatuses") return own;
   const parent = (await personStatusRows(src)).find((status) => status.key === row.status_key);
-  return parent === undefined ? own : `${own} of ${namedHidden(parent.label)}`;
+  return parent === undefined ? own : `${own} of ${quotedText(parent.label)}`;
 }
 
 function itemOf(
@@ -144,13 +147,17 @@ function itemOf(
   const nameColumn = spec.nameColumn ?? "label";
   const columns = [nameColumn, "archived", ...spec.extras.map((extra) => extra.column)];
   const changed = before === null ? columns : changedColumns(before, after).filter((column) => columns.includes(column));
-  const word = (extra: Extra, row: Row) => readers[extra.column]?.(row) ?? namedHidden(extra.words?.[String(row[extra.column])] ?? String(row[extra.column]));
+  const word = (extra: Extra, row: Row) => {
+    const value = row[extra.column];
+    if (extra.quoted === true) return value === null || value === undefined || value === "" ? "(none)" : quotedText(String(value));
+    return readers[extra.column]?.(row) ?? namedHidden(extra.words?.[String(value)] ?? String(value));
+  };
   const fields: Item["fields"] = [];
   if (before === null) {
     for (const extra of spec.extras) fields.push({ field: extra.field, to: namedHidden(word(extra, after)) });
     if (spec.keyed === true) fields.push(...keyFields(after));
   } else {
-    if (changed.includes(nameColumn)) fields.push({ field: nameColumn === "label" ? "label" : "name", from: nameOf(spec, before), to: nameOf(spec, after) });
+    if (changed.includes(nameColumn)) fields.push({ field: nameColumn === "label" ? "label" : "name", from: quotedName(spec, before), to: quotedName(spec, after) });
     for (const extra of spec.extras) {
       if (changed.includes(extra.column)) fields.push({ field: extra.field, from: namedHidden(word(extra, before)), to: namedHidden(word(extra, after)) });
     }

@@ -224,7 +224,7 @@ test("on the board only update_person_status proposes and the owner's Approve wr
   await ok(c, "update_settings", { approveIn: "board" });
   const audits = await count("audit_log");
   const answer = await okText(c, "update_person_status", { status: "partner", label: "Allies" });
-  assert.match(answer.headline, /Update\n- Person status "Partner": label Partner -> Allies/);
+  assert.match(answer.headline, /Update\n- Person status "Partner": label "Partner" -> "Allies"/);
   assert.equal(await db.prepare("SELECT label FROM person_statuses WHERE key = 'partner'").first<string>("label"), "Partner");
   assert.equal(await count("audit_log"), audits);
   await applyChanges(owner(db), (answer.data as { proposal: string }).proposal, { extraOwnerEmails: [] });
@@ -235,8 +235,8 @@ test("on the board only update_person_status proposes and the owner's Approve wr
 test("on the board only add_sub_status and update_sub_status propose", async () => {
   const { c } = await setup();
   await ok(c, "update_settings", { approveIn: "board" });
-  assert.match((await okText(c, "add_sub_status", { status: "partner", label: "Wholesale" })).headline, /Add\n- Sub-status "Wholesale" of Partner/);
-  assert.match((await okText(c, "update_sub_status", { status: "lead", subStatus: "bad", label: "Spam" })).headline, /Update\n- Sub-status "Bad lead" of Lead: label Bad lead -> Spam/);
+  assert.match((await okText(c, "add_sub_status", { status: "partner", label: "Wholesale" })).headline, /Add\n- Sub-status "Wholesale" of "Partner"/);
+  assert.match((await okText(c, "update_sub_status", { status: "lead", subStatus: "bad", label: "Spam" })).headline, /Update\n- Sub-status "Bad lead" of "Lead": label "Bad lead" -> "Spam"/);
 });
 
 test("in chat every other configuration tool writes at once as it always did", async () => {
@@ -299,7 +299,7 @@ test("on the board only update_view and archive_view propose, and a view renamed
   const viewId = (added.data as { viewId: string }).viewId;
   await ok(c, "update_settings", { approveIn: "board" });
   const rename = await okText(c, "update_view", { view: viewId, name: "Allies" });
-  assert.match(rename.headline, /Update\n- View "Partners" \(people\): name Partners -> Allies/);
+  assert.match(rename.headline, /Update\n- View "Partners" \(people\): name "Partners" -> "Allies"/);
   const archive = await okText(c, "archive_view", { view: viewId });
   assert.match(archive.headline, /Update\n- View "Partners" \(people\): archive; order Partners -> \(none\)/);
   assert.deepEqual(await viewNames(db), ["Partners"]);

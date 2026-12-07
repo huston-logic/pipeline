@@ -42,12 +42,12 @@ const FIELD_PLACES: Record<string, string> = { contact: "people", deal: "deals",
 const choiceList = (row: Row): string => {
   if (row.choices === null || row.choices === undefined) return "";
   const parsed: unknown = JSON.parse(String(row.choices));
-  return Array.isArray(parsed) ? parsed.map((choice) => JSON.stringify(namedHidden(String(choice)))).join(", ") : "";
+  return Array.isArray(parsed) ? parsed.map((choice) => quotedText(String(choice))).join(", ") : "";
 };
 
 /** A custom field: its type and every choice in order when added; a rename, the choices before and after, archive when updated. */
 export function fieldItem(before: Row | null, after: Row): ConfigItem {
-  const record = `Field "${namedHidden(String((before ?? after).label))}" on ${FIELD_PLACES[String(after.entity)] ?? String(after.entity)}`;
+  const record = `Field ${quotedText(String((before ?? after).label))} on ${FIELD_PLACES[String(after.entity)] ?? String(after.entity)}`;
   const id = String(after.id);
   const fields: Item["fields"] = [];
   if (before === null) {
@@ -59,7 +59,7 @@ export function fieldItem(before: Row | null, after: Row): ConfigItem {
   }
   const shows: string[] = [];
   if (before.label !== after.label) {
-    fields.push({ field: "label", from: namedHidden(String(before.label)), to: namedHidden(String(after.label)) });
+    fields.push({ field: "label", from: quotedText(String(before.label)), to: quotedText(String(after.label)) });
     shows.push("label");
   }
   if (before.choices !== after.choices) {
@@ -88,6 +88,12 @@ const BRAILLE_BLANK = String.fromCodePoint(0x2800);
 export function namedHidden(text: string): string {
   return text.replace(HIDDEN, (char) => (char === " " || char === "\t" || char === "\n" ? char : token(char))).split(BRAILLE_BLANK).join(token(BRAILLE_BLANK));
 }
+
+/**
+ * Free text as one quoted value ("Demo; kind won"), quotes and backslashes inside escaped, so text the AI chose can't
+ * read as a second field, a second filter or the end of the value.
+ */
+export const quotedText = (text: string): string => JSON.stringify(namedHidden(text));
 
 const token = (char: string) => `[U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`;
 
