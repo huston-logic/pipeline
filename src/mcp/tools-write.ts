@@ -2,8 +2,8 @@
 // the service's one-line summary, which ends with "(change chg_...)", then the new ids as JSON. The record tools
 // (contacts, leads, deals, activities, tasks) go through recordWrite instead (decision 0045): they answer a proposal for
 // the owner to approve, unless the owner chose Apply small changes, approves in chat and the change is small. The rule
-// tools and update_rulebook go through configWrite: they write at once in chat and propose while the owner approves on
-// the board only (decisions 0061, 0071).
+// tools and the configuration tools here (update_rulebook, stages, statuses, sub-statuses, fields) go through
+// configWrite: they write at once in chat and propose while the owner approves on the board only (decisions 0061, 0071).
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { parseOwnerEmailsVar } from "../auth/owners.ts";

@@ -1,6 +1,7 @@
 // Campaign tools (decision 0053). The AI app can read campaigns and save drafts, nothing more: no tool approves,
 // schedules, sends, pauses or cancels one, because the owner reviews each on the board and taps Approve. The two draft
-// tools write at once (a draft sends nothing) as the `ai` actor, outside propose_changes. Reads give ids, labels and
+// tools write at once in chat (a draft sends nothing) as the `ai` actor, and propose while the owner approves on the
+// board only (configWrite, decision 0071). Reads give ids, labels and
 // counts, never an email address or an unsubscribe token. Every tool refuses while campaigns are off.
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
@@ -8,11 +9,14 @@ import { parseAudience, resolveAudience } from "../campaigns/audience.ts";
 import { addCampaignDraft, loadCampaign, updateCampaignDraft } from "../campaigns/drafts.ts";
 import type { CampaignRow, Db } from "../db/db.ts";
 import { settingsRow } from "../services/memo.ts";
+import { addCampaignDraftInput, updateCampaignDraftInput } from "../services/record-inputs.ts";
 import { requireCampaigns } from "../services/settings.ts";
 import { formatLocal } from "../time.ts";
 import { toolResult } from "./format.ts";
-import { orNull, shortText } from "./schemas.ts";
+import { configWrite } from "./record-write.ts";
+import { shortText } from "./schemas.ts";
 import { aiCtx, registerTool, type ToolDeps } from "./tool.ts";
+import { BOARD_PROPOSES } from "./tools-write.ts";
 
 const STATUSES = ["draft", "scheduled", "sending", "paused", "sent", "cancelled"] as const;
 const PREVIEW_PEOPLE = 25;
@@ -22,26 +26,7 @@ const reviewUrl = ({ origin }: ToolDeps, id: string) => `${origin ?? ""}/campaig
 
 const NOT_SENT =
   "This only saves a draft: nothing is sent, scheduled or approved. The owner reviews it on the board and taps Approve; " +
-  "give them the review_url.";
-
-const audience = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("status"), status: shortText("A person status key, for example partner (list_person_statuses).") }),
-  z.strictObject({ kind: z.literal("view"), view: shortText("The id (vw_...) of a saved view of people (list_views).") }),
-  z.strictObject({
-    kind: z.literal("people"),
-    people: z.array(shortText("A person's id (ct_...).")).min(1).max(500).describe("1 to 500 people, by id."),
-  }),
-]).describe("Who gets it: a person status, a saved view of people, or a list of people.");
-
-const draftFields = {
-  name: shortText("The campaign's name, one line (up to 100 characters). Only the owner sees it."),
-  subject: shortText("The email subject, one line, up to 150 characters. May use {{first_name}}."),
-  body: z.string().min(1).max(20_000).describe("The email, plain text, up to 20,000 characters. Blank lines make paragraphs. May use {{first_name}}."),
-  buttonLabel: shortText("The button's label (up to 40 characters). Needs buttonUrl too."),
-  buttonUrl: shortText("The button's full https:// address. Needs buttonLabel too."),
-  firstNameFallback: shortText("Used for {{first_name}} when a person has no first name (up to 40 characters; the default is \"there\")."),
-  suggestedSendAt: shortText("When you suggest it goes out, in the owner's timezone, in the future (YYYY-MM-DDTHH:mm). Only a suggestion: the owner picks the time."),
-};
+  "give them the review_url (while they approve on the board only, the board link from the answer instead).";
 
 async function recipientCounts(db: Db, ids: string[]): Promise<Map<string, { recipients: Record<string, number>; skipped_by_reason: Record<string, number> }>> {
   const counts = new Map<string, { recipients: Record<string, number>; skipped_by_reason: Record<string, number> }>();
@@ -191,21 +176,13 @@ export function registerCampaignTools(server: McpServer, deps: ToolDeps): void {
       kind: "write",
       description:
         "Saves a campaign email as a draft, only when the owner asks, in the rulebook's voice. " + NOT_SENT +
-        " Dates and times are in the owner's timezone.",
-      input: z.strictObject({
-        name: draftFields.name,
-        recipients: audience,
-        subject: draftFields.subject,
-        body: draftFields.body,
-        buttonLabel: draftFields.buttonLabel.optional(),
-        buttonUrl: draftFields.buttonUrl.optional(),
-        firstNameFallback: draftFields.firstNameFallback.optional(),
-        suggestedSendAt: draftFields.suggestedSendAt.optional(),
-      }),
-      async run(args, deps) {
-        const result = await addCampaignDraft(aiCtx(deps, "add_campaign_draft"), args);
-        return toolResult(result.summary, { changeId: result.changeId, campaignId: result.campaignId, review_url: reviewUrl(deps, result.campaignId) });
-      },
+        ` Dates and times are in the owner's timezone. ${BOARD_PROPOSES}`,
+      input: addCampaignDraftInput,
+      run: (args, deps) =>
+        configWrite(deps, { action: "add_campaign_draft", ...args }, async () => {
+          const result = await addCampaignDraft(aiCtx(deps, "add_campaign_draft"), args);
+          return toolResult(result.summary, { changeId: result.changeId, campaignId: result.campaignId, review_url: reviewUrl(deps, result.campaignId) });
+        }),
     },
     deps,
   );
@@ -219,22 +196,13 @@ export function registerCampaignTools(server: McpServer, deps: ToolDeps): void {
       destructive: true,
       description:
         "Changes a campaign draft (only a draft can be changed), only when the owner asks. Give only what changes; null " +
-        "clears the button or the suggested send time. " + NOT_SENT,
-      input: z.strictObject({
-        id: shortText("The draft's id, cp_... (list_campaigns)."),
-        name: draftFields.name.optional(),
-        recipients: audience.optional(),
-        subject: draftFields.subject.optional(),
-        body: draftFields.body.optional(),
-        buttonLabel: orNull(draftFields.buttonLabel).optional(),
-        buttonUrl: orNull(draftFields.buttonUrl).optional(),
-        firstNameFallback: draftFields.firstNameFallback.optional(),
-        suggestedSendAt: orNull(draftFields.suggestedSendAt).optional(),
-      }),
-      async run({ id, ...patch }, deps) {
-        const result = await updateCampaignDraft(aiCtx(deps, "update_campaign_draft"), id, patch);
-        return toolResult(result.summary, { changeId: result.changeId, campaignId: result.campaignId, review_url: reviewUrl(deps, result.campaignId) });
-      },
+        `clears the button or the suggested send time. ${NOT_SENT} ${BOARD_PROPOSES}`,
+      input: updateCampaignDraftInput,
+      run: ({ id, ...patch }, deps) =>
+        configWrite(deps, { action: "update_campaign_draft", id, ...patch }, async () => {
+          const result = await updateCampaignDraft(aiCtx(deps, "update_campaign_draft"), id, patch);
+          return toolResult(result.summary, { changeId: result.changeId, campaignId: result.campaignId, review_url: reviewUrl(deps, result.campaignId) });
+        }),
     },
     deps,
   );

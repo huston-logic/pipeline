@@ -1,12 +1,21 @@
 // Time tools (decision 0049). The four record ones (start_timer, stop_timer, add_time_entry, update_time_entry) go
 // through recordWrite like every record tool: a proposal under Review first, applied at once under Apply small for a
 // start, and a stop with no next step. Work types and client rates are configuration (server rule 5: only when the
-// owner asks) and write at once. list_time and list_work_types are reads. Every one refuses while time tracking is off.
+// owner asks): they write at once in chat and propose while the owner approves on the board only (decision 0071). list_time and list_work_types are reads. Every one refuses while time tracking is off.
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { UserError } from "../services/errors.ts";
 import { ownerTimezone } from "../services/lookup.ts";
-import { addTimeEntryInput, cancelTimerInput, startTimerInput, stopTimerInput, updateTimeEntryInput } from "../services/record-inputs.ts";
+import {
+  addTimeEntryInput,
+  addWorkTypeInput,
+  cancelTimerInput,
+  setClientRateInput,
+  startTimerInput,
+  stopTimerInput,
+  updateTimeEntryInput,
+  updateWorkTypeInput,
+} from "../services/record-inputs.ts";
 import { requireTimeTracking } from "../services/settings.ts";
 import { formatDuration, formatMoney } from "../services/time-format.ts";
 import { runningTimer } from "../services/time-entries.ts";
@@ -14,10 +23,10 @@ import { checkPeriod, entryViews, listTime, type Period, PERIOD_NAMES, type Peri
 import { addWorkType, listWorkTypes, setClientRate, updateWorkType } from "../services/work-types.ts";
 import { addDays, formatLocal, zonedToUtc } from "../time.ts";
 import { toolResult } from "./format.ts";
-import { recordWrite } from "./record-write.ts";
-import { orNull, shortText } from "./schemas.ts";
+import { configWrite, recordWrite } from "./record-write.ts";
+import { shortText } from "./schemas.ts";
 import { aiCtx, registerTool, type ToolDeps } from "./tool.ts";
-import { PROPOSES } from "./tools-write.ts";
+import { BOARD_PROPOSES, PROPOSES } from "./tools-write.ts";
 
 /** At most this many entries come back; the totals always cover the whole period. */
 const ENTRIES_MAX = 200;
@@ -33,8 +42,6 @@ const PERIOD_WORDS: Record<PeriodName, string> = {
 const localDay = (date: string, tz: string) => formatLocal(zonedToUtc(`${date}T12:00`, tz), tz).split(",")[0] ?? date;
 
 const date = (what: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe(`${what}, YYYY-MM-DD in the owner's timezone.`);
-
-const rate = (what: string) => z.number().min(0).max(100_000).describe(what);
 
 /** The period list_time reads: a named one (this week by default), or from and to. */
 function periodFrom(args: { period?: PeriodName; from?: string; to?: string }, now: Date, tz: string): { period: Period; words: string } {
@@ -210,16 +217,13 @@ export function registerTimeTools(server: McpServer, deps: ToolDeps): void {
       kind: "write",
       description:
         "Adds a kind of work the owner bills or tracks, for example Design, with an optional hourly rate and whether it " +
-        "is billable by default (true unless given). Names are unique. Only when the owner asks.",
-      input: z.strictObject({
-        name: shortText("The work type's name, for example \"Design\" (up to 60 characters)."),
-        hourlyRate: orNull(rate("Its hourly rate, 0 to 100,000, or null for none.")).optional(),
-        billableDefault: z.boolean().optional().describe("false when its time is usually not billed (the default is true)."),
-      }),
-      async run(args, deps) {
-        const result = await addWorkType(aiCtx(deps, "add_work_type"), args);
-        return toolResult(result.summary, { changeId: result.changeId, workTypeId: result.workTypeId });
-      },
+        `is billable by default (true unless given). Names are unique. Only when the owner asks. ${BOARD_PROPOSES}`,
+      input: addWorkTypeInput,
+      run: (args, deps) =>
+        configWrite(deps, { action: "add_work_type", ...args }, async () => {
+          const result = await addWorkType(aiCtx(deps, "add_work_type"), args);
+          return toolResult(result.summary, { changeId: result.changeId, workTypeId: result.workTypeId });
+        }),
     },
     deps,
   );
@@ -234,18 +238,13 @@ export function registerTimeTools(server: McpServer, deps: ToolDeps): void {
       idempotent: true,
       description:
         "Renames a work type, changes its hourly rate or billable default, or archives or restores it. A new rate is " +
-        "used from now on; time already saved keeps the rate it had. Only when the owner asks.",
-      input: z.strictObject({
-        workType: shortText("The work type: its name or id."),
-        name: shortText("The new name.").optional(),
-        hourlyRate: orNull(rate("The new hourly rate, or null for none.")).optional(),
-        billableDefault: z.boolean().optional().describe("Whether its time is billable by default."),
-        archived: z.boolean().optional().describe("true to archive it, false to bring it back."),
-      }),
-      async run({ workType, ...patch }, deps) {
-        const result = await updateWorkType(aiCtx(deps, "update_work_type"), workType, patch);
-        return toolResult(result.summary, { changeId: result.changeId, workTypeId: result.workTypeId });
-      },
+        `used from now on; time already saved keeps the rate it had. Only when the owner asks. ${BOARD_PROPOSES}`,
+      input: updateWorkTypeInput,
+      run: ({ workType, ...patch }, deps) =>
+        configWrite(deps, { action: "update_work_type", workType, ...patch }, async () => {
+          const result = await updateWorkType(aiCtx(deps, "update_work_type"), workType, patch);
+          return toolResult(result.summary, { changeId: result.changeId, workTypeId: result.workTypeId });
+        }),
     },
     deps,
   );
@@ -260,16 +259,13 @@ export function registerTimeTools(server: McpServer, deps: ToolDeps): void {
       idempotent: true,
       description:
         "Sets one person's own hourly rate for a work type, which beats the work type's rate for their time from now on; " +
-        "null clears it. Time already saved keeps its rate. Only when the owner asks.",
-      input: z.strictObject({
-        workType: shortText("The work type: its name or id."),
-        contact: shortText("The person: their id (ct_...) or exact name."),
-        hourlyRate: z.number().min(0).max(100_000).nullable().describe("Their hourly rate, or null to clear it."),
-      }),
-      async run(args, deps) {
-        const result = await setClientRate(aiCtx(deps, "set_client_rate"), args);
-        return toolResult(result.summary, { changeId: result.changeId });
-      },
+        `null clears it. Time already saved keeps its rate. Only when the owner asks. ${BOARD_PROPOSES}`,
+      input: setClientRateInput,
+      run: (args, deps) =>
+        configWrite(deps, { action: "set_client_rate", ...args }, async () => {
+          const result = await setClientRate(aiCtx(deps, "set_client_rate"), args);
+          return toolResult(result.summary, { changeId: result.changeId });
+        }),
     },
     deps,
   );

@@ -4,6 +4,7 @@ import type { Row } from "./change.ts";
 import { lineDiff, splitLines } from "./line-diff.ts";
 import type { Item } from "./proposal-text.ts";
 import { slugOf } from "./slug.ts";
+import { formatMoney } from "./time-format.ts";
 
 /** An item and the columns of its row that it shows. */
 export interface ConfigItem {
@@ -17,9 +18,12 @@ export function rulebookItem(before: Row | null, after: Row): ConfigItem {
   const record = `Rulebook "${name}"`;
   const shows = ["name", "markdown"];
   if (before === null) return { item: { record, id: name, fields: [{ field: "text", to: namedHidden(String(after.markdown)) }] }, shows };
-  const edits = lineDiff(splitLines(String(before.markdown)), splitLines(String(after.markdown)));
-  const lines = edits.map((edit) => `  - line ${edit.line}, ${edit.kind}: ${edit.text === "" ? "(blank line)" : lineText(edit.text)}`);
-  return { item: { record, id: name, fields: [], lines }, shows };
+  return { item: { record, id: name, fields: [], lines: changedLines(String(before.markdown), String(after.markdown)) }, shows };
+}
+
+/** Exactly the lines that change between two texts (`  - line 3, removes: ...`), hidden characters named. */
+export function changedLines(before: string, after: string): string[] {
+  return lineDiff(splitLines(before), splitLines(after)).map((edit) => `  - line ${edit.line}, ${edit.kind}: ${edit.text === "" ? "(blank line)" : lineText(edit.text)}`);
 }
 
 /**
@@ -73,6 +77,68 @@ export function fieldItem(before: Row | null, after: Row): ConfigItem {
   return { item: { record, id, fields }, shows };
 }
 
+const rateText = (rate: unknown): string => (typeof rate === "number" ? `${formatMoney(rate)}/h` : "no rate");
+
+const billingText = (row: Row): string => (row.billable_default === 1 ? "billable by default" : "not billable by default");
+
+/**
+ * A work type (decision 0071): added, its rate and whether it is billable by default; updated, only what changes. A
+ * restore also moves it to the last place (its position is always the end), which "bring back" says.
+ */
+export function workTypeItem(before: Row | null, after: Row): ConfigItem {
+  const record = `Work type ${quotedText(String((before ?? after).name))}`;
+  const id = String(after.id);
+  if (before === null) {
+    const fields: Item["fields"] = [after.hourly_rate === null ? { field: "", to: "no rate" } : { field: "rate", to: rateText(after.hourly_rate) }, { field: "", to: billingText(after) }];
+    return { item: { record, id, fields }, shows: ["name", "hourly_rate", "billable_default", "position", "archived"] };
+  }
+  const fields: Item["fields"] = [];
+  const shows: string[] = [];
+  if (before.name !== after.name) {
+    fields.push({ field: "name", from: quotedText(String(before.name)), to: quotedText(String(after.name)) });
+    shows.push("name");
+  }
+  if (before.hourly_rate !== after.hourly_rate) {
+    fields.push({ field: "rate", from: rateText(before.hourly_rate), to: rateText(after.hourly_rate) });
+    shows.push("hourly_rate");
+  }
+  if (before.billable_default !== after.billable_default) {
+    fields.push({ field: "", to: `${billingText(before)} -> ${billingText(after)}` });
+    shows.push("billable_default");
+  }
+  if (before.archived !== after.archived) {
+    fields.push({ field: "", to: after.archived === 1 ? "archive" : "bring back (goes last in the order)" });
+    shows.push("archived", "position");
+  }
+  return { item: { record, id, fields }, shows };
+}
+
+/**
+ * One person's own rate for a work type: set (with the work type's rate beside it), changed, or cleared (the row is
+ * archived). `who` is the person's safe label and `workType` the work type's row, found by the caller.
+ */
+export function clientRateItem(before: Row | null, after: Row, who: string, workType: { name: string; rate: number | null }): ConfigItem {
+  const record = `Client rate for ${who}, work type ${quotedText(workType.name)}`;
+  const id = String(after.id);
+  const own = rateText(after.hourly_rate);
+  const standard = workType.rate === null ? null : rateText(workType.rate);
+  if (before === null) {
+    const fields: Item["fields"] = [{ field: "", to: `set ${own} (${standard === null ? "the work type has no rate" : `the work type's rate is ${standard}`})` }];
+    return { item: { record, id, fields }, shows: ["work_type_id", "contact_id", "hourly_rate", "archived"] };
+  }
+  const shows: string[] = [];
+  const fields: Item["fields"] = [];
+  if (before.hourly_rate !== after.hourly_rate) {
+    fields.push({ field: "", to: `${rateText(before.hourly_rate)} -> ${own}` });
+    shows.push("hourly_rate");
+  }
+  if (before.archived !== after.archived) {
+    fields.push({ field: "", to: after.archived === 1 ? `clear (${standard === null ? "the work type has no rate" : `back to the work type's ${standard}`})` : "bring back" });
+    shows.push("archived");
+  }
+  return { item: { record, id, fields }, shows };
+}
+
 /**
  * Characters that draw nothing, reorder text or look like a plain space: format and control characters (zero-width,
  * bidi overrides, tag characters that can spell out a hidden sentence), private-use and unassigned code points,
@@ -94,6 +160,13 @@ export function namedHidden(text: string): string {
  * read as a second field, a second filter or the end of the value.
  */
 export const quotedText = (text: string): string => JSON.stringify(namedHidden(text));
+
+/**
+ * A person a configuration change points at, by id: `"Pat Example" (ct_…)`, since the id is what is stored and two people
+ * can share a name. `name` is labels.ts' contactName, which is already the id alone ("contact ct_…") for an outside name.
+ */
+export const personWithId = (id: string, name: string | undefined): string =>
+  name === undefined || name.includes(id) ? namedHidden(name ?? id) : `${quotedText(name)} (${namedHidden(id)})`;
 
 const token = (char: string) => `[U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`;
 

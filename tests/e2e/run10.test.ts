@@ -235,4 +235,15 @@ describe("the run 10 sentences", () => {
     });
     assert.match(second, /goes in a list of its own/);
   });
+
+  test('53. "Add a work type Drawings at 95 an hour." (approval on the board only)', async () => {
+    const names = async () => ((await ok(client, "list_work_types")).data as { workTypes: { name: string }[] }).workTypes.map((type) => type.name);
+    const old = await names();
+    const proposed = await okText(client, "add_work_type", { name: "Drawings", hourlyRate: 95 });
+    assert.match(proposed.headline, /Approve on the board: .*\/pending\./);
+    assert.match(proposed.headline, /Work type "Drawings": rate \$95\.00\/h; billable by default/);
+    assert.deepEqual(await names(), old, "nothing was written");
+    const { proposal } = proposed.data as { proposal: string };
+    assert.match(await fails(client, "apply_changes", { proposal }), /\/pending/);
+  });
 });

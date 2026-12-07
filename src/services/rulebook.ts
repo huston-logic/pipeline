@@ -4,6 +4,7 @@ import type { RulebookRow } from "../db/db.ts";
 import { getRulebook } from "../db/queries.ts";
 import { type ChangeResult, commitChange, type Ctx, updatedRow } from "./change.ts";
 import { UserError } from "./errors.ts";
+import { plainBreaks } from "./line-diff.ts";
 
 export { getRulebook };
 
@@ -31,7 +32,7 @@ function cleanName(name: string): string {
  */
 export async function updateRulebook(ctx: Ctx, name: string, text: string): Promise<ChangeResult> {
   const key = cleanName(name);
-  const markdown = text.replace(new RegExp("\\r\\n|[\\r\\v\\f\\u0085\\u2028\\u2029]", "g"), "\n");
+  const markdown = plainBreaks(text);
   if (markdown.trim() === "") {
     throw new UserError("A rulebook document's text can't be blank. Write the document, or leave it as it is.");
   }
