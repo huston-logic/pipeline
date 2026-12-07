@@ -205,7 +205,8 @@ hooks and the commands are in `CLAUDE.md`.
   accepted only under `board` and only alone in its list (`checkGatedActions`, `proposals.ts`), because configuration
   services read their own tables from the database, not the plan. Its list item is built in `proposal-config-text.ts`
   from the rows (a replaced rulebook document as the changed lines, `line-diff.ts`; a stage or status with its new
-  order, `proposal-positioned-text.ts`). A new gated tool goes in
+  order, `proposal-positioned-text.ts`; a campaign draft with its audience and changed body lines,
+  `proposal-campaign-text.ts`; a person always with their id, `personWithId`). A new gated tool goes in
   `CONFIG_ACTIONS`, through `configWrite`, with an item and coverage variants. `update_settings` is not gated.
 - **People and person status** (decisions 0022, 0023, 0040): every `contacts` row has a `person_status` (a
   `person_statuses` key: Lead, Contact, Partner and any the owner adds) and a `sub_status` (a `person_substatuses` key

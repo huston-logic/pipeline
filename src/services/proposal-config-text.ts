@@ -161,6 +161,13 @@ export function namedHidden(text: string): string {
  */
 export const quotedText = (text: string): string => JSON.stringify(namedHidden(text));
 
+/**
+ * A person a configuration change points at, by id: `"Pat Example" (ct_…)`, since the id is what is stored and two people
+ * can share a name. `name` is labels.ts' contactName, which is already the id alone ("contact ct_…") for an outside name.
+ */
+export const personWithId = (id: string, name: string | undefined): string =>
+  name === undefined || name.includes(id) ? namedHidden(name ?? id) : `${quotedText(name)} (${namedHidden(id)})`;
+
 const token = (char: string) => `[U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`;
 
 /** A line as the owner reads it: hidden characters named, and spaces and tabs at its end (the board doesn't show them). */

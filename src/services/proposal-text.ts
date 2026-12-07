@@ -12,7 +12,7 @@ import { capitalize, columnLabel, joinAnd, rowLabel, short } from "./describe.ts
 import { activityText, contactName, dealLabel, dealTitle, isTrusted, projectTitle, taskTitle, untrustedFields } from "./labels.ts";
 import { parseObject, stageLabels } from "./lookup.ts";
 import { audienceText, campaignItem } from "./proposal-campaign-text.ts";
-import { clientRateItem, fieldItem, rulebookItem, workTypeItem } from "./proposal-config-text.ts";
+import { clientRateItem, fieldItem, personWithId, rulebookItem, workTypeItem } from "./proposal-config-text.ts";
 import { isPositionedTable, positionedItems } from "./proposal-positioned-text.ts";
 import { describeRule, parseRuleParams } from "./rules.ts";
 import { fieldDefRows, memoWorkType, type Reader, readerOf } from "./memo.ts";
@@ -779,7 +779,7 @@ export async function shownList(src: Reader, input: ChangeInput, tz: string, now
     if (table === "client_rates") {
       const owner = await planned<ContactRow>(names, "contacts", String(after.contact_id));
       const workType = await workTypeRow(names, after.work_type_id);
-      const config = clientRateItem(before, after, owner ? contactName(owner) : String(after.contact_id), { name: workType?.name ?? String(after.work_type_id), rate: workType?.hourly_rate ?? null });
+      const config = clientRateItem(before, after, personWithId(String(after.contact_id), owner ? contactName(owner) : undefined), { name: workType?.name ?? String(after.work_type_id), rate: workType?.hourly_rate ?? null });
       show(names, table, id, config.shows);
       (before === null ? list.add : list.update).push(config.item);
       continue;

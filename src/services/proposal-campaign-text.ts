@@ -4,7 +4,7 @@
 import type { Row } from "./change.ts";
 import { contactName } from "./labels.ts";
 import { readerOf, type Reader } from "./memo.ts";
-import { changedLines, namedHidden, quotedText } from "./proposal-config-text.ts";
+import { changedLines, namedHidden, personWithId, quotedText } from "./proposal-config-text.ts";
 import type { Item } from "./proposal-text.ts";
 import type { StatusLabels } from "./status-labels.ts";
 import { formatLocal } from "../time.ts";
@@ -29,12 +29,7 @@ export async function audienceText(src: Reader, labels: StatusLabels, json: stri
     .bind(JSON.stringify(ids))
     .all<{ id: string; name: string; untrusted_fields: string | null }>();
   const names = new Map(found.results.map((row) => [row.id, contactName(row)]));
-  const shown = ids
-    .map((id) => {
-      const name = names.get(id);
-      return name === undefined || name.includes(id) ? namedHidden(name ?? id) : `${quotedText(name)} (${namedHidden(id)})`;
-    })
-    .join(", ");
+  const shown = ids.map((id) => personWithId(id, names.get(id))).join(", ");
   return `${ids.length} ${ids.length === 1 ? "person" : "people"}: ${shown}`;
 }
 

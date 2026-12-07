@@ -26,7 +26,7 @@ const reviewUrl = ({ origin }: ToolDeps, id: string) => `${origin ?? ""}/campaig
 
 const NOT_SENT =
   "This only saves a draft: nothing is sent, scheduled or approved. The owner reviews it on the board and taps Approve; " +
-  "give them the review_url.";
+  "give them the review_url (while they approve on the board only, the board link from the answer instead).";
 
 async function recipientCounts(db: Db, ids: string[]): Promise<Map<string, { recipients: Record<string, number>; skipped_by_reason: Record<string, number> }>> {
   const counts = new Map<string, { recipients: Record<string, number>; skipped_by_reason: Record<string, number> }>();

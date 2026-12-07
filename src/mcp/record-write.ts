@@ -70,7 +70,7 @@ export async function recordWrite(deps: ToolDeps, action: RecordAction): Promise
 }
 
 /**
- * A configuration tool's run() (the rule tools, decision 0061; the rulebook, 0071). While the owner approves in chat it
+ * A configuration tool's run() (the rule tools, decision 0061; every CONFIG_ACTIONS tool, 0071). While the owner approves in chat it
  * writes at once through `direct`, as it always did. While they approve on the board only it proposes the one action,
  * exactly as propose_changes would and answers the same way, so the change waits on Pending changes.
  */

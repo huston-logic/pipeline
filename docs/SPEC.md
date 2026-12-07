@@ -110,7 +110,7 @@ Campaigns (decision 0053)
 
 * Off until the owner turns campaigns on (`update_settings campaigns true`). Sending also needs the copy's own sending switch, Resend key, from address and a postal address; the review page names the first one missing.
 * Only the board sends. "Approve and send", "Schedule" and "Send test to me" are board actions behind the owner's sign-in. No MCP tool sends, schedules, approves, pauses, cancels or clears a suppression.
-* The AI can create and edit drafts only (`add_campaign_draft`, `update_campaign_draft`). It must give the owner the review link and never say a campaign was sent or scheduled.
+* The AI can create and edit drafts only (`add_campaign_draft`, `update_campaign_draft`). It must give the owner the review link (while approval is on the board only, the board link: the draft waits on Pending changes first, decision 0071) and never say a campaign was sent or scheduled.
 * Recipients come from one person status, one saved People view, or up to 500 people picked by hand. A group is capped at 2,000 people.
 * Each person is sendable or skipped, with a reason: no email, a bad email, a suppressed address or archived.
 * The list is frozen at approval, one row per person per step. No one gets the same campaign email twice, including on retry, pause or resume.

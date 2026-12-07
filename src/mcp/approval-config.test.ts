@@ -402,7 +402,7 @@ test("on the board only set_client_rate proposes; the owner's Approve writes it 
   await ok(c, "update_settings", { approveIn: "board" });
   const audits = await count("audit_log");
   const answer = await okText(c, "set_client_rate", { workType: "Design", contact: "ct_seed01", hourlyRate: 80 });
-  assert.match(answer.headline, /Add\n- Client rate for Pat Example, work type "Design": set \$80\.00\/h \(the work type's rate is \$95\.00\/h\)/);
+  assert.match(answer.headline, /Add\n- Client rate for "Pat Example" \(ct_seed01\), work type "Design": set \$80\.00\/h \(the work type's rate is \$95\.00\/h\)/);
   assert.equal(await patRate(db), null);
   assert.equal(await count("audit_log"), audits);
   await applyChanges(owner(db), (answer.data as { proposal: string }).proposal, { extraOwnerEmails: [] });

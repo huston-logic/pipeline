@@ -415,15 +415,15 @@ test("a client rate set, changed or cleared names the person and the work type",
   const { propose } = await setupTime();
   assert.deepEqual(itemLines(await propose({ action: "set_client_rate", workType: "wt_admin", contact: "ct_seed01", hourlyRate: 70 })), [
     "Add",
-    '- Client rate for Pat Example, work type "Admin": set $70.00/h (the work type has no rate)',
+    '- Client rate for "Pat Example" (ct_seed01), work type "Admin": set $70.00/h (the work type has no rate)',
   ]);
   assert.deepEqual(itemLines(await propose({ action: "set_client_rate", workType: "wt_design", contact: "ct_seed01", hourlyRate: 110 })), [
     "Update",
-    '- Client rate for Pat Example, work type "Design": $80.00/h -> $110.00/h',
+    '- Client rate for "Pat Example" (ct_seed01), work type "Design": $80.00/h -> $110.00/h',
   ]);
   assert.deepEqual(itemLines(await propose({ action: "set_client_rate", workType: "wt_design", contact: "ct_seed01", hourlyRate: null })), [
     "Update",
-    '- Client rate for Pat Example, work type "Design": clear (back to the work type\'s $95.00/h)',
+    '- Client rate for "Pat Example" (ct_seed01), work type "Design": clear (back to the work type\'s $95.00/h)',
   ]);
 });
 
