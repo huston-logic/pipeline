@@ -365,14 +365,17 @@ test("only the hash of a key is stored, never the key", async () => {
   assert.doesNotMatch(everywhere, /pay_123/);
 });
 
-test("two posts with one key at the same moment make one deal", async () => {
+test("two posts with one key for an existing contact at the same moment: the key guard stops the second", async () => {
   const { db, env } = await setup();
+  assert.equal((await post(env, goodBody)).status, 201);
+  const before = await counts(db);
   const raced: Env = { ...env, DB: racing(db) };
   const results = await Promise.all([post(raced, keyed), post(raced, { ...keyed, message: "Sent a second time." })]);
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 201]);
   const total = await counts(db);
-  assert.equal(total.deals, 1);
-  assert.equal(total.activities, 1);
+  assert.equal(total.contacts, before.contacts);
+  assert.equal(total.deals, (before.deals ?? 0) + 1);
+  assert.equal(total.activities, (before.activities ?? 0) + 1);
   assert.equal(total.intake_keys, 1);
 });
 
