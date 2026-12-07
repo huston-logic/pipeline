@@ -196,10 +196,10 @@ export function toDealItem(row: DealJoin, now: Date, tz: string): DealItem {
         ["nextStep", row.untrusted_fields, "next_step"],
       ]),
       // Always outside text, whatever the list says: only /intake writes them.
-      ...(row.source ? (["source"] as const) : []),
+      ...(row.source !== null ? (["source"] as const) : []),
       ...(attribution ? (["attribution"] as const) : []),
     ],
-    ...(row.source ? { source: row.source } : {}),
+    ...(row.source !== null ? { source: row.source } : {}),
     ...(attribution ? { attribution } : {}),
   };
 }

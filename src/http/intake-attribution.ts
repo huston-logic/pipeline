@@ -25,7 +25,8 @@ export interface IntakeAttribution {
 }
 
 const VALUE_MAX = 200;
-const CONTROL = /[\u0000-\u001F\u007F-\u009F]/g;
+// Controls, format characters (bidi marks and overrides, zero-width) and the Unicode line and paragraph separators.
+export const INVISIBLE = new RegExp("[\\p{Cc}\\p{Cf}\\u2028\\u2029]", "gu");
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -38,7 +39,7 @@ function cleanTouch(raw: unknown): Touch | null {
   for (const key of TOUCH_KEYS) {
     const value = Object.hasOwn(raw, key) ? raw[key] : undefined;
     if (typeof value !== "string") continue;
-    const cleaned = value.replace(/[\r\n\t]/g, " ").replace(CONTROL, "").replace(/ {2,}/g, " ").trim().slice(0, VALUE_MAX).trim();
+    const cleaned = value.replace(/[\r\n\t]/g, " ").replace(INVISIBLE, "").replace(/ {2,}/g, " ").trim().slice(0, VALUE_MAX).trim();
     if (cleaned === "") continue;
     if (key === "at" && !(DATE_TIME.test(cleaned) && !Number.isNaN(Date.parse(cleaned)))) continue;
     touch[key] = cleaned;

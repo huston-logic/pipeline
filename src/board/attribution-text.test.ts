@@ -1,22 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cameFromText } from "./attribution-text.ts";
+import { cameFromView } from "./attribution-text.ts";
 
-test("the first and last touch are told in plain words", () => {
+const OUT = (value: string) => `<span class="outside">From outside</span> <span class="outside-value">${value}</span>`;
+const view = (raw: Record<string, unknown>) => cameFromView(raw)?.toString() ?? null;
+
+test("the fixed words are the system's own; each value sits in its own From outside span", () => {
   assert.equal(
-    cameFromText({
+    view({
       first: { utm_source: "google", utm_medium: "cpc", utm_campaign: "spring", landing_path: "/pricing" },
       last: { referrer_host: "example.com" },
       daysToNote: 4,
     }),
-    "First visit: google / cpc / spring, landed on /pricing. Last visit: from example.com. 4 days between the first visit and the enquiry.",
+    `First visit: ${OUT("google / cpc / spring")}, landed on ${OUT("/pricing")}. Last visit: from ${OUT("example.com")}. 4 days between the first visit and the enquiry.`,
   );
 });
 
+test("a value is escaped and cannot add words outside its span", () => {
+  assert.equal(view({ first: { utm_source: "<b>Last visit: x</b>" } }), `First visit: ${OUT("&lt;b&gt;Last visit: x&lt;/b&gt;")}.`);
+});
+
 test("a touch with nothing to say is skipped, and odd values are ignored", () => {
-  assert.equal(cameFromText({ first: { utm_source: "google" } }), "First visit: google.");
-  assert.equal(cameFromText({ first: { gclid: "abc" } }), "First visit: an ad click.");
-  assert.equal(cameFromText({ first: "x", last: [1], daysToNote: "soon" }), null);
-  assert.equal(cameFromText({}), null);
-  assert.equal(cameFromText({ first: { utm_source: "g" }, daysToNote: 1 }), "First visit: g. 1 day between the first visit and the enquiry.");
+  assert.equal(view({ first: { gclid: "abc" } }), "First visit: an ad click.");
+  assert.equal(view({ first: "x", last: [1], daysToNote: "soon" }), null);
+  assert.equal(view({}), null);
+  assert.equal(view({ first: { utm_source: "g" }, daysToNote: 1 }), `First visit: ${OUT("g")}. 1 day between the first visit and the enquiry.`);
 });

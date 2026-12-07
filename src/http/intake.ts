@@ -9,7 +9,7 @@ import { dealLabel, isTrusted } from "../services/labels.ts";
 import { qualifyIfLead } from "../services/lead-change.ts";
 import { firstStageOfKind } from "../services/lookup.ts";
 import { CONTACT, newPersonColumns } from "../services/person-move.ts";
-import { cleanAttribution, type IntakeAttribution } from "./intake-attribution.ts";
+import { cleanAttribution, INVISIBLE, type IntakeAttribution } from "./intake-attribution.ts";
 import { MAX_BODY_BYTES, readCappedBody, secretMatches } from "./limits.ts";
 
 export { MAX_BODY_BYTES };
@@ -110,9 +110,12 @@ function readKey(fields: Fields): string | null {
   return key;
 }
 
-/** SHA-256 hex of a key: only this is stored, never the key. */
-export async function keyHash(key: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+/**
+ * SHA-256 hex of the key bound to the email (any case): only this is stored, never the key. A site that reuses a key
+ * for a different visitor still makes a record. Unsalted by choice: payment ids are high-entropy (decision 0071).
+ */
+export async function keyHash(key: string, email: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${key}\n${email.toLowerCase()}`));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -125,7 +128,8 @@ export function validateEnquiry(fields: Fields): Enquiry {
     throw new Reject(400, '"phone" may only hold digits, spaces and the characters + ( ) . - Remove anything else.');
   }
   const business = line(fields, "business", 120, false);
-  const postedSource = line(fields, "source", 60, false);
+  // The source is shown beside the owner's own words, so bidi and zero-width characters go too.
+  const postedSource = line({ ...fields, source: text(fields, "source")?.replace(INVISIBLE, "") }, "source", 60, false);
   const source = postedSource ?? DEFAULT_SOURCE;
   const rawMessage = text(fields, "message") ?? "";
   const message = rawMessage.replace(/\r\n?/g, "\n").replace(CONTROL, "").trim();
@@ -154,8 +158,9 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
     throw new Reject(503, "The pipeline isn't ready for new enquiries yet. Try again later.");
   }
   // With a key the key decides: a repeat is a key already stored, and the ten-minute message rule is skipped.
-  const hash = enquiry.key === null ? null : await keyHash(enquiry.key);
+  const hash = enquiry.key === null ? null : await keyHash(enquiry.key, enquiry.email);
   if (hash !== null && (await db.prepare("SELECT 1 AS found FROM intake_keys WHERE key_hash = ?").bind(hash).first()) !== null) {
+    logEvent("intake_key_repeat");
     return "repeat";
   }
   const existing = await findContactByEmail(db, enquiry.email);
@@ -243,7 +248,10 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
   try {
     await commitChange(ctx, { target: { table: "deals", id: deal.id }, summary, changes, extra });
   } catch (error) {
-    if (isIntakeKeyFailure(error)) return "repeat";
+    if (isIntakeKeyFailure(error)) {
+      logEvent("intake_key_repeat");
+      return "repeat";
+    }
     throw error;
   }
   return "created";

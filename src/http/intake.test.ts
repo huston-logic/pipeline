@@ -355,6 +355,18 @@ test("a key makes one record: the same key twice answers 201 then 200, even with
   assert.equal(after.audit_log, 1, "the key row has no audit row of its own");
 });
 
+test("a key is bound to the email: the same key for another email makes its own record; the same email in any case does not", async (t) => {
+  const logged = t.mock.method(console, "log", () => {});
+  const { db, env } = await setup();
+  assert.equal((await post(env, keyed)).status, 201);
+  assert.equal((await post(env, { ...keyed, email: "sam@example.com", name: "Sam Example" })).status, 201);
+  assert.equal((await counts(db)).deals, 2);
+  assert.equal((await counts(db)).intake_keys, 2);
+  assert.equal((await post(env, { ...keyed, email: "PAT@Example.com", message: "Another message." })).status, 200);
+  assert.equal((await counts(db)).deals, 2);
+  assert.deepEqual(logged.mock.calls.map((c) => c.arguments[0]), [JSON.stringify({ event: "intake_key_repeat" })], "a repeat logs the event name only");
+});
+
 test("only the hash of a key is stored, never the key", async () => {
   const { db, env } = await setup();
   await post(env, keyed);
@@ -565,6 +577,16 @@ test("a huge or odd attribution is cleaned: unknown keys dropped, values cut, co
   assert.equal((await post(env, { ...goodBody, attribution })).status, 201);
   const stored = JSON.parse((await one<DealRow>(db, "SELECT * FROM deals"))?.attribution ?? "null") as unknown;
   assert.deepEqual(stored, { first: { utm_source: "goo gle", utm_campaign: "c".repeat(200) } });
+});
+
+test("format and bidi characters are removed from the source and the attribution values", async () => {
+  const { db, env } = await setup();
+  const res = await post(env, { ...goodBody, source: "goo\u202Egle\u200B / cpc", attribution: { first: { utm_source: "a\u202Eb\u200Bc" } } });
+  assert.equal(res.status, 201);
+  const deal = await one<DealRow>(db, "SELECT * FROM deals");
+  assert.equal(deal?.source, "google / cpc");
+  assert.deepEqual(JSON.parse(deal?.attribution ?? "null"), { first: { utm_source: "abc" } });
+  assert.equal((await one<ContactRow>(db, "SELECT * FROM contacts"))?.source, "google / cpc");
 });
 
 test("a source over 60 characters is still a 400", async () => {

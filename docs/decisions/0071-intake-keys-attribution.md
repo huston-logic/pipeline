@@ -11,15 +11,21 @@ a cookie the visitor can forge. /intake kept `source` on a new contact only and 
 
 ## Decision
 
-- **Key** (task A1, migration 0031): an optional `key`, 1 to 200 characters of letters, digits and `. _ : ~ -`. Only its
+This amends decision 0012's duplicates rule: with a key, the key decides instead of the ten-minute same-message rule.
+
+- **Key** (task A1, migration 0031): an optional `key`, 1 to 200 characters of letters, digits and `. _ : ~ -`. Only a
   SHA-256 hash is stored, in `intake_keys` (`key_hash`, `deal_id`, `received_at`), in the same batch as the deal, so a
-  second post at the same moment fails the whole change and answers 200. The key row has no audit row and undo never
-  touches it: an undone record's key stays used. Keys are kept with no purge. A post with a key skips the ten-minute rule.
+  second post at the same moment fails the whole change and answers 200 (and logs the fixed event `intake_key_repeat`).
+  The hash is of the key bound to the email (`key`, a newline, the email in lower case), so a site that reuses a key
+  for a different visitor still makes a record. It is unsalted SHA-256 by choice: payment ids are high-entropy and
+  `intake_keys` is not exported. The key row has no audit row and undo never touches it: an undone record's key stays
+  used. Keys are kept with no purge. A post with a key skips the ten-minute rule.
 - **Source and attribution** (task A2, migration 0032): `deals.source` (text) and `deals.attribution` (JSON), set by
   /intake only. `source` is the posted one (at most 60 characters, a longer one is still a 400); a post without
   `source` leaves the deal's null, and a new contact's `source` is still "website form". An existing contact is never
-  changed. `attribution` is cleaned key by key (`src/http/intake-attribution.ts`): only the sender's keys, text values
-  with control characters removed and cut to 200 characters, `at` a date, `daysToNote` a whole number 0 to 3650;
+  changed. `source` and every attribution value lose control, format (bidi marks, zero-width) and line or paragraph
+  separator characters. `attribution` is cleaned key by key (`src/http/intake-attribution.ts`): only the sender's keys,
+  text values cleaned that way and cut to 200 characters, `at` a date, `daysToNote` a whole number 0 to 3650;
   anything else is dropped, and nothing usable left means null. A bad attribution never fails a post.
 - Both are outside text: the deal's `untrusted_fields` lists `source` and `attribution` when they are set, MCP deal items
   return them with those names in `untrusted_fields`, the board labels them "From outside" ("Ad source", "Came from"),

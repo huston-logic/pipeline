@@ -32,6 +32,11 @@ test("values lose control characters and line breaks, and are cut to 200 charact
   assert.deepEqual(cleaned, { first: { utm_source: "ab c", utm_campaign: "z".repeat(200) } });
 });
 
+test("format and bidi characters are removed too", () => {
+  const cleaned = cleanAttribution({ first: { utm_source: "goo\u202Egle\u200B\u2028x\u2029y" } });
+  assert.deepEqual(cleaned, { first: { utm_source: "googlexy" } });
+});
+
 test("a __proto__ key is ignored and pollutes nothing", () => {
   const raw = JSON.parse('{"__proto__":{"polluted":"yes"},"first":{"__proto__":{"x":"y"},"utm_source":"google"}}') as unknown;
   const cleaned = cleanAttribution(raw);
