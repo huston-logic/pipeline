@@ -147,6 +147,11 @@ const CONFIG_NOUNS: Record<ConfigActionName, string> = {
   add_view: "a view",
   update_view: "a view",
   archive_view: "a view",
+  add_work_type: "a work type",
+  update_work_type: "a work type",
+  set_client_rate: "a client rate",
+  add_campaign_draft: "a campaign draft",
+  update_campaign_draft: "a campaign draft",
 };
 
 /**

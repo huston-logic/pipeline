@@ -8,6 +8,14 @@ export const DIFF_MAX_PAIRS = 250_000;
 
 const LINE_BREAK = new RegExp("\\r\\n|[\\n\\r\\v\\f\\u0085\\u2028\\u2029]");
 
+const ANY_BREAK = new RegExp(LINE_BREAK.source, "g");
+
+/**
+ * The text with every line break written as "\n". A stored text a list shows as lines (a rulebook document, a campaign
+ * body) is kept this way, so a change of break kind alone can't write while the list shows nothing.
+ */
+export const plainBreaks = (text: string): string => text.replace(ANY_BREAK, "\n");
+
 /** Splits text into lines the way the proposal list does: on \r\n and on any of \n \r \v \f \u0085 \u2028 \u2029. */
 export function splitLines(text: string): string[] {
   return text === "" ? [] : text.split(LINE_BREAK);

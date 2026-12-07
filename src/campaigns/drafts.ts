@@ -7,6 +7,7 @@ import { type ChangeResult, commitChange, type Ctx, type RowChange, updatedRow }
 import { joinAnd, short } from "../services/describe.ts";
 import { UserError } from "../services/errors.ts";
 import { campaignLabel } from "../services/labels.ts";
+import { plainBreaks } from "../services/line-diff.ts";
 import { settingsRow } from "../services/memo.ts";
 import { requireCampaigns } from "../services/settings.ts";
 import { liveStatus } from "../services/views.ts";
@@ -50,7 +51,8 @@ function checkText(value: string | undefined, what: string, max: number, options
   return text;
 }
 
-const checkBody = (value: string | undefined) => checkText(value?.replace(/\r\n?/g, "\n"), "body", LIMITS.body);
+/** Every line break is stored as "\n" (`plainBreaks`), as the email reads them and as a proposal list shows them (decision 0071). */
+const checkBody = (value: string | undefined) => checkText(value === undefined ? undefined : plainBreaks(value), "body", LIMITS.body);
 
 /** The label and address, both or neither, as the draft will store them. */
 function checkButton(label: string | null, url: string | null): { label: string | null; url: string | null } {

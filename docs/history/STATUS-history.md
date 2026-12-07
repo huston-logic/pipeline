@@ -210,7 +210,7 @@ Changes to scope, product or a decision since run 3, one line each:
 
 ## Run 15, task status, the cleanup list, the port, cloud runs (2026-12-03 to 04)
 
-Plan: `docs/superpowers/plans/2026-12-03-run15-task-status-cleanup-cloud.md`. Decisions 0067 to 0070. Migration 0030. No new dependency.
+Moved from docs/STATUS.md on 2026-12-07. Plan: `docs/superpowers/plans/2026-12-03-run15-task-status-cleanup-cloud.md`. Decisions 0067 to 0070. Migration 0030. No new dependency.
 
 | PR | What | Work window (PST) | Commits | Checks | CI |
 |---|---|---|---|---|---|
@@ -231,10 +231,7 @@ Judgment calls (one line each; cost to change in brackets):
 - The cloud batch allows only listed `gh api` writes and blocks comments; a merge queued by the workflow token starts no push-to-main runs. (your call, Needs Grant 0)
 - Implementation by Sonnet subagents, reviews by Sonnet and Opus, the hooks, workflow and docs by Opus. (none)
 
-Queued at the end of run 15:
-- `live.js` is at 3,007 of 3,072 bytes gzipped; `panel.js` and `clock.js` have room.
-- A half-typed check-back date, an unsaved stage or status choice and an open task row's fields are lost when another action swaps their part.
-- From run 13, still open: the Add task line hides its Due hint from sighted users; the phone's stage links on Today take two rows.
+Queued then: `live.js` at 3,007 of 3,072 bytes gzipped; a half-typed check-back date, an unsaved stage or status choice and an open task row's fields are lost when another action swaps their part; from run 13, the Add task line hides its Due hint from sighted users and the phone's stage links on Today take two rows.
 
 ## Run 14, in-place actions for leads, deals and projects (2026-11-30 to 12-01)
 

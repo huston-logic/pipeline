@@ -3,9 +3,10 @@
 // as propose_changes would and answers the same way, so nothing changes until the owner's yes reaches apply_changes.
 // A small change under Apply small changes is written at once, as one audited change (actor ai, the tool's name), and
 // answers the service's summary line. While the owner approves on the board only (decision 0061) nothing is small:
-// every action is proposed, whatever "AI edits" says. Settings, stages, fields, statuses, views, work types, rates,
-// campaign drafts, imports and undo_change don't come here: they write at once as before. The rule tools and the
-// rulebook come through configWrite below: at once in chat, a proposal while the owner approves on the board only.
+// every action is proposed, whatever "AI edits" says. Settings, imports and undo_change don't come here: they write
+// at once as before. The rule tools and the configuration tools (CONFIG_ACTIONS: the rulebook, stages, fields,
+// statuses, views, work types, client rates and campaign drafts; decision 0071) come through configWrite below: at
+// once in chat, a proposal while the owner approves on the board only.
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { parseOwnerEmailsVar } from "../auth/owners.ts";
 import { UserError } from "../services/errors.ts";
@@ -69,7 +70,7 @@ export async function recordWrite(deps: ToolDeps, action: RecordAction): Promise
 }
 
 /**
- * A configuration tool's run() (the rule tools, decision 0061; the rulebook, 0071). While the owner approves in chat it
+ * A configuration tool's run() (the rule tools, decision 0061; every CONFIG_ACTIONS tool, 0071). While the owner approves in chat it
  * writes at once through `direct`, as it always did. While they approve on the board only it proposes the one action,
  * exactly as propose_changes would and answers the same way, so the change waits on Pending changes.
  */

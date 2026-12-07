@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildFixtureSeed } from "../../tests/helpers/fixture-seed.ts";
+import { WORK_TYPES_SQL } from "../../tests/helpers/time-seed.ts";
 import { createTestDb } from "../db/sqlite-d1.ts";
 import { DEFAULT_TZ } from "../time.ts";
 import type { Ctx } from "./change.ts";
@@ -371,4 +372,65 @@ test("a label with a separator in it reads as one quoted value", async () => {
 test("a projects view is refused while projects are off, before it is proposed", async () => {
   const { propose } = await setupStages();
   await assert.rejects(propose({ action: "add_view", name: "Running", module: "projects" }), /projects/i);
+});
+
+async function setupTime() {
+  const made = await setupStages();
+  made.db.exec(`UPDATE settings SET time_tracking = 1;
+    ${WORK_TYPES_SQL};
+    INSERT INTO work_types (id, name, hourly_rate, billable_default, position, archived) VALUES ('wt_old', 'Old', 60, 1, 3, 1);
+    INSERT INTO client_rates (id, work_type_id, contact_id, hourly_rate) VALUES ('cr_pat', 'wt_design', 'ct_seed01', 80)`);
+  return made;
+}
+
+test("a work type added shows its rate and whether it is billable by default", async () => {
+  const { propose } = await setupTime();
+  assert.deepEqual(itemLines(await propose({ action: "add_work_type", name: "Drawings", hourlyRate: 95 })), ["Add", '- Work type "Drawings": rate $95.00/h; billable by default']);
+  assert.deepEqual(itemLines(await propose({ action: "add_work_type", name: "Site visits", billableDefault: false })), ["Add", '- Work type "Site visits": no rate; not billable by default']);
+});
+
+test("a work type updated shows only the parts that change", async () => {
+  const { propose } = await setupTime();
+  const line = async (patch: Record<string, unknown>) => itemLines(await propose({ action: "update_work_type", workType: "wt_design", ...patch }));
+  assert.deepEqual(await line({ name: "Design work" }), ["Update", '- Work type "Design": name "Design" -> "Design work"']);
+  assert.deepEqual(await line({ hourlyRate: 110 }), ["Update", '- Work type "Design": rate $95.00/h -> $110.00/h']);
+  assert.deepEqual(await line({ hourlyRate: null }), ["Update", '- Work type "Design": rate $95.00/h -> no rate']);
+  assert.deepEqual(await line({ billableDefault: false }), ["Update", '- Work type "Design": billable by default -> not billable by default']);
+  assert.deepEqual(await line({ archived: true }), ["Update", '- Work type "Design": archive']);
+  assert.deepEqual(await line({ name: "Plans", hourlyRate: 100, archived: true }), ["Update", '- Work type "Design": name "Design" -> "Plans"; rate $95.00/h -> $100.00/h; archive']);
+});
+
+test("a work type restored says it goes last", async () => {
+  const { propose } = await setupTime();
+  assert.deepEqual(itemLines(await propose({ action: "update_work_type", workType: "wt_old", archived: false })), ["Update", '- Work type "Old": bring back (goes last in the order)']);
+});
+
+test("a work type name with a quote or a hidden character is shown quoted and named", async () => {
+  const { propose } = await setupTime();
+  const odd = `Say "hi"${String.fromCodePoint(0xa0)}now`;
+  assert.deepEqual(itemLines(await propose({ action: "add_work_type", name: odd })), ["Add", '- Work type "Say \\"hi\\"[U+00A0]now": no rate; billable by default']);
+});
+
+test("a client rate set, changed or cleared names the person and the work type", async () => {
+  const { propose } = await setupTime();
+  assert.deepEqual(itemLines(await propose({ action: "set_client_rate", workType: "wt_admin", contact: "ct_seed01", hourlyRate: 70 })), [
+    "Add",
+    '- Client rate for "Pat Example" (ct_seed01), work type "Admin": set $70.00/h (the work type has no rate)',
+  ]);
+  assert.deepEqual(itemLines(await propose({ action: "set_client_rate", workType: "wt_design", contact: "ct_seed01", hourlyRate: 110 })), [
+    "Update",
+    '- Client rate for "Pat Example" (ct_seed01), work type "Design": $80.00/h -> $110.00/h',
+  ]);
+  assert.deepEqual(itemLines(await propose({ action: "set_client_rate", workType: "wt_design", contact: "ct_seed01", hourlyRate: null })), [
+    "Update",
+    '- Client rate for "Pat Example" (ct_seed01), work type "Design": clear (back to the work type\'s $95.00/h)',
+  ]);
+});
+
+test("a work type or client rate is refused before it is proposed while time tracking is off", async () => {
+  const { propose, db } = await setupStages();
+  const before = await db.prepare("SELECT COUNT(*) AS n FROM proposals").first<number>("n");
+  await assert.rejects(propose({ action: "add_work_type", name: "Drawings" }), /time tracking/i);
+  await assert.rejects(propose({ action: "set_client_rate", workType: "Design", contact: "ct_seed01", hourlyRate: 1 }), /time tracking/i);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM proposals").first<number>("n"), before);
 });

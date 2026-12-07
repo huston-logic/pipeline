@@ -137,7 +137,7 @@ hooks and the commands are in `CLAUDE.md`.
   `update_settings` `aiEdits`: `review_first`, the default, or `apply_small`) is Apply small changes and the action is
   small (`isSmallAction`: a call or note logged on an existing person or deal, `complete_task`, `start_timer` on existing records, or `stop_timer` without a next-step date) and the owner approves in chat, which writes at once
   and answers the service's line. Settings, imports and `undo_change` always write at once; rules, the rulebook,
-  stages, fields, statuses and views do too, except under `board` (decisions 0061 and 0071). A new record tool goes in `RECORD_ACTIONS` and through `recordWrite`. `instructions.ts`
+  stages, fields, statuses, views, work types, client rates and campaign drafts do too, except under `board` (decisions 0061 and 0071). A new record tool goes in `RECORD_ACTIONS` and through `recordWrite`. `instructions.ts`
   holds the server instructions (rule 7: record edits need the owner's yes). Adding a tool means adding its name to the tool-list tests (`src/mcp/server.test.ts`,
   `tests/e2e/mcp.test.ts`).
 - **MCP import** (decision 0039): `import_rows` keeps a sheet's rows (at most 500 a call, 60 columns) in a board
@@ -201,11 +201,13 @@ hooks and the commands are in `CLAUDE.md`.
   at most `RULE_ACTIONS_MAX` = 10 a list, item text `ruleItem` in `proposal-text.ts`, reads through `ruleById`) that
   `propose_changes` accepts only under `board`. They are not in `RECORD_ACTIONS`. Decision 0071 gates configuration the
   same way: each tool in `CONFIG_ACTIONS` (`update_rulebook`; the stage, project status, person status, sub-status and
-  field tools; the view tools) runs through `configWrite`, and its action is
+  field tools; the view tools; `add_work_type`, `update_work_type`, `set_client_rate`; `add_campaign_draft`,
+  `update_campaign_draft`) runs through `configWrite`, and its action is
   accepted only under `board` and only alone in its list (`checkGatedActions`, `proposals.ts`), because configuration
   services read their own tables from the database, not the plan. Its list item is built in `proposal-config-text.ts`
   from the rows (a replaced rulebook document as the changed lines, `line-diff.ts`; a stage or status with its new
-  order, `proposal-positioned-text.ts`). A new gated tool goes in
+  order, `proposal-positioned-text.ts`; a campaign draft with its audience and changed body lines,
+  `proposal-campaign-text.ts`; a person always with their id, `personWithId`). A new gated tool goes in
   `CONFIG_ACTIONS`, through `configWrite`, with an item and coverage variants. `update_settings` is not gated.
 - **People and person status** (decisions 0022, 0023, 0040): every `contacts` row has a `person_status` (a
   `person_statuses` key: Lead, Contact, Partner and any the owner adds) and a `sub_status` (a `person_substatuses` key
@@ -275,7 +277,7 @@ hooks and the commands are in `CLAUDE.md`.
   work type's); editing its work type, person or billable works it out again; the amount (rate x minutes / 60, in
   cents) is never stored. 1 to 960 minutes. The four record actions (`start_timer`, `stop_timer`, `add_time_entry`,
   `update_time_entry`) are in `RECORD_ACTIONS`; the first two may be small (`isSmallAction`), and a proposal keeps a
-  stop's end as the time it was asked (`withStopTimes`). Work types and client rates write at once (rule 5). Reads by
+  stop's end as the time it was asked (`withStopTimes`). Work types and client rates write at once (rule 5), except under `board` (decision 0071). Reads by
   id go through `lookup.ts` (`timeEntryById`, `workTypeById`, and `withPlanned` for the running timer and a live client rate). The export holds the three tables.
 - **The timer on the board** (decision 0050): with time tracking on, `PageContext.timer` (the running entry's safe label
   and start, `src/board/timer-bar.ts`, read in `contextFor`) draws the Stop bar, the first thing in `.app-body` on every
@@ -304,7 +306,8 @@ hooks and the commands are in `CLAUDE.md`.
   `src/http/resend-webhook.ts`. Tables `campaigns`, `campaign_steps` and `email_suppressions` are change tables;
   `campaign_recipients` and `campaign_batches` are delivery records, written beside an audited change and never undone
   (ruling 1). The recipient list is frozen at approve, one row per person per step, and the approve form's fingerprint
-  must still match (else a 422). No MCP tool sends, schedules, approves, pauses, cancels or clears a suppression;
+  must still match (else a 422). The AI app's draft tools write at once in chat and wait on Pending changes under
+  `board` (decision 0071), before the campaign's own review and Approve. No MCP tool sends, schedules, approves, pauses, cancels or clears a suppression;
   `undo_change` refuses the sending tools in `CAMPAIGN_FINAL_TOOLS`. A campaign email is an `email` activity with data
   `via: "campaign"`, and no read counts it as reaching anyone. `/unsubscribe/*` and `/hooks/resend` are answered in
   `src/index.ts` before the board and are not board routes; the token or the Svix signature is the check. The

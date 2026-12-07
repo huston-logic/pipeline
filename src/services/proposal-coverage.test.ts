@@ -16,7 +16,7 @@ const NOW = new Date("2026-11-19T18:00:00.000Z");
 const DEPS = { extraOwnerEmails: [] };
 
 const SETUP = [
-  "UPDATE settings SET time_tracking = 1, projects = 1",
+  "UPDATE settings SET time_tracking = 1, projects = 1, campaigns = 1",
   "INSERT INTO projects (id, name, contact_id, status_key) VALUES ('pj_seed01', 'Retrofit', 'ct_seed01', 'active')",
   WORK_TYPES_SQL,
   "INSERT INTO field_defs (id, entity, key, label, type) VALUES ('fd_budget', 'deal', 'budget', 'Budget', 'number'), " +
@@ -78,6 +78,14 @@ const TWO_VIEWS =
   "INSERT INTO views (id, name, module, filters, sort, layout, columns, position) VALUES " +
   "('vw_one', 'Partners', 'people', '{\"person_status\":\"partner\"}', 'name-asc', 'cards', '[\"name\",\"business\"]', 1), " +
   "('vw_two', 'Allies', 'people', '{\"source\":\"referral\"}', 'name-asc', 'table', '[\"name\"]', 2)";
+
+const OLD_WORK_TYPE = "INSERT INTO work_types (id, name, hourly_rate, billable_default, position, archived) VALUES ('wt_old', 'Old', 60, 1, 3, 1)";
+const PAT_RATE = "INSERT INTO client_rates (id, work_type_id, contact_id, hourly_rate) VALUES ('cr_pat', 'wt_design', 'ct_seed01', 80)";
+
+/** A campaign draft with a button and a suggested send time, to edit. */
+const DRAFT =
+  "INSERT INTO campaigns (id, name, audience, first_name_fallback, suggested_send_at) VALUES ('cp_draft', 'Open house', '{\"kind\":\"status\",\"status\":\"partner\"}', 'there', '2026-12-01T17:00:00.000Z'); " +
+  "INSERT INTO campaign_steps (id, campaign_id, position, subject, body, button_label, button_url) VALUES ('cs_draft', 'cp_draft', 1, 'Come by', 'Hi there,\nCome by on Friday.', 'RSVP', 'https://example.com/rsvp')";
 
 type Variant = { input: Record<string, unknown>; setup?: string };
 
@@ -326,6 +334,54 @@ const VARIANTS: Record<ProposalActionName, Variant[]> = {
     { input: { view: "Allies", filters: {} }, setup: TWO_VIEWS },
   ],
   archive_view: [{ input: { view: "vw_one" }, setup: TWO_VIEWS }],
+  add_work_type: [
+    { input: { name: "Drawings", hourlyRate: 110, billableDefault: false } },
+    { input: { name: "Site visit", hourlyRate: null } },
+  ],
+  update_work_type: [
+    { input: { workType: "wt_design", name: "Design work", hourlyRate: 110, billableDefault: false, archived: true } },
+    { input: { workType: "wt_admin", hourlyRate: null, billableDefault: true } },
+    { input: { workType: "Old", archived: false }, setup: OLD_WORK_TYPE },
+  ],
+  set_client_rate: [
+    { input: { workType: "Design", contact: "ct_seed01", hourlyRate: 80 } },
+    { input: { workType: "wt_design", contact: "ct_seed01", hourlyRate: 120 }, setup: PAT_RATE },
+    { input: { workType: "wt_design", contact: "ct_seed01", hourlyRate: null }, setup: PAT_RATE },
+  ],
+  add_campaign_draft: [
+    {
+      input: {
+        name: "Open house",
+        recipients: { kind: "status", status: "partner" },
+        subject: "Come by",
+        body: "Hi {{first_name}},\n\nCome by on Friday.",
+        buttonLabel: "RSVP",
+        buttonUrl: "https://example.com/rsvp",
+        firstNameFallback: "friend",
+        suggestedSendAt: "2026-12-01T09:00",
+      },
+    },
+    { input: { name: "Open house", recipients: { kind: "view", view: "vw_one" }, subject: "Come by", body: "See you." }, setup: TWO_VIEWS },
+    { input: { name: "Open house", recipients: { kind: "people", people: ["ct_seed01", "ct_seed02"] }, subject: "Come by", body: "See you." } },
+  ],
+  update_campaign_draft: [
+    {
+      input: {
+        id: "cp_draft",
+        name: "Open house 2",
+        recipients: { kind: "view", view: "vw_one" },
+        subject: "Come by soon",
+        body: "Hi {{first_name}},\n\nCome by on Saturday.",
+        buttonLabel: "Reserve",
+        buttonUrl: "https://example.com/reserve",
+        firstNameFallback: "friend",
+        suggestedSendAt: "2026-12-02T10:00",
+      },
+      setup: `${TWO_VIEWS}; ${DRAFT}`,
+    },
+    { input: { id: "cp_draft", recipients: { kind: "people", people: ["ct_seed01"] }, buttonLabel: null, buttonUrl: null, suggestedSendAt: null }, setup: DRAFT },
+    { input: { id: "cp_draft", recipients: { kind: "status", status: "lead" } }, setup: DRAFT },
+  ],
 };
 
 const ctx = (db: Ctx["db"]): Ctx => ({ db, now: NOW, actor: "ai", tool: "propose_changes" });
