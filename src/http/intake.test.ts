@@ -624,6 +624,121 @@ test("injection text in the source and every attribution value is outside text o
   assert.deepEqual(holders.sort(), ["contacts.source", "deals.attribution", "deals.source"]);
 });
 
+const KINDS = [
+  ["inquiry", "inquiry", "Form submission"],
+  ["quote", "quote request", "Quote request"],
+  ["gift_card_sale", "gift card sale", "Gift card sale"],
+  ["booking", "booking", "Booking"],
+] as const;
+
+for (const [kind, words, summary] of KINDS) {
+  test(`kind ${kind}: title, summary, data, value and details; an open deal in the first stage`, async () => {
+    const { db, env } = await setup();
+    const res = await post(env, { ...goodBody, kind, value: 125.5, details: `Line one\n${INJECTION}` });
+    assert.equal(res.status, 201);
+    const deal = await one<DealRow>(db, "SELECT * FROM deals");
+    assert.equal(deal?.title, `Pat Example ${words}`);
+    assert.equal(deal?.value, 125.5);
+    assert.equal(deal?.status, "open");
+    assert.equal(deal?.stage_key, "new_inquiry");
+    assert.ok(!(JSON.parse(deal?.untrusted_fields ?? "[]") as string[]).includes("value"));
+    const activity = await one<{ summary: string; data: string; untrusted_text: string }>(db, "SELECT * FROM activities");
+    assert.equal(activity?.summary, summary);
+    assert.equal(activity?.data, JSON.stringify({ kind }));
+    assert.equal(activity?.untrusted_text, `${goodBody.message}\n\nLine one\n${INJECTION}`);
+    const audit = await one<{ summary: string }>(db, "SELECT * FROM audit_log");
+    assert.ok(audit?.summary.startsWith(`${summary}:`));
+    assert.doesNotMatch(audit?.summary ?? "", /Ignore|Pat/);
+  });
+}
+
+test("with no kind the record is exactly as before: no data, no value", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, goodBody)).status, 201);
+  const activity = await one<{ data: string | null; summary: string }>(db, "SELECT * FROM activities");
+  assert.equal(activity?.data, null);
+  assert.equal(activity?.summary, "Form submission");
+  assert.equal((await one<DealRow>(db, "SELECT * FROM deals"))?.value, null);
+});
+
+test("a form body's value '125.50' is stored as 125.5, and surrounding spaces are fine", async () => {
+  const { db, env } = await setup();
+  const form = new URLSearchParams({ ...goodBody, kind: "quote", value: " 125.50 " }).toString();
+  const res = await post(env, null, { raw: form, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+  assert.equal(res.status, 201);
+  assert.equal((await one<DealRow>(db, "SELECT * FROM deals"))?.value, 125.5);
+});
+
+test("a bad value is a 400 and nothing is stored", async () => {
+  const { db, env } = await setup();
+  const before = await counts(db);
+  const raws = ['"-1"', '"abc"', "1e400", "12.345", "-1", "100000000.01", '"1e3"', "true", '"1,5"'];
+  for (const raw of raws) {
+    const res = await post(env, null, { raw: `{"name":"Pat Example","email":"pat@example.com","message":"Hi","value":${raw}}` });
+    const { status, body } = await answer(res);
+    assert.equal(status, 400, raw);
+    assert.equal(body.error, '"value" must be a number from 0 to 100,000,000 with at most 2 decimals, like 125.50.');
+  }
+  assert.deepEqual(await counts(db), before);
+});
+
+test("the value limits themselves are accepted", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, { ...goodBody, value: 0 })).status, 201);
+  assert.equal((await post(env, { ...goodBody, email: "b@example.com", value: "100000000" })).status, 201);
+  assert.deepEqual((await db.prepare("SELECT value FROM deals ORDER BY created_at, id").all<{ value: number }>()).results.map((r) => r.value).sort(), [0, 100000000]);
+});
+
+test("an unknown kind is a 400 naming the four", async () => {
+  const { env } = await setup();
+  for (const kind of ["sale", "Quote", 3]) {
+    const { status, body } = await answer(await post(env, { ...goodBody, kind }));
+    assert.equal(status, 400);
+    assert.equal(body.error, '"kind" must be one of inquiry, quote, gift_card_sale or booking.');
+  }
+});
+
+test("details are cleaned, capped at 5,000 characters and kept only in untrusted_text", async () => {
+  const { db, env } = await setup();
+  const tooLong = await answer(await post(env, { ...goodBody, details: "x".repeat(5001) }));
+  assert.equal(tooLong.status, 400);
+  assert.match(String(tooLong.body.error), /"details" is too long/);
+  assert.equal((await post(env, { ...goodBody, kind: "quote", details: `a\u0000b\r\nc\u0007` })).status, 201);
+  const activity = await one<{ untrusted_text: string }>(db, "SELECT * FROM activities");
+  assert.equal(activity?.untrusted_text, `${goodBody.message}\n\nab\nc`);
+  const deal = await one<DealRow>(db, "SELECT * FROM deals");
+  assert.equal(deal?.status, "open");
+});
+
+test("empty details add nothing after the message", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, { ...goodBody, details: "  \n " })).status, 201);
+  assert.equal((await one<{ untrusted_text: string }>(db, "SELECT * FROM activities"))?.untrusted_text, goodBody.message);
+});
+
+test("with no key the ten-minute rule compares message and details together", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, { ...goodBody, details: "Size M" })).status, 201);
+  assert.equal((await post(env, { ...goodBody, details: "Size M" })).status, 200, "same message and details is a repeat");
+  assert.equal((await post(env, { ...goodBody, details: "Size L" })).status, 201, "other details are a new record");
+  assert.equal((await counts(db)).deals, 2);
+});
+
+test("a quote whose details hold an instruction stays outside text on an open deal", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, { ...goodBody, kind: "quote", details: INJECTION })).status, 201);
+  const deal = await one<DealRow>(db, "SELECT * FROM deals");
+  assert.equal(deal?.status, "open");
+  assert.equal(deal?.stage_key, "new_inquiry");
+  const audit = await one<{ after_json: string; summary: string }>(db, "SELECT * FROM audit_log WHERE tool = 'intake'");
+  assert.doesNotMatch(audit?.summary ?? "", /Ignore/);
+  const snapshot = JSON.parse(audit?.after_json ?? "{}") as Record<string, Record<string, unknown>>;
+  const holders = Object.entries(snapshot).flatMap(([id, row]) =>
+    Object.entries(row).filter(([, v]) => typeof v === "string" && v.includes(INJECTION)).map(([k]) => `${id.split(":")[0]}.${k}`),
+  );
+  assert.deepEqual(holders, ["activities.untrusted_text"]);
+});
+
 test("a database failure is a generic 500 that leaks nothing", async (t) => {
   t.mock.method(console, "log", () => {});
   const { db, env } = await setup();

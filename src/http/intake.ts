@@ -96,9 +96,61 @@ export interface Enquiry {
   message: string;
   /** The site's payment id, when it sends one: the same key never makes a second record (run 17). */
   key: string | null;
+  /** Which website record this is; null when the site sent no kind (today's plain inquiry). */
+  kind: IntakeKind | null;
+  value: number | null;
+  /** More text from the site, stored after the message as outside text. */
+  details: string | null;
 }
 
-const KEY_SHAPE = /^[A-Za-z0-9._:~-]{1,200}$/;
+export type IntakeKind = "inquiry" | "quote" | "gift_card_sale" | "booking";
+
+/** The fixed words each kind puts in the deal title (after the name) and the activity summary. */
+const KINDS: Record<IntakeKind, { title: string; summary: string }> = {
+  inquiry: { title: "inquiry", summary: "Form submission" },
+  quote: { title: "quote request", summary: "Quote request" },
+  gift_card_sale: { title: "gift card sale", summary: "Gift card sale" },
+  booking: { title: "booking", summary: "Booking" },
+};
+
+function readKind(fields: Fields): IntakeKind | null {
+  const value = Object.hasOwn(fields, "kind") ? fields.kind : undefined;
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string" && Object.hasOwn(KINDS, value)) return value as IntakeKind;
+  throw new Reject(400, '"kind" must be one of inquiry, quote, gift_card_sale or booking.');
+}
+
+const VALUE_TEXT = /^\d+(\.\d{1,2})?$/;
+const MAX_VALUE = 100_000_000;
+
+function readValue(fields: Fields): number | null {
+  const raw = Object.hasOwn(fields, "value") ? fields.value : undefined;
+  if (raw === undefined || raw === null) return null;
+  const bad = new Reject(400, '"value" must be a number from 0 to 100,000,000 with at most 2 decimals, like 125.50.');
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed === "") return null;
+    if (!VALUE_TEXT.test(trimmed)) throw bad;
+    return readValueNumber(Number(trimmed), bad);
+  }
+  if (typeof raw !== "number") throw bad;
+  return readValueNumber(raw, bad);
+}
+
+function readValueNumber(value: number, bad: Reject): number {
+  if (!Number.isFinite(value) || value < 0 || value > MAX_VALUE || Number(value.toFixed(2)) !== value) throw bad;
+  return value;
+}
+
+function readDetails(fields: Fields): string | null {
+  const raw = text(fields, "details");
+  const details = (raw ?? "").replace(/\r\n?/g, "\n").replace(CONTROL, "").trim();
+  if (details === "") return null;
+  if (details.length > 5000) throw new Reject(400, '"details" is too long. Use at most 5,000 characters.');
+  return details;
+}
+
+const KEY_SHAPE =/^[A-Za-z0-9._:~-]{1,200}$/;
 
 function readKey(fields: Fields): string | null {
   const raw = text(fields, "key");
@@ -136,8 +188,14 @@ export function validateEnquiry(fields: Fields): Enquiry {
   if (message === "") throw new Reject(400, '"message" is required.');
   if (message.length > 5000) throw new Reject(400, '"message" is too long. Use at most 5,000 characters.');
   const attribution = cleanAttribution(Object.hasOwn(fields, "attribution") ? fields.attribution : undefined);
-  return { name, email, phone, business, source, postedSource, attribution, message, key: readKey(fields) };
+  const kind = readKind(fields);
+  const value = readValue(fields);
+  const details = readDetails(fields);
+  return { name, email, phone, business, source, postedSource, attribution, message, key: readKey(fields), kind, value, details };
 }
+
+/** What the activity stores: the message, then the details after one blank line. */
+const storedText = (enquiry: Enquiry): string => (enquiry.details === null ? enquiry.message : `${enquiry.message}\n\n${enquiry.details}`);
 
 async function isRepeat(env: Env, contactId: string, message: string, now: Date): Promise<boolean> {
   const since = new Date(now.getTime() - DEDUPE_WINDOW_MS).toISOString();
@@ -164,7 +222,7 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
     return "repeat";
   }
   const existing = await findContactByEmail(db, enquiry.email);
-  if (hash === null && existing && (await isRepeat(env, existing.id, enquiry.message, now))) return "repeat";
+  if (hash === null && existing && (await isRepeat(env, existing.id, storedText(enquiry), now))) return "repeat";
 
   const stamp = now.toISOString();
   const changes: RowChange[] = [];
@@ -194,12 +252,13 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
 
   // A trusted existing name is the owner's word; anything built from the submitted name came from outside.
   const nameIsOutside = existing === null || !isTrusted(existing, "name");
+  const words = KINDS[enquiry.kind ?? "inquiry"];
   const deal: DealRow = {
     id: newId("dl"),
     contact_id: contact.id,
-    title: `${nameIsOutside ? enquiry.name : contact.name} inquiry`,
+    title: `${nameIsOutside ? enquiry.name : contact.name} ${words.title}`,
     stage_key: stage.key,
-    value: null,
+    value: enquiry.value,
     next_step: null,
     next_at: null,
     status: "open",
@@ -224,9 +283,9 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
     deal_id: deal.id,
     contact_id: contact.id,
     type: "form",
-    summary: "Form submission",
-    untrusted_text: enquiry.message,
-    data: null,
+    summary: words.summary,
+    untrusted_text: storedText(enquiry),
+    data: enquiry.kind === null ? null : JSON.stringify({ kind: enquiry.kind }),
     occurred_at: stamp,
     actor: "system",
     version: 1,
@@ -240,7 +299,7 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
 
   const ctx: Ctx = { db, now, actor: "system", tool: "intake" };
   const who = existing === null ? "new lead" : qualified !== null ? "new deal for an existing lead, now Qualified" : "new deal for an existing contact";
-  const summary = `Form submission: ${who}, ${dealLabel(deal, contact)} in ${stage.label}`;
+  const summary = `${words.summary}: ${who}, ${dealLabel(deal, contact)} in ${stage.label}`;
   // The key row is in the same batch: a post that stored this key first fails the whole change. It has no audit row
   // and undo never touches it, so an undone record's key stays used.
   const extra =
