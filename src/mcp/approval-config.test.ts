@@ -5,6 +5,7 @@ import { connectInMemory, fails, ok, okText } from "../../tests/helpers/mcp-clie
 import { createTestDb } from "../db/sqlite-d1.ts";
 import { applyChanges } from "../services/proposals.ts";
 import { updateRulebook } from "../services/rulebook.ts";
+import { updateField } from "../services/fields.ts";
 import { updateStage } from "../services/stages.ts";
 import { undoChange } from "../services/undo.ts";
 import { DEFAULT_TZ } from "../time.ts";
@@ -175,4 +176,63 @@ test("on the board only update_project_status proposes and the owner's Approve w
   const order = (await db.prepare("SELECT key FROM project_statuses WHERE archived = 0 ORDER BY position").all<{ key: string }>()).results.map((row) => row.key);
   assert.deepEqual(order, ["done", "active", "on_hold"]);
   assert.equal(await count("audit_log"), audits + 1);
+});
+
+const fieldLabels = async (db: Awaited<ReturnType<typeof setup>>["db"]) =>
+  (await db.prepare("SELECT label FROM field_defs ORDER BY created_at, id").all<{ label: string }>()).results.map((row) => row.label);
+
+test("in chat add_field writes at once as it always did", async () => {
+  const { db, c } = await setup();
+  const done = await ok(c, "add_field", { entity: "deal", label: "Budget", type: "choice", choices: ["Small", "Large"] });
+  assert.match(done.headline, /^Added deal field Budget \(key budget, choice: Small, Large\) \(change chg_/);
+  assert.deepEqual(await fieldLabels(db), ["Budget"]);
+});
+
+test("on the board only add_field proposes; the owner's Approve writes it and Undo removes it", async () => {
+  const { db, c, count } = await setup();
+  await ok(c, "update_settings", { approveIn: "board" });
+  const audits = await count("audit_log");
+  const answer = await okText(c, "add_field", { entity: "deal", label: "Budget", type: "choice", choices: ["Small", "Medium", "Large"] });
+  assert.match(answer.headline, /Approve on the board: .*\/pending\./);
+  assert.match(answer.headline, /Add\n- Field "Budget" on deals: type choice; choices Small, Medium, Large/);
+  assert.deepEqual(await fieldLabels(db), []);
+  assert.equal(await count("audit_log"), audits);
+
+  await applyChanges(owner(db), (answer.data as { proposal: string }).proposal, { extraOwnerEmails: [] });
+  assert.deepEqual(await fieldLabels(db), ["Budget"]);
+  assert.equal(await count("audit_log"), audits + 1);
+  const row = await db.prepare("SELECT id FROM audit_log ORDER BY rowid DESC LIMIT 1").first<{ id: string }>();
+  await undoChange({ db, now: NOW, actor: "owner", tool: "undo_change" }, row?.id ?? "");
+  assert.deepEqual(await fieldLabels(db), []);
+});
+
+test("a field renamed since the list was made refuses the apply", async () => {
+  const { db, c } = await setup();
+  const added = await ok(c, "add_field", { entity: "deal", label: "Budget", type: "text" });
+  const fieldId = (added.data as { fieldId: string }).fieldId;
+  await ok(c, "update_settings", { approveIn: "board" });
+  const answer = await okText(c, "update_field", { field: fieldId, archived: true });
+  await updateField({ db, now: NOW, actor: "owner", tool: "update_field" }, fieldId, { label: "Spend" });
+  await assert.rejects(applyChanges(owner(db), (answer.data as { proposal: string }).proposal, { extraOwnerEmails: [] }), /changed since this list was made/);
+  assert.deepEqual(await fieldLabels(db), ["Spend"]);
+});
+
+test("on the board only update_person_status proposes and the owner's Approve writes it", async () => {
+  const { db, c, count } = await setup();
+  await ok(c, "update_settings", { approveIn: "board" });
+  const audits = await count("audit_log");
+  const answer = await okText(c, "update_person_status", { status: "partner", label: "Allies" });
+  assert.match(answer.headline, /Update\n- Person status "Partner": label Partner -> Allies/);
+  assert.equal(await db.prepare("SELECT label FROM person_statuses WHERE key = 'partner'").first<string>("label"), "Partner");
+  assert.equal(await count("audit_log"), audits);
+  await applyChanges(owner(db), (answer.data as { proposal: string }).proposal, { extraOwnerEmails: [] });
+  assert.equal(await db.prepare("SELECT label FROM person_statuses WHERE key = 'partner'").first<string>("label"), "Allies");
+  assert.equal(await count("audit_log"), audits + 1);
+});
+
+test("on the board only add_sub_status and update_sub_status propose", async () => {
+  const { c } = await setup();
+  await ok(c, "update_settings", { approveIn: "board" });
+  assert.match((await okText(c, "add_sub_status", { status: "partner", label: "Wholesale" })).headline, /Add\n- Sub-status "Wholesale" of Partner/);
+  assert.match((await okText(c, "update_sub_status", { status: "lead", subStatus: "bad", label: "Spam" })).headline, /Update\n- Sub-status "Bad lead" of Lead: label Bad lead -> Spam/);
 });

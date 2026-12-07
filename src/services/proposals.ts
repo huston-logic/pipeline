@@ -138,6 +138,12 @@ const CONFIG_NOUNS: Record<ConfigActionName, string> = {
   add_project_status: "a project status",
   update_project_status: "a project status",
   archive_project_status: "a project status",
+  add_person_status: "a person status",
+  update_person_status: "a person status",
+  add_sub_status: "a sub-status",
+  update_sub_status: "a sub-status",
+  add_field: "a custom field",
+  update_field: "a custom field",
 };
 
 /**

@@ -414,5 +414,49 @@ export const updateProjectStatusInput = z.strictObject({
 
 export const archiveProjectStatusInput = z.strictObject({ key: shortText("The status: its key or label.") });
 
+export const addPersonStatusInput = z.strictObject({
+  label: shortText("The status's name, for example \"Supplier\" (up to 60 characters)."),
+  subLabel: shortText("What its sub-status field is called, for example \"Supplier type\".").optional(),
+  position: z.number().int().min(1).max(100).optional().describe("Its place among the live statuses, counting from 1."),
+});
+
+export const updatePersonStatusInput = z.strictObject({
+  status: statusRef("The status: its key or label."),
+  label: shortText("The new name.").optional(),
+  subLabel: shortText("The new name of its sub-status field.").optional(),
+  position: z.number().int().min(1).max(100).optional().describe("The new place among the live statuses, counting from 1."),
+  archived: z.boolean().optional().describe("true to archive it, false to bring it back."),
+});
+
+export const addSubStatusInput = z.strictObject({
+  status: statusRef("The person status: its key or label."),
+  label: shortText("The sub-status's name, for example \"Wholesale\" (up to 60 characters)."),
+});
+
+export const updateSubStatusInput = z.strictObject({
+  status: statusRef("The person status it belongs to: its key or label."),
+  subStatus: subStatusRef("The sub-status: its key or label."),
+  label: shortText("The new name.").optional(),
+  position: z.number().int().min(1).max(100).optional().describe("The new place in its status's list, counting from 1."),
+  archived: z.boolean().optional().describe("true to archive it, false to bring it back."),
+});
+
+const FIELD_ENTITY = z.enum(["contact", "deal", "project"]);
+
+export const addFieldInput = z.strictObject({
+  entity: FIELD_ENTITY.describe("Whether the field is on contacts, deals or projects (projects only while Projects is on)."),
+  label: shortText("The field's name, for example \"Budget\"."),
+  type: z.enum(["text", "number", "date", "choice"]).describe("text, number, date or choice."),
+  choices: z.array(z.string().max(100)).max(50).optional().describe("The options of a choice field; only for choice."),
+});
+
+export const updateFieldInput = z.strictObject({
+  field: shortText("The field: its id (fd_...), or its key or label (give `entity` if both kinds of record have it)."),
+  entity: FIELD_ENTITY.optional().describe("Narrows a lookup by key or label."),
+  label: shortText("The new name.").optional(),
+  choices: z.array(z.string().max(100)).max(50).optional().describe("The whole list of choices, with the new ones added."),
+  archived: z.boolean().optional().describe("true to archive the field, false to bring it back."),
+});
+
 export const pauseRuleInput = z.strictObject({ rule: ruleRef() });
 export const resumeRuleInput = z.strictObject({ rule: ruleRef() });

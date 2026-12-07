@@ -197,3 +197,76 @@ test("spaces or tabs at the end of a changed line are named, since the board doe
   const tabbed = await propose("voice", [...old, " \t"].join("\n"));
   assert.ok(tabbed.includes(", adds: (blank line with 2 spaces or tabs)"), tabbed);
 });
+
+const STATUSES = "Lead, Contact, Partner";
+
+test("a person status added shows its sub-status field and the new order", async () => {
+  const { propose } = await setupStages();
+  const text = await propose({ action: "add_person_status", label: "Supplier", subLabel: "Supplier type", position: 2 });
+  assert.deepEqual(itemLines(text), [
+    "Add",
+    `- Person status "Supplier": sub-status field Supplier type; order ${STATUSES} -> Lead, Supplier, Contact, Partner`,
+  ]);
+});
+
+test("a person status nobody has, renamed and archived, shows each change", async () => {
+  const { db, propose } = await setupStages();
+  db.exec("INSERT INTO person_statuses (key, label, position, sub_label) VALUES ('supplier', 'Supplier', 4, 'Sub-status')");
+  const text = await propose({ action: "update_person_status", status: "supplier", label: "Vendor", subLabel: "Vendor type", archived: true });
+  assert.deepEqual(itemLines(text), [
+    "Update",
+    `- Person status "Supplier": label Supplier -> Vendor; sub-status field Sub-status -> Vendor type; archive; order ${STATUSES}, Supplier -> ${STATUSES}`,
+  ]);
+});
+
+test("a sub-status is named with its status and shows that status's order only", async () => {
+  const { propose } = await setupStages();
+  const text = await propose({ action: "add_sub_status", status: "partner", label: "Wholesale" });
+  assert.deepEqual(itemLines(text), ["Add", '- Sub-status "Wholesale" of Partner: order (none) -> Wholesale']);
+});
+
+test("a sub-status moved shows the order inside its own status", async () => {
+  const { propose } = await setupStages();
+  const text = await propose({ action: "update_sub_status", status: "lead", subStatus: "bad", position: 1 });
+  assert.deepEqual(itemLines(text), [
+    "Update",
+    '- Sub-status "Bad lead" of Lead: order New, Contacted, Not now, Not a fit, Bad lead -> Bad lead, New, Contacted, Not now, Not a fit',
+  ]);
+});
+
+test("a choice field added shows its type and every choice in order", async () => {
+  const { propose } = await setupStages();
+  assert.deepEqual(itemLines(await propose({ action: "add_field", entity: "deal", label: "Budget", type: "choice", choices: ["Small", "Medium", "Large"] })), [
+    "Add",
+    '- Field "Budget" on deals: type choice; choices Small, Medium, Large',
+  ]);
+  assert.deepEqual(itemLines(await propose({ action: "add_field", entity: "contact", label: "Birthday", type: "date" })), [
+    "Add",
+    '- Field "Birthday" on people: type date',
+  ]);
+});
+
+test("choices added to a field, a rename and an archive show before and after", async () => {
+  const { db, propose } = await setupStages();
+  db.exec("INSERT INTO field_defs (id, entity, key, label, type, choices) VALUES ('fd_size', 'deal', 'size', 'Size', 'choice', '[\"Small\",\"Medium\"]')");
+  assert.deepEqual(itemLines(await propose({ action: "update_field", field: "fd_size", choices: ["Small", "Medium", "Large"] })), [
+    "Update",
+    '- Field "Size" on deals: choices Small, Medium -> Small, Medium, Large',
+  ]);
+  assert.deepEqual(itemLines(await propose({ action: "update_field", field: "fd_size", label: "Deal size", archived: true })), [
+    "Update",
+    '- Field "Size" on deals: label Size -> Deal size; archive',
+  ]);
+});
+
+test("a field label or choice with a hidden character is shown with the character named", async () => {
+  const { propose } = await setupStages();
+  const text = await propose({
+    action: "add_field",
+    entity: "deal",
+    label: `Bud${String.fromCodePoint(0x200b)}get`,
+    type: "choice",
+    choices: [`A${String.fromCodePoint(0x202e)}B`],
+  });
+  assert.ok(text.includes('Field "Bud[U+200B]get"') && text.includes("A[U+202E]B"), text);
+});

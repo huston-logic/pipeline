@@ -21,6 +21,41 @@ export function rulebookItem(before: Row | null, after: Row): ConfigItem {
   return { item: { record, id: name, fields: [], lines }, shows };
 }
 
+const FIELD_PLACES: Record<string, string> = { contact: "people", deal: "deals", project: "projects" };
+
+const choiceList = (row: Row): string => {
+  if (row.choices === null || row.choices === undefined) return "";
+  const parsed: unknown = JSON.parse(String(row.choices));
+  return Array.isArray(parsed) ? parsed.map((choice) => namedHidden(String(choice))).join(", ") : "";
+};
+
+/** A custom field: its type and every choice in order when added; a rename, the choices before and after, archive when updated. */
+export function fieldItem(before: Row | null, after: Row): ConfigItem {
+  const record = `Field "${namedHidden(String((before ?? after).label))}" on ${FIELD_PLACES[String(after.entity)] ?? String(after.entity)}`;
+  const id = String(after.id);
+  const fields: Item["fields"] = [];
+  if (before === null) {
+    fields.push({ field: "type", to: String(after.type) });
+    if (after.type === "choice") fields.push({ field: "choices", to: choiceList(after) });
+    const shows = ["entity", "key", "label", "type", "choices", "archived"];
+    return { item: { record, id, fields }, shows };
+  }
+  const shows: string[] = [];
+  if (before.label !== after.label) {
+    fields.push({ field: "label", from: namedHidden(String(before.label)), to: namedHidden(String(after.label)) });
+    shows.push("label");
+  }
+  if (before.choices !== after.choices) {
+    fields.push({ field: "choices", from: choiceList(before), to: choiceList(after) });
+    shows.push("choices");
+  }
+  if (before.archived !== after.archived) {
+    fields.push({ field: "", to: after.archived === 1 ? "archive" : "bring back" });
+    shows.push("archived");
+  }
+  return { item: { record, id, fields }, shows };
+}
+
 /**
  * Characters that draw nothing, reorder text or look like a plain space: format and control characters (zero-width,
  * bidi overrides, tag characters that can spell out a hidden sentence), private-use and unassigned code points,

@@ -25,6 +25,12 @@ import {
   addProjectStatusInput,
   updateProjectStatusInput,
   archiveProjectStatusInput,
+  addPersonStatusInput,
+  updatePersonStatusInput,
+  addSubStatusInput,
+  updateSubStatusInput,
+  addFieldInput,
+  updateFieldInput,
   saveProjectAsTemplateInput,
   updateTemplateInput,
   logActivityInput,
@@ -57,6 +63,8 @@ import { contactRef, dealTitle, isTrusted, projectTitle, taskTitle } from "./lab
 import { addLead, qualifyLead, returnToLead } from "./leads.ts";
 import { type Match, MATCH_MAX, matchAll } from "./name-match.ts";
 import { readerOf, type Reader } from "./memo.ts";
+import { addField, updateField } from "./fields.ts";
+import { addPersonStatus, addSubStatus, updatePersonStatus, updateSubStatus } from "./person-status.ts";
 import { addProject, updateProject } from "./projects.ts";
 import { addProjectStatus, archiveProjectStatus, updateProjectStatus } from "./project-statuses.ts";
 import { updateRulebook } from "./rulebook.ts";
@@ -118,7 +126,7 @@ export type RuleActionName = (typeof RULE_ACTIONS)[number];
  * and propose_changes refuses them; while the owner approves on the board only, each waits there as a one-action list
  * (decision 0071).
  */
-export const CONFIG_ACTIONS = ["update_rulebook", "add_stage", "update_stage", "archive_stage", "add_project_status", "update_project_status", "archive_project_status"] as const;
+export const CONFIG_ACTIONS = ["update_rulebook", "add_stage", "update_stage", "archive_stage", "add_project_status", "update_project_status", "archive_project_status", "add_person_status", "update_person_status", "add_sub_status", "update_sub_status", "add_field", "update_field"] as const;
 
 export type ConfigActionName = (typeof CONFIG_ACTIONS)[number];
 
@@ -176,6 +184,12 @@ const ACTION_SCHEMAS = {
   add_project_status: addProjectStatusInput.extend({ action: named("add_project_status") }),
   update_project_status: updateProjectStatusInput.extend({ action: named("update_project_status") }),
   archive_project_status: archiveProjectStatusInput.extend({ action: named("archive_project_status") }),
+  add_person_status: addPersonStatusInput.extend({ action: named("add_person_status") }),
+  update_person_status: updatePersonStatusInput.extend({ action: named("update_person_status") }),
+  add_sub_status: addSubStatusInput.extend({ action: named("add_sub_status") }),
+  update_sub_status: updateSubStatusInput.extend({ action: named("update_sub_status") }),
+  add_field: addFieldInput.extend({ action: named("add_field") }),
+  update_field: updateFieldInput.extend({ action: named("update_field") }),
 } as const satisfies Record<ProposalActionName, z.ZodObject>;
 
 /** One action: a record tool's input plus `action`, the tool's name (a discriminated union on it). */
@@ -216,6 +230,12 @@ export const recordActionSchema = z.discriminatedUnion("action", [
   ACTION_SCHEMAS.add_project_status,
   ACTION_SCHEMAS.update_project_status,
   ACTION_SCHEMAS.archive_project_status,
+  ACTION_SCHEMAS.add_person_status,
+  ACTION_SCHEMAS.update_person_status,
+  ACTION_SCHEMAS.add_sub_status,
+  ACTION_SCHEMAS.update_sub_status,
+  ACTION_SCHEMAS.add_field,
+  ACTION_SCHEMAS.update_field,
 ]);
 
 export type RecordAction = z.output<typeof recordActionSchema>;
@@ -293,6 +313,12 @@ const REF_FIELDS: Record<ProposalActionName, RefSpec[]> = {
   add_project_status: [],
   update_project_status: [],
   archive_project_status: [],
+  add_person_status: [],
+  update_person_status: [],
+  add_sub_status: [],
+  update_sub_status: [],
+  add_field: [],
+  update_field: [],
 };
 
 /** What an action adds (or, for qualify_lead's person, names) that a later "@n" could point at. */
@@ -596,6 +622,24 @@ export async function runAction(ctx: Ctx, action: ResolvedAction, _deps: { extra
     }
     case "archive_project_status":
       return archiveProjectStatus(ctx, action.key);
+    case "add_person_status":
+      return addPersonStatus(ctx, omitAction(action));
+    case "update_person_status": {
+      const { status, ...patch } = omitAction(action);
+      return updatePersonStatus(ctx, status, patch);
+    }
+    case "add_sub_status":
+      return addSubStatus(ctx, action.status, { label: action.label });
+    case "update_sub_status": {
+      const { status, subStatus, ...patch } = omitAction(action);
+      return updateSubStatus(ctx, status, subStatus, patch);
+    }
+    case "add_field":
+      return addField(ctx, omitAction(action));
+    case "update_field": {
+      const { field, ...patch } = omitAction(action);
+      return updateField(ctx, field, patch);
+    }
   }
 }
 

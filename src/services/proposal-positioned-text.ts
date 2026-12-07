@@ -1,24 +1,63 @@
-// Positioned configuration tables in a proposal list (decision 0071): stages and project statuses are rows with a label,
-// a kind and a `position`, renumbered 1..n inside the change that adds, moves or archives one. The list shows the row the
-// action is about and, when the live order changes, one line `order A, B, C -> A, B, New, C`, which covers every shifted
-// position (archived rows' places are never shown to anyone). Person statuses, sub-statuses and views can use the same piece.
+// Positioned configuration tables in a proposal list (decision 0071): stages, project statuses, person statuses and
+// sub-statuses are rows with a label and a `position`, renumbered 1..n inside the change that adds, moves or archives
+// one (a sub-status inside its own status). The list shows the row the action is about and, when the live order changes,
+// one line `order A, B, C -> A, B, New, C`, which covers every shifted position (archived rows' places are never shown
+// to anyone). Views can use the same piece.
 import type { ChangeInput, ChangeTable, Row, RowChange } from "./change.ts";
 import { changedColumns } from "./change.ts";
-import { projectStatusRows, type Reader, stageRows } from "./memo.ts";
+import { personStatusRows, projectStatusRows, type Reader, stageRows, subStatusRows } from "./memo.ts";
 import { namedHidden } from "./proposal-config-text.ts";
 import type { Item } from "./proposal-text.ts";
+
+/** A column besides the label that the item shows: its field name, and how each stored value reads. */
+interface Extra {
+  column: string;
+  field: string;
+  words?: Record<string, string>;
+}
 
 interface PositionedSpec {
   table: ChangeTable;
   /** How the record is named: `Stage "Demo booked"`. */
   noun: string;
-  /** How each value of the kind column reads. */
-  kinds: Record<string, string>;
+  idOf: (row: Row) => string;
+  extras: Extra[];
+  /** Columns an added row writes that no text shows (a key, a flag that is always off). */
+  quiet: string[];
+  /** Rows ordered together with the subject (a sub-status's own status); all rows when left out. */
+  scope?: (subject: Row) => (row: Row) => boolean;
 }
 
 const SPECS: readonly PositionedSpec[] = [
-  { table: "stages", noun: "Stage", kinds: { open: "open", won: "won", lost: "lost", not_now: "not now" } },
-  { table: "project_statuses", noun: "Project status", kinds: { open: "open", closed: "closed" } },
+  {
+    table: "stages",
+    noun: "Stage",
+    idOf: (row) => String(row.key),
+    extras: [{ column: "kind", field: "kind", words: { open: "open", won: "won", lost: "lost", not_now: "not now" } }],
+    quiet: ["key"],
+  },
+  {
+    table: "project_statuses",
+    noun: "Project status",
+    idOf: (row) => String(row.key),
+    extras: [{ column: "kind", field: "kind", words: { open: "open", closed: "closed" } }],
+    quiet: ["key"],
+  },
+  {
+    table: "person_statuses",
+    noun: "Person status",
+    idOf: (row) => String(row.key),
+    extras: [{ column: "sub_label", field: "sub-status field" }],
+    quiet: ["key", "locked"],
+  },
+  {
+    table: "person_substatuses",
+    noun: "Sub-status",
+    idOf: (row) => String(row.id),
+    extras: [],
+    quiet: ["id", "status_key", "key"],
+    scope: (subject) => (row) => row.status_key === subject.status_key,
+  },
 ];
 
 export interface PositionedItem {
@@ -36,33 +75,48 @@ const livePlaces = (rows: Iterable<Row>): Row[] =>
 
 /** Every row of the table as it is now, archived ones too (the memo's snapshot: a plan of one configuration action never feeds it). */
 async function wholeTable(src: Reader, table: ChangeTable): Promise<Row[]> {
-  const rows = table === "stages" ? await stageRows(src, { includeArchived: true }) : await projectStatusRows(src, { includeArchived: true });
-  return rows as unknown as Row[];
+  if (table === "stages") return (await stageRows(src, { includeArchived: true })) as unknown as Row[];
+  if (table === "project_statuses") return (await projectStatusRows(src, { includeArchived: true })) as unknown as Row[];
+  if (table === "person_statuses") return (await personStatusRows(src)) as unknown as Row[];
+  return (await subStatusRows(src)) as unknown as Row[];
 }
 
-function itemOf(spec: PositionedSpec, changes: readonly RowChange[], targetId: string, whole: readonly Row[]): PositionedItem | null {
+/** `Sub-status "Wholesale" of Supplier`: a sub-status is named with its status. */
+async function recordOf(src: Reader, spec: PositionedSpec, row: Row): Promise<string> {
+  const own = `${spec.noun} "${label(row)}"`;
+  if (spec.table !== "person_substatuses") return own;
+  const parent = (await personStatusRows(src)).find((status) => status.key === row.status_key);
+  return parent === undefined ? own : `${own} of ${namedHidden(parent.label)}`;
+}
+
+function itemOf(spec: PositionedSpec, record: string, changes: readonly RowChange[], targetId: string, whole: readonly Row[]): PositionedItem | null {
   const subject = changes.find((change) => change.id === targetId);
   if (subject === undefined || subject.after === null) return null;
   const { before, after } = subject;
-  const word = (value: unknown) => spec.kinds[String(value)] ?? String(value);
-  const changed = before === null ? ["label", "kind"] : changedColumns(before, after).filter((column) => ["label", "kind", "archived"].includes(column));
+  const columns = ["label", "archived", ...spec.extras.map((extra) => extra.column)];
+  const changed = before === null ? columns : changedColumns(before, after).filter((column) => columns.includes(column));
+  const word = (extra: Extra, value: unknown) => namedHidden(extra.words?.[String(value)] ?? String(value));
   const fields: Item["fields"] = [];
-  if (before === null) fields.push({ field: "kind", to: word(after.kind) });
+  if (before === null) for (const extra of spec.extras) fields.push({ field: extra.field, to: word(extra, after[extra.column]) });
   else {
     if (changed.includes("label")) fields.push({ field: "label", from: label(before), to: label(after) });
-    if (changed.includes("kind")) fields.push({ field: "kind", from: word(before.kind), to: word(after.kind) });
+    for (const extra of spec.extras) {
+      if (changed.includes(extra.column)) fields.push({ field: extra.field, from: word(extra, before[extra.column]), to: word(extra, after[extra.column]) });
+    }
     if (changed.includes("archived")) fields.push({ field: "", to: after.archived === 1 ? "archive" : "bring back" });
   }
-  const now = new Map(whole.map((row) => [String(row.key), row]));
+  const inScope = spec.scope === undefined ? () => true : spec.scope(after);
+  const now = new Map(whole.map((row) => [spec.idOf(row), row]));
   for (const change of changes) if (change.after !== null) now.set(change.id, change.after);
-  const was = livePlaces(whole);
-  const will = livePlaces(now.values());
-  if (was.map((row) => row.key).join() !== will.map((row) => row.key).join()) {
-    fields.push({ field: "order", from: was.map(label).join(", "), to: will.map(label).join(", ") });
+  const was = livePlaces(whole.filter(inScope));
+  const will = livePlaces([...now.values()].filter(inScope));
+  if (was.map(spec.idOf).join() !== will.map(spec.idOf).join()) {
+    const places = (rows: Row[]) => (rows.length === 0 ? "(none)" : rows.map(label).join(", "));
+    fields.push({ field: "order", from: places(was), to: places(will) });
   }
   const shows = new Map(changes.map((change) => [change.id, ["position"]]));
-  shows.set(targetId, ["position", ...(before === null ? ["key", "label", "kind", "archived"] : changed)]);
-  return { table: spec.table, item: { record: `${spec.noun} "${label(before ?? after)}"`, id: targetId, fields }, added: before === null, shows };
+  shows.set(targetId, ["position", ...(before === null ? [...spec.quiet, ...columns] : changed)]);
+  return { table: spec.table, item: { record, id: targetId, fields }, added: before === null, shows };
 }
 
 /** The items for the positioned tables a change writes: the subject row's item, with the others' shifted places in its order line. */
@@ -71,7 +125,11 @@ export async function positionedItems(src: Reader, input: ChangeInput): Promise<
   for (const spec of SPECS) {
     const changes = input.changes.filter((change) => change.table === spec.table);
     if (changes.length === 0) continue;
-    const item = itemOf(spec, changes, input.target.table === spec.table ? input.target.id : "", await wholeTable(src, spec.table));
+    const targetId = input.target.table === spec.table ? input.target.id : "";
+    const subject = changes.find((change) => change.id === targetId);
+    if (subject === undefined || subject.after === null) continue;
+    const record = await recordOf(src, spec, subject.before ?? subject.after);
+    const item = itemOf(spec, record, changes, targetId, await wholeTable(src, spec.table));
     if (item !== null) out.push(item);
   }
   return out;

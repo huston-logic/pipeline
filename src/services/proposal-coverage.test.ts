@@ -66,7 +66,15 @@ const MORE_RULES =
 const SPARE_STAGE = "INSERT INTO stages (key, label, position, kind) VALUES ('spare', 'Spare', 9, 'open')";
 const SPARE_PROJECT_STATUS = "INSERT INTO project_statuses (key, label, position, kind) VALUES ('spare', 'Spare', 4, 'open')";
 
-type Variant ={ input: Record<string, unknown>; setup?: string };
+const SPARE_PERSON_STATUS = "INSERT INTO person_statuses (key, label, position, sub_label) VALUES ('spare', 'Spare', 4, 'Sub-status')";
+const SPARE_PERSON_STATUS_ARCHIVED = "INSERT INTO person_statuses (key, label, position, sub_label, archived) VALUES ('gone', 'Gone', 4, 'Sub-status', 1)";
+const SPARE_SUB_STATUS = "INSERT INTO person_substatuses (id, status_key, key, label, position) VALUES ('partner.spare', 'partner', 'spare', 'Spare', 1)";
+const SPARE_SUB_STATUS_ARCHIVED = "INSERT INTO person_substatuses (id, status_key, key, label, position, archived) VALUES ('partner.gone', 'partner', 'gone', 'Gone', 1, 1)";
+const SIZE_FIELD = "INSERT INTO field_defs (id, entity, key, label, type, choices) VALUES ('fd_pick', 'deal', 'pick', 'Pick', 'choice', '[\"Small\",\"Medium\"]')";
+const SIZE_FIELD_TWO = "INSERT INTO field_defs (id, entity, key, label, type, choices) VALUES ('fd_size2', 'deal', 'size2', 'Size two', 'text', NULL)";
+const SIZE_FIELD_ARCHIVED = "INSERT INTO field_defs (id, entity, key, label, type, choices, archived) VALUES ('fd_old', 'deal', 'old', 'Old', 'choice', '[\"Small\"]', 1)";
+
+type Variant = { input: Record<string, unknown>; setup?: string };
 
 /** Each record action with each optional field set at least once, in inputs the service accepts. */
 const VARIANTS: Record<ProposalActionName, Variant[]> = {
@@ -256,6 +264,30 @@ const VARIANTS: Record<ProposalActionName, Variant[]> = {
     { input: { key: "Done", position: 1 } },
   ],
   archive_project_status: [{ input: { key: "spare" }, setup: SPARE_PROJECT_STATUS }],
+  add_person_status: [
+    { input: { label: "Supplier", subLabel: "Supplier type", position: 2 } },
+    { input: { label: "Vendor" } },
+  ],
+  update_person_status: [
+    { input: { status: "partner", label: "Allies", subLabel: "Ally type", position: 1 } },
+    { input: { status: "spare", archived: true }, setup: SPARE_PERSON_STATUS },
+    { input: { status: "gone", archived: false }, setup: SPARE_PERSON_STATUS_ARCHIVED },
+  ],
+  add_sub_status: [{ input: { status: "partner", label: "Wholesale" } }],
+  update_sub_status: [
+    { input: { status: "lead", subStatus: "bad", label: "Spam", position: 1 } },
+    { input: { status: "partner", subStatus: "spare", archived: true }, setup: SPARE_SUB_STATUS },
+    { input: { status: "partner", subStatus: "gone", archived: false }, setup: SPARE_SUB_STATUS_ARCHIVED },
+  ],
+  add_field: [
+    { input: { entity: "deal", label: "Spend", type: "choice", choices: ["Small", "Medium", "Large"] } },
+    { input: { entity: "contact", label: "Birthday", type: "date" } },
+  ],
+  update_field: [
+    { input: { field: "pick", entity: "deal", label: "Pick one", choices: ["Small", "Medium", "Large"] }, setup: SIZE_FIELD },
+    { input: { field: "size2", archived: true }, setup: SIZE_FIELD_TWO },
+    { input: { field: "old", archived: false }, setup: SIZE_FIELD_ARCHIVED },
+  ],
 };
 
 const ctx = (db: Ctx["db"]): Ctx => ({ db, now: NOW, actor: "ai", tool: "propose_changes" });
