@@ -194,10 +194,15 @@ hooks and the commands are in `CLAUDE.md`.
   `undo_change` refuse with a board link, and the AI may only tighten the setting or `aiEdits`, never loosen them. The
   setting is read through the request memo (no extra D1 call). Decision 0061 makes it strict: under `board` a small action is
   proposed too (`smallChangesApplyAtOnce`, `src/services/settings.ts`, used by `recordWrite`), and the rule tools
-  (`RULE_ACTIONS`: `add_rule`, `update_rule`, `pause_rule`, `resume_rule`) run through `ruleWrite` (`record-write.ts`): in chat
+  (`RULE_ACTIONS`: `add_rule`, `update_rule`, `pause_rule`, `resume_rule`) run through `configWrite` (`record-write.ts`): in chat
   they write at once; under board they propose a one-action list. Rule actions are proposal actions (`proposal-actions.ts`,
   at most `RULE_ACTIONS_MAX` = 10 a list, item text `ruleItem` in `proposal-text.ts`, reads through `ruleById`) that
-  `propose_changes` accepts only under `board`. They are not in `RECORD_ACTIONS`.
+  `propose_changes` accepts only under `board`. They are not in `RECORD_ACTIONS`. Decision 0071 gates configuration the
+  same way: each tool in `CONFIG_ACTIONS` (`update_rulebook` so far) runs through `configWrite`, and its action is
+  accepted only under `board` and only alone in its list (`checkGatedActions`, `proposals.ts`), because configuration
+  services read their own tables from the database, not the plan. Its list item is built in `proposal-config-text.ts`
+  from the rows (a replaced rulebook document as the changed lines, `line-diff.ts`). A new gated tool goes in
+  `CONFIG_ACTIONS`, through `configWrite`, with an item and coverage variants. `update_settings` is not gated.
 - **People and person status** (decisions 0022, 0023, 0040): every `contacts` row has a `person_status` (a
   `person_statuses` key: Lead, Contact, Partner and any the owner adds) and a `sub_status` (a `person_substatuses` key
   of that status, or null); there is no leads table. A lead is a person whose status is Lead, with no open deal.
