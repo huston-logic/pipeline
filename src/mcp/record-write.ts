@@ -3,9 +3,9 @@
 // as propose_changes would and answers the same way, so nothing changes until the owner's yes reaches apply_changes.
 // A small change under Apply small changes is written at once, as one audited change (actor ai, the tool's name), and
 // answers the service's summary line. While the owner approves on the board only (decision 0061) nothing is small:
-// every action is proposed, whatever "AI edits" says. Settings, stages, fields, statuses, views, the rulebook, imports and
-// undo_change don't come here: they write at once as before. The rule tools come through ruleWrite below: at once in
-// chat, a proposal while the owner approves on the board only.
+// every action is proposed, whatever "AI edits" says. Settings, stages, fields, statuses, views, work types, rates,
+// campaign drafts, imports and undo_change don't come here: they write at once as before. The rule tools and the
+// rulebook come through configWrite below: at once in chat, a proposal while the owner approves on the board only.
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { parseOwnerEmailsVar } from "../auth/owners.ts";
 import { UserError } from "../services/errors.ts";
@@ -69,11 +69,11 @@ export async function recordWrite(deps: ToolDeps, action: RecordAction): Promise
 }
 
 /**
- * A rule tool's run() (decision 0061). While the owner approves in chat it writes at once through `direct`, as it
- * always did. While they approve on the board only it proposes the one rule action, exactly as propose_changes would
- * and answers the same way, so the change waits on Pending changes.
+ * A configuration tool's run() (the rule tools, decision 0061; the rulebook, 0071). While the owner approves in chat it
+ * writes at once through `direct`, as it always did. While they approve on the board only it proposes the one action,
+ * exactly as propose_changes would and answers the same way, so the change waits on Pending changes.
  */
-export async function ruleWrite(deps: ToolDeps, action: RecordAction, direct: () => Promise<CallToolResult>): Promise<CallToolResult> {
+export async function configWrite(deps: ToolDeps, action: RecordAction, direct: () => Promise<CallToolResult>): Promise<CallToolResult> {
   if ((await getApproveIn(deps.db)) !== "board") return direct();
   const ctx = aiCtx(deps, action.action);
   try {

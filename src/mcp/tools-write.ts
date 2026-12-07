@@ -2,7 +2,8 @@
 // the service's one-line summary, which ends with "(change chg_...)", then the new ids as JSON. The record tools
 // (contacts, leads, deals, activities, tasks) go through recordWrite instead (decision 0045): they answer a proposal for
 // the owner to approve, unless the owner chose Apply small changes, approves in chat and the change is small. The rule
-// tools write at once in chat and propose while the owner approves on the board only (decision 0061).
+// tools and update_rulebook go through configWrite: they write at once in chat and propose while the owner approves on
+// the board only (decisions 0061, 0071).
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { parseOwnerEmailsVar } from "../auth/owners.ts";
@@ -15,7 +16,7 @@ import { addStage, archiveStage, updateStage } from "../services/stages.ts";
 import { undoChange } from "../services/undo.ts";
 import { toolResult } from "./format.ts";
 import { SORTING_RULE } from "./instructions.ts";
-import { recordWrite, ruleWrite } from "./record-write.ts";
+import { configWrite, recordWrite } from "./record-write.ts";
 import { addProjectStatus, archiveProjectStatus, updateProjectStatus } from "../services/project-statuses.ts";
 import {
   addContactInput,
@@ -39,6 +40,7 @@ import {
   snoozeTaskInput,
   updateContactInput,
   updateDealInput,
+  updateRulebookInput,
 } from "../services/record-inputs.ts";
 import { FIELD_ENTITIES, FIELD_TYPES, orNull, shortText, statusRef, subStatusRef } from "./schemas.ts";
 import { aiCtx, registerTool, type ToolDeps } from "./tool.ts";
@@ -50,8 +52,8 @@ export const PROPOSES =
   "Unless the owner chose Apply small changes and this is a small change, this returns a proposal for the owner to approve; nothing changes until apply_changes. " +
   "While approveIn is board, every one is a proposal, small or not.";
 
-/** The sentence every rule tool's description ends with (decision 0061). */
-const RULE_PROPOSES =
+/** The sentence every rule tool's, and the rulebook tool's, description ends with (decisions 0061, 0071). */
+const BOARD_PROPOSES =
   "While the owner approves AI changes on the board only (approveIn board), this returns a proposal for the owner to approve on the board; nothing changes until they do.";
 
 export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
@@ -642,10 +644,10 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
         "lead_followup: when a lead has been in `status` (new or contacted) for `days` days with no contact logged " +
         "since, add a follow-up task on the person. Show the owner preview_rule first. The description is written for " +
         "you unless you give one. " +
-        RULE_PROPOSES,
+        BOARD_PROPOSES,
       input: addRuleInput,
       run: (args, deps) =>
-        ruleWrite(deps, { action: "add_rule", ...args }, async () => {
+        configWrite(deps, { action: "add_rule", ...args }, async () => {
           const result = await addRule(aiCtx(deps, "add_rule"), args);
           return toolResult(result.summary, { changeId: result.changeId, ruleId: result.ruleId });
         }),
@@ -664,10 +666,10 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       description:
         "Changes a rule's settings or description (its type stays). Give only what changes. When the settings change " +
         "and no description is given, the description is rewritten to match. " +
-        RULE_PROPOSES,
+        BOARD_PROPOSES,
       input: updateRuleInput,
       run: ({ rule, ...patch }, deps) =>
-        ruleWrite(deps, { action: "update_rule", rule, ...patch }, async () => {
+        configWrite(deps, { action: "update_rule", rule, ...patch }, async () => {
           const result = await updateRule(aiCtx(deps, "update_rule"), rule, patch);
           return toolResult(result.summary, { changeId: result.changeId, ruleId: result.ruleId });
         }),
@@ -682,10 +684,10 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       title: "Pause a rule",
       kind: "write",
       idempotent: true,
-      description: `Stops a rule from firing (and a gone_quiet rule from flagging deals) until resume_rule. Rules are never deleted. ${RULE_PROPOSES}`,
+      description: `Stops a rule from firing (and a gone_quiet rule from flagging deals) until resume_rule. Rules are never deleted. ${BOARD_PROPOSES}`,
       input: pauseRuleInput,
       run: ({ rule }, deps) =>
-        ruleWrite(deps, { action: "pause_rule", rule }, async () => {
+        configWrite(deps, { action: "pause_rule", rule }, async () => {
           const result = await pauseRule(aiCtx(deps, "pause_rule"), rule);
           return toolResult(result.summary, { changeId: result.changeId, ruleId: result.ruleId });
         }),
@@ -700,10 +702,10 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       title: "Resume a rule",
       kind: "write",
       idempotent: true,
-      description: `Turns a paused rule back on. It catches up on the next hourly run. ${RULE_PROPOSES}`,
+      description: `Turns a paused rule back on. It catches up on the next hourly run. ${BOARD_PROPOSES}`,
       input: resumeRuleInput,
       run: ({ rule }, deps) =>
-        ruleWrite(deps, { action: "resume_rule", rule }, async () => {
+        configWrite(deps, { action: "resume_rule", rule }, async () => {
           const result = await resumeRule(aiCtx(deps, "resume_rule"), rule);
           return toolResult(result.summary, { changeId: result.changeId, ruleId: result.ruleId });
         }),
@@ -721,15 +723,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       idempotent: true,
       description:
         "Creates or replaces one rulebook document (voice, pipeline, guardrails, or a new name). Send the whole new text: " +
-        "read it first with get_rulebook and change only what the owner asked. Undo it with undo_change.",
-      input: z.strictObject({
-        name: z.string().min(1).max(40).describe("The document's name: letters, numbers, \"-\" and \"_\"."),
-        markdown: z.string().min(1).max(20_000).describe("The document's whole text, in markdown."),
-      }),
-      async run({ name, markdown }, deps) {
-        const result = await updateRulebook(aiCtx(deps, "update_rulebook"), name, markdown);
-        return toolResult(result.summary, { changeId: result.changeId });
-      },
+        `read it first with get_rulebook and change only what the owner asked. Undo it with undo_change. ${BOARD_PROPOSES}`,
+      input: updateRulebookInput,
+      run: ({ name, markdown }, deps) =>
+        configWrite(deps, { action: "update_rulebook", name, markdown }, async () => {
+          const result = await updateRulebook(aiCtx(deps, "update_rulebook"), name, markdown);
+          return toolResult(result.summary, { changeId: result.changeId });
+        }),
     },
     deps,
   );

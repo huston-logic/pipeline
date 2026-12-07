@@ -8,7 +8,7 @@ import { WORK_TYPES_SQL } from "../../tests/helpers/time-seed.ts";
 import { createTestDb } from "../db/sqlite-d1.ts";
 import { DEFAULT_TZ } from "../time.ts";
 import type { ChangeInput, Ctx, Row } from "./change.ts";
-import { PROPOSAL_ACTIONS, type ProposalActionName, type RecordAction, recordActionSchema } from "./proposal-actions.ts";
+import { isConfigAction, isRuleAction, PROPOSAL_ACTIONS, type ProposalActionName, type RecordAction, recordActionSchema } from "./proposal-actions.ts";
 import { checkListShows, proposeChanges } from "./proposals.ts";
 import { shownList } from "./proposal-text.ts";
 
@@ -230,6 +230,10 @@ const VARIANTS: Record<ProposalActionName, Variant[]> = {
   ],
   pause_rule: [{ input: { rule: "ru_seed01" } }],
   resume_rule: [{ input: { rule: "ru_seed02" } }],
+  update_rulebook: [
+    { input: { name: "voice", markdown: "Warm and short.\n\nSign off with the first name." } },
+    { input: { name: "pricing", markdown: "Quote in dollars." } },
+  ],
 };
 
 const ctx = (db: Ctx["db"]): Ctx => ({ db, now: NOW, actor: "ai", tool: "propose_changes" });
@@ -239,7 +243,7 @@ async function proposeOne(variant: Variant, action: ProposalActionName) {
   db.exec(buildFixtureSeed(NOW, DEFAULT_TZ));
   db.exec(SETUP);
   if (variant.setup !== undefined) db.exec(variant.setup);
-  if (action.endsWith("_rule")) db.exec("UPDATE settings SET ai_approval = 'board'");
+  if (isRuleAction({ action }) || isConfigAction({ action })) db.exec("UPDATE settings SET ai_approval = 'board'");
   const answer = await proposeChanges(ctx(db), { actions: [{ action, ...variant.input } as RecordAction] }, DEPS);
   assert.equal(answer.kind, "proposal", `${action} ${JSON.stringify(variant.input)}: ${JSON.stringify(answer)}`);
   return answer.kind === "proposal" ? answer : assert.fail();
