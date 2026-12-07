@@ -3,6 +3,7 @@
 import type { Row } from "./change.ts";
 import { lineDiff, splitLines } from "./line-diff.ts";
 import type { Item } from "./proposal-text.ts";
+import { slugOf } from "./slug.ts";
 
 /** An item and the columns of its row that it shows. */
 export interface ConfigItem {
@@ -22,6 +23,57 @@ export function rulebookItem(before: Row | null, after: Row): ConfigItem {
 }
 
 /**
+ * An added row's key is the slug of its label, made unique against the keys taken (archived rows too). When it is not
+ * the label's plain slug, the list says what it will be, so the owner knows the key a rule or a view will carry.
+ */
+export function keyFields(after: Row): Item["fields"] {
+  let plain: string | null = null;
+  try {
+    plain = slugOf(String(after.label));
+  } catch {
+    plain = null;
+  }
+  return after.key === plain ? [] : [{ field: "key", to: String(after.key) }];
+}
+
+const FIELD_PLACES: Record<string, string> = { contact: "people", deal: "deals", project: "projects" };
+
+/** Each choice in quotes ("Small, Medium", "Large"), so a comma inside a choice can't pass for two choices. */
+const choiceList = (row: Row): string => {
+  if (row.choices === null || row.choices === undefined) return "";
+  const parsed: unknown = JSON.parse(String(row.choices));
+  return Array.isArray(parsed) ? parsed.map((choice) => quotedText(String(choice))).join(", ") : "";
+};
+
+/** A custom field: its type and every choice in order when added; a rename, the choices before and after, archive when updated. */
+export function fieldItem(before: Row | null, after: Row): ConfigItem {
+  const record = `Field ${quotedText(String((before ?? after).label))} on ${FIELD_PLACES[String(after.entity)] ?? String(after.entity)}`;
+  const id = String(after.id);
+  const fields: Item["fields"] = [];
+  if (before === null) {
+    fields.push({ field: "type", to: String(after.type) });
+    if (after.type === "choice") fields.push({ field: "choices", to: choiceList(after) });
+    fields.push(...keyFields(after));
+    const shows = ["entity", "key", "label", "type", "choices", "archived"];
+    return { item: { record, id, fields }, shows };
+  }
+  const shows: string[] = [];
+  if (before.label !== after.label) {
+    fields.push({ field: "label", from: quotedText(String(before.label)), to: quotedText(String(after.label)) });
+    shows.push("label");
+  }
+  if (before.choices !== after.choices) {
+    fields.push({ field: "choices", from: choiceList(before), to: choiceList(after) });
+    shows.push("choices");
+  }
+  if (before.archived !== after.archived) {
+    fields.push({ field: "", to: after.archived === 1 ? "archive" : "bring back" });
+    shows.push("archived");
+  }
+  return { item: { record, id, fields }, shows };
+}
+
+/**
  * Characters that draw nothing, reorder text or look like a plain space: format and control characters (zero-width,
  * bidi overrides, tag characters that can spell out a hidden sentence), private-use and unassigned code points,
  * default-ignorable ones and odd spaces (the class `own-list.ts` refuses). Tab and line breaks are kept.
@@ -36,6 +88,12 @@ const BRAILLE_BLANK = String.fromCodePoint(0x2800);
 export function namedHidden(text: string): string {
   return text.replace(HIDDEN, (char) => (char === " " || char === "\t" || char === "\n" ? char : token(char))).split(BRAILLE_BLANK).join(token(BRAILLE_BLANK));
 }
+
+/**
+ * Free text as one quoted value ("Demo; kind won"), quotes and backslashes inside escaped, so text the AI chose can't
+ * read as a second field, a second filter or the end of the value.
+ */
+export const quotedText = (text: string): string => JSON.stringify(namedHidden(text));
 
 const token = (char: string) => `[U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`;
 

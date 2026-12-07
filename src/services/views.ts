@@ -53,7 +53,7 @@ const RECORD_WORD: Record<ViewModule, string> = { people: "person", deals: "deal
 
 const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-async function viewRows(db: Db, module?: ViewModule): Promise<ViewRow[]> {
+export async function viewRows(db: Db, module?: ViewModule): Promise<ViewRow[]> {
   const sql = "SELECT * FROM views";
   const order = " ORDER BY archived, position, created_at, id";
   const found =
@@ -500,24 +500,40 @@ export async function filterLabels(db: Db): Promise<FilterLabels> {
   return { statuses, stages, fields, projectStatuses: new Map(projectStatuses.map((s) => [s.key, s.label])) };
 }
 
-/** How stored filters read: "person status Partner (Architect)", "stage Won", "Project type Commercial". */
-export function filterWords(module: ViewModule, filters: ViewFilters, labels: FilterLabels): string[] {
+/**
+ * How stored filters read: "person status Partner (Architect)", "stage Won", "Project type Commercial". The board's view
+ * pages shorten free text; a proposal list passes `exact`, which shows each free-text value whole and quoted, since what
+ * the owner approves must be all that is stored.
+ */
+export function filterWords(module: ViewModule, filters: ViewFilters, labels: FilterLabels, exact?: (text: string) => string): string[] {
+  const text = exact ?? ((value: string) => short(value, 40));
   const words: string[] = [];
   if (filters.person_status !== undefined) words.push(`person status ${labels.statuses.both(filters.person_status, filters.sub_status ?? null)}`);
   if (filters.stage !== undefined) words.push(`stage ${labels.stages.get(filters.stage) ?? filters.stage}`);
   if (filters.status !== undefined) words.push(`status ${labels.projectStatuses.get(filters.status) ?? filters.status}`);
-  if (filters.contact !== undefined) words.push(`person ${filters.contact}`);
+  if (filters.contact !== undefined) words.push(`person ${exact === undefined ? filters.contact : exact(filters.contact)}`);
   if (filters.archived === true) words.push("archived projects");
-  if (filters.source !== undefined) words.push(`source ${short(filters.source, 40)}`);
+  if (filters.source !== undefined) words.push(`source ${text(filters.source)}`);
   for (const [key, value] of Object.entries(filters.fields ?? {})) {
     const def = labels.fields.find((field) => field.entity === ENTITY[module] && field.key === key);
-    words.push(`${def?.label ?? key} ${short(String(value), 40)}`);
+    const label = def?.label ?? key;
+    words.push(`${exact === undefined ? label : exact(label)} ${text(String(value))}`);
   }
-  if (filters.q !== undefined) words.push(`search "${short(filters.q, 40)}"`);
+  if (filters.q !== undefined) words.push(`search ${exact === undefined ? `"${short(filters.q, 40)}"` : exact(filters.q)}`);
   return words;
 }
 
 export const sortLine = (sort: ViewSort) => sortWords(sort);
+
+/** The column headers as the board shows them, in order; a custom field's column by the field's label. */
+export function columnWords(module: ViewModule, columns: readonly string[], labels: FilterLabels): string[] {
+  const builtIn = columnsOf(module);
+  return columns.map((key) => {
+    if (Object.hasOwn(builtIn, key)) return builtIn[key] ?? key;
+    const fieldKey = key.startsWith(FIELD_COLUMN) ? key.slice(FIELD_COLUMN.length) : key;
+    return labels.fields.find((field) => field.entity === ENTITY[module] && field.key === fieldKey)?.label ?? key;
+  });
+}
 
 /** A live status's default view: everyone with that status, by name. */
 function statusItem(key: string, label: string): ViewItem {

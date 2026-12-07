@@ -62,6 +62,23 @@ const MORE_RULES =
   "('ru_lead', 'lead_followup', '{\"type\":\"lead_followup\",\"status\":\"new\",\"days\":3}', 'When a lead has been New for 3 days with no contact logged, add a follow-up task.', 1, 'owner'), " +
   "('ru_enter', 'on_stage_enter', '{\"type\":\"on_stage_enter\",\"stage\":\"call_done\",\"title\":\"Send notes\",\"dueInDays\":1}', 'When a deal enters Call done, add the task \"Send notes\", due 1 day later.', 1, 'owner')";
 
+/** An open stage and a project status no deal or project has, to archive. */
+const SPARE_STAGE = "INSERT INTO stages (key, label, position, kind) VALUES ('spare', 'Spare', 9, 'open')";
+const SPARE_PROJECT_STATUS = "INSERT INTO project_statuses (key, label, position, kind) VALUES ('spare', 'Spare', 4, 'open')";
+
+const SPARE_PERSON_STATUS = "INSERT INTO person_statuses (key, label, position, sub_label) VALUES ('spare', 'Spare', 4, 'Sub-status')";
+const SPARE_PERSON_STATUS_ARCHIVED = "INSERT INTO person_statuses (key, label, position, sub_label, archived) VALUES ('gone', 'Gone', 4, 'Sub-status', 1)";
+const SPARE_SUB_STATUS = "INSERT INTO person_substatuses (id, status_key, key, label, position) VALUES ('partner.spare', 'partner', 'spare', 'Spare', 1)";
+const SPARE_SUB_STATUS_ARCHIVED = "INSERT INTO person_substatuses (id, status_key, key, label, position, archived) VALUES ('partner.gone', 'partner', 'gone', 'Gone', 1, 1)";
+const SIZE_FIELD = "INSERT INTO field_defs (id, entity, key, label, type, choices) VALUES ('fd_pick', 'deal', 'pick', 'Pick', 'choice', '[\"Small\",\"Medium\"]')";
+const SIZE_FIELD_TWO = "INSERT INTO field_defs (id, entity, key, label, type, choices) VALUES ('fd_size2', 'deal', 'size2', 'Size two', 'text', NULL)";
+const SIZE_FIELD_ARCHIVED = "INSERT INTO field_defs (id, entity, key, label, type, choices, archived) VALUES ('fd_old', 'deal', 'old', 'Old', 'choice', '[\"Small\"]', 1)";
+
+const TWO_VIEWS =
+  "INSERT INTO views (id, name, module, filters, sort, layout, columns, position) VALUES " +
+  "('vw_one', 'Partners', 'people', '{\"person_status\":\"partner\"}', 'name-asc', 'cards', '[\"name\",\"business\"]', 1), " +
+  "('vw_two', 'Allies', 'people', '{\"source\":\"referral\"}', 'name-asc', 'table', '[\"name\"]', 2)";
+
 type Variant = { input: Record<string, unknown>; setup?: string };
 
 /** Each record action with each optional field set at least once, in inputs the service accepts. */
@@ -234,6 +251,81 @@ const VARIANTS: Record<ProposalActionName, Variant[]> = {
     { input: { name: "voice", markdown: "Warm and short.\n\nSign off with the first name." } },
     { input: { name: "pricing", markdown: "Quote in dollars." } },
   ],
+  add_stage: [
+    { input: { label: "Demo booked", kind: "open", after: "Call done" } },
+    { input: { label: "No fit", kind: "lost" } },
+  ],
+  update_stage: [
+    { input: { stage: "call_done", label: "Call finished", position: 2 } },
+    { input: { stage: "Proposal sent", position: 1 } },
+  ],
+  archive_stage: [{ input: { stage: "spare" }, setup: SPARE_STAGE }],
+  add_project_status: [
+    { input: { label: "Waiting on client", kind: "open", position: 2 } },
+    { input: { label: "Cancelled", kind: "closed" } },
+  ],
+  update_project_status: [
+    { input: { key: "on_hold", label: "Paused", kind: "closed", position: 1 } },
+    { input: { key: "Done", position: 1 } },
+  ],
+  archive_project_status: [{ input: { key: "spare" }, setup: SPARE_PROJECT_STATUS }],
+  add_person_status: [
+    { input: { label: "Supplier", subLabel: "Supplier type", position: 2 } },
+    { input: { label: "Vendor" } },
+  ],
+  update_person_status: [
+    { input: { status: "partner", label: "Allies", subLabel: "Ally type", position: 1 } },
+    { input: { status: "spare", archived: true }, setup: SPARE_PERSON_STATUS },
+    { input: { status: "gone", archived: false }, setup: SPARE_PERSON_STATUS_ARCHIVED },
+  ],
+  add_sub_status: [{ input: { status: "partner", label: "Wholesale" } }],
+  update_sub_status: [
+    { input: { status: "lead", subStatus: "bad", label: "Spam", position: 1 } },
+    { input: { status: "partner", subStatus: "spare", archived: true }, setup: SPARE_SUB_STATUS },
+    { input: { status: "partner", subStatus: "gone", archived: false }, setup: SPARE_SUB_STATUS_ARCHIVED },
+  ],
+  add_field: [
+    { input: { entity: "deal", label: "Spend", type: "choice", choices: ["Small", "Medium", "Large"] } },
+    { input: { entity: "contact", label: "Birthday", type: "date" } },
+  ],
+  update_field: [
+    { input: { field: "pick", entity: "deal", label: "Pick one", choices: ["Small", "Medium", "Large"] }, setup: SIZE_FIELD },
+    { input: { field: "size2", archived: true }, setup: SIZE_FIELD_TWO },
+    { input: { field: "old", archived: false }, setup: SIZE_FIELD_ARCHIVED },
+  ],
+  add_view: [
+    {
+      input: {
+        name: "Allies",
+        module: "people",
+        filters: { personStatus: "partner", source: "referral", q: "plumb" },
+        sort: "created",
+        direction: "asc",
+        layout: "table",
+        columns: ["name", "email", "person_status"],
+        position: 1,
+      },
+    },
+    { input: { name: "Big deals", module: "deals", filters: { stage: "proposal_sent" }, sort: "value" } },
+    { input: { name: "Running", module: "projects", filters: { status: "open" }, layout: "cards" } },
+  ],
+  update_view: [
+    {
+      input: {
+        view: "vw_one",
+        name: "Best partners",
+        filters: { source: "referral" },
+        sort: "created",
+        direction: "asc",
+        layout: "table",
+        columns: ["name", "source"],
+        position: 2,
+      },
+      setup: TWO_VIEWS,
+    },
+    { input: { view: "Allies", filters: {} }, setup: TWO_VIEWS },
+  ],
+  archive_view: [{ input: { view: "vw_one" }, setup: TWO_VIEWS }],
 };
 
 const ctx = (db: Ctx["db"]): Ctx => ({ db, now: NOW, actor: "ai", tool: "propose_changes" });

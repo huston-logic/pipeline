@@ -367,9 +367,10 @@ ask the AI app: "Turn the Brief on." Stored briefs are kept and show again once 
 ## Run 16: after you update
 
 Nothing to do: no migration, no secret, no cron. Only if you chose "On the board only" (Pending changes, under More):
-your AI app's changes to your rulebook now wait there too, like rule changes. A replaced rulebook document shows the
-lines that change, numbered; a new one shows whole. Each change is its own list with its own Approve and one Undo on
-Changes. "In chat" works as before.
+your AI app's changes to your rulebook, stages, person statuses and sub-statuses, project statuses, custom fields and
+saved views now wait there too, like rule changes. A replaced rulebook document shows the lines that change, numbered;
+a new one shows whole. A new or moved stage or status shows the order before and after. Each change is its own list
+with its own Approve and one Undo on Changes. "In chat" works as before.
 
 ## Before a release that has a new migration
 

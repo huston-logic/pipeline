@@ -102,7 +102,8 @@ export async function discardProposal(db: Db, id: string, now: Date): Promise<vo
 
 /** The actions planned in order with a fresh collector; a service's refusal comes back as "Action N: ...". */
 async function planActions(ctx: Ctx, actions: readonly ResolvedAction[], deps: Deps): Promise<PlanCollector> {
-  const plan = new PlanCollector();
+  // A list of one configuration action may write the memo's tables: nothing reads the memo after its only action (decision 0071).
+  const plan = new PlanCollector({ memoWrites: actions.length === 1 && actions.every(isConfigAction) });
   const planCtx: Ctx = { ...ctx, plan };
   const added: ActionResult[] = [];
   for (const [i, action] of actions.entries()) {
@@ -129,7 +130,24 @@ export function checkListShows(unshown: readonly string[]): void {
 }
 
 /** What each configuration action changes, for the "goes in a list of its own" refusal. */
-const CONFIG_NOUNS: Record<ConfigActionName, string> = { update_rulebook: "the rulebook" };
+const CONFIG_NOUNS: Record<ConfigActionName, string> = {
+  update_rulebook: "the rulebook",
+  add_stage: "a stage",
+  update_stage: "a stage",
+  archive_stage: "a stage",
+  add_project_status: "a project status",
+  update_project_status: "a project status",
+  archive_project_status: "a project status",
+  add_person_status: "a person status",
+  update_person_status: "a person status",
+  add_sub_status: "a sub-status",
+  update_sub_status: "a sub-status",
+  add_field: "a custom field",
+  update_field: "a custom field",
+  add_view: "a view",
+  update_view: "a view",
+  archive_view: "a view",
+};
 
 /**
  * Rule and configuration actions (decisions 0061, 0071) are only for the board-only setting: while the owner approves
