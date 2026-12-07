@@ -44,6 +44,7 @@ hooks and the commands are in `CLAUDE.md`.
   also takes a `lighthouseRoutes` slot. `renderPage`'s `region: true` makes `<main>` a live region (`live.js` swaps it
   whole after a corner action), set on list and board pages (their search, sort and Move to forms may be replaced by a corner action's refresh), never on a record edit or entry form. The file also has the nav (`navItems`: tabs are Today, Deals, People, Projects (when on), Marketing (when on; under More on phones), More; `moreItemsFor` lists Time, Templates, Brief and Notifications (while the Brief is on), Rules, Changes, Pending changes, What it caught, Export, Import, Email logging, with Time, Templates and Marketing only while each is on, decisions 0051, 0053, 0055). Pages are
   GET and HEAD with `Cache-Control: no-store`; a page that finds no CSRF cookie sets one. Page not found, refused-form and confirm pages get the same frame (`settingsFrame` and `frameOf` in `src/board/layout.ts`, `frameFor` in `src/board/action-kit.ts`, decision 0063); the last 404 in `src/index.ts` runs the sign-in check only for a request that could be signed in (dev mode, or an Access token present), never for a missing file.
+- **Intake** (decisions 0012, 0072, 0073): `POST /intake` (`src/http/intake.ts`) takes an optional `key`, stored only as a SHA-256 of the key and email in `intake_keys`, in the record's batch; undo never removes that row. It also takes `kind`, `value` and `details`, and the site's `source` and `attribution` (cleaned by `src/http/intake-attribution.ts`), stored on the deal as `deals.source` and `deals.attribution` and listed in its `untrusted_fields` when set. Every record lands open in the first open stage, never Won.
 - **Board edits** (decisions 0014, 0017): every board write path is in the route table in `src/board/actions.ts`; a
   POST to any other path is 405. `src/board/post.ts` checks, in order, the sign-in, the same origin, a form body
   (`application/x-www-form-urlencoded`, at most 16 KB, or 128 KB on a route marked `big`: record forms, Log and every route that takes a task Description) and the
@@ -235,7 +236,8 @@ hooks and the commands are in `CLAUDE.md`.
   `/pipeline?view=<vw id>` (`deals-view.ts`); unknown or archived is the 404. The People switch lists Contacts, Leads,
   Companies, the status views, then saved views; the Pipeline's Board, List, then saved views (`viewSwitch` in
   `src/board/people-switch.ts`). Addresses carry only status keys and view ids, never outside text; People stays one
-  tab, so the phone tab bar keeps five items.
+  tab, so the phone tab bar keeps five items. The Deals switch and `list_views` show the built-in "By source"
+  (`/pipeline?view=source`) only while a live deal has its own source (decision 0073).
 - **Table layout** (decision 0043; run 12): the built-in lists open as tables by default (People/Contacts, Leads,
   Accounts, the status views, Projects, Templates, Campaigns, Time and the Pipeline List); Show as keeps Cards one tap
   away, and saved views keep their stored layout. Contacts, Leads, Accounts, the People views, the Pipeline List,
