@@ -194,7 +194,6 @@ test("list_views: built-in views, then each live status but Lead and Contact (no
       "people status Supplier /people?status=supplier",
       "deals built_in Board /pipeline",
       "deals built_in List /pipeline?view=list",
-      "deals built_in By source /pipeline?view=source",
       `deals saved Won jobs /pipeline?view=${deals.viewId}`,
     ],
   );

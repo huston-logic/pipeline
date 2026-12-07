@@ -7,7 +7,7 @@ import { createTestDb, type SqliteD1 } from "../db/sqlite-d1.ts";
 import type { Env } from "../env.ts";
 import worker from "../index.ts";
 import type { Ctx } from "../services/change.ts";
-import { addView } from "../services/views.ts";
+import { addView, listViews } from "../services/views.ts";
 import { DEFAULT_TZ } from "../time.ts";
 import { boardRoutes } from "./routes.ts";
 
@@ -82,4 +82,13 @@ test("add_view accepts sort source for deals, and the route is a board route", a
   const change: Ctx = { db, now: new Date(), actor: "owner", tool: "add_view" };
   await addView(change, { name: "By source saved", module: "deals", sort: "source" });
   assert.ok(boardRoutes.includes("/pipeline?view=source"));
+});
+
+test("list_views lists By source only while a live deal has its own source", async () => {
+  const db = await seededDb();
+  const names = async () => (await listViews(db, { module: "deals" })).map((view) => view.name);
+  assert.deepEqual(await names(), ["Board", "List"]);
+  const { id } = (await openIds(db)).results[0] ?? { id: "" };
+  db.exec(`UPDATE deals SET source = 'google / cpc' WHERE id = '${id}'`);
+  assert.deepEqual(await names(), ["Board", "List", "By source"]);
 });

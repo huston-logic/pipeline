@@ -569,11 +569,23 @@ async function statusViewRows(db: Db): Promise<{ key: string; label: string }[]>
   return found.results;
 }
 
+/**
+ * A module's built-in views that apply now: Deals' By source (decision 0073) only while a live deal has its own
+ * source, so a copy that never receives one sees no change. Shared by the board's switch and list_views.
+ */
+export async function builtInViews(db: Db, module: ViewModule): Promise<(typeof BUILT_IN_VIEWS)[ViewModule]> {
+  if (module !== "deals") return BUILT_IN_VIEWS[module];
+  const row = await db.prepare("SELECT EXISTS (SELECT 1 FROM deals WHERE archived = 0 AND source IS NOT NULL LIMIT 1) AS found").first<{ found: number }>();
+  return row?.found === 1 ? BUILT_IN_VIEWS.deals : BUILT_IN_VIEWS.deals.filter((view) => view.key !== "source");
+}
+
 /** list_views: each module's built-in views, then the default view of each person status, then the saved views. */
 export async function listViews(db: Db, options: { module?: ViewModule; includeArchived?: boolean } = {}): Promise<ViewItem[]> {
   const [statuses, rows, labels, settings] = await Promise.all([statusViewRows(db), viewRows(db, options.module), filterLabels(db), settingsRow(db)]);
+  const all: readonly ViewModule[] = options.module === undefined ? ["people", "deals", "projects"] : [options.module];
+  const builtIns = new Map(await Promise.all(all.map(async (module) => [module, await builtInViews(db, module)] as const)));
   const builtIn = (module: ViewModule): ViewItem[] =>
-    BUILT_IN_VIEWS[module].map((view) => ({
+    (builtIns.get(module) ?? []).map((view) => ({
       kind: "built_in",
       id: null,
       key: view.key,
@@ -591,7 +603,6 @@ export async function listViews(db: Db, options: { module?: ViewModule; includeA
     }));
   const saved = (module: ViewModule) =>
     rows.filter((row) => row.module === module && (options.includeArchived === true || row.archived === 0)).map((row) => savedItem(row, labels));
-  const all: readonly ViewModule[] = options.module === undefined ? ["people", "deals", "projects"] : [options.module];
   // While projects are off nothing about them shows, not even the built-in Open view.
   const modules = all.filter((module) => module !== "projects" || settings.projects === 1);
   return modules.flatMap((module) => [

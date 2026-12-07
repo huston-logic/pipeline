@@ -4,8 +4,7 @@
 // switch (Board, List, then saved deals views) and the Projects page's (Open, each live project status, then saved
 // projects views) are drawn the same way.
 import type { Db, ViewModule } from "../db/db.ts";
-import { BUILT_IN_VIEWS } from "../services/view-spec.ts";
-import { switchItems } from "../services/views.ts";
+import { builtInViews, switchItems } from "../services/views.ts";
 import { type Html, html } from "./html.ts";
 
 /** Which entry is shown: a built-in view's key, a status key or a view id. Null marks none. */
@@ -17,10 +16,8 @@ const LABELS: Record<ViewModule, string> = { people: "Show people as", deals: "S
 
 /** The view switch of one module: a labelled list of links, the shown one marked aria-current="page". */
 export async function viewSwitch(db: Db, module: ViewModule, current: SwitchCurrent): Promise<Html> {
-  // By source (decision 0073) is offered only once a live deal has its own source.
-  const sourced = module === "deals" && (await db.prepare("SELECT EXISTS (SELECT 1 FROM deals WHERE archived = 0 AND source IS NOT NULL) AS found").first<{ found: number }>())?.found === 1;
   const entries = [
-    ...BUILT_IN_VIEWS[module].filter((view) => view.key !== "source" || sourced).map((view) => ({ kind: "built_in" as const, id: view.key, name: view.name, path: view.path })),
+    ...(await builtInViews(db, module)).map((view) => ({ kind: "built_in" as const, id: view.key, name: view.name, path: view.path })),
     ...(await switchItems(db, module)),
   ];
   const items = entries.map((entry) => {
