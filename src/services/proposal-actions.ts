@@ -32,6 +32,9 @@ import {
   addFieldInput,
   updateFieldInput,
   addViewInput,
+  addWorkTypeInput,
+  setClientRateInput,
+  updateWorkTypeInput,
   updateViewInput,
   archiveViewInput,
   saveProjectAsTemplateInput,
@@ -72,7 +75,7 @@ import { addProject, updateProject } from "./projects.ts";
 import { addProjectStatus, archiveProjectStatus, updateProjectStatus } from "./project-statuses.ts";
 import { updateRulebook } from "./rulebook.ts";
 import { addRule, pauseRule, resumeRule, updateRule } from "./rules.ts";
-import { requireProjects } from "./settings.ts";
+import { requireProjects, requireTimeTracking } from "./settings.ts";
 import { addStage, archiveStage, updateStage } from "./stages.ts";
 import { saveProjectAsTemplate } from "./save-template.ts";
 import { addTaskPlan } from "./task-plan.ts";
@@ -81,6 +84,7 @@ import { addTemplate, updateTemplate } from "./templates.ts";
 import { addTask, completeTask, snoozeTask } from "./tasks.ts";
 import { addTimeEntry, updateTimeEntry } from "./time-entries.ts";
 import { cancelTimer, startTimer, stopTimer } from "./timer.ts";
+import { addWorkType, setClientRate, updateWorkType } from "./work-types.ts";
 
 /** The record tools a proposal can hold, in the order the schema lists them; then four of time (decision 0049) and two of projects (0055). */
 export const RECORD_ACTIONS = [
@@ -130,7 +134,7 @@ export type RuleActionName = (typeof RULE_ACTIONS)[number];
  * and propose_changes refuses them; while the owner approves on the board only, each waits there as a one-action list
  * (decision 0071).
  */
-export const CONFIG_ACTIONS = ["update_rulebook", "add_stage", "update_stage", "archive_stage", "add_project_status", "update_project_status", "archive_project_status", "add_person_status", "update_person_status", "add_sub_status", "update_sub_status", "add_field", "update_field", "add_view", "update_view", "archive_view"] as const;
+export const CONFIG_ACTIONS = ["update_rulebook", "add_stage", "update_stage", "archive_stage", "add_project_status", "update_project_status", "archive_project_status", "add_person_status", "update_person_status", "add_sub_status", "update_sub_status", "add_field", "update_field", "add_view", "update_view", "archive_view", "add_work_type", "update_work_type", "set_client_rate"] as const;
 
 export type ConfigActionName = (typeof CONFIG_ACTIONS)[number];
 
@@ -197,6 +201,9 @@ const ACTION_SCHEMAS = {
   add_view: addViewInput.extend({ action: named("add_view") }),
   update_view: updateViewInput.extend({ action: named("update_view") }),
   archive_view: archiveViewInput.extend({ action: named("archive_view") }),
+  add_work_type: addWorkTypeInput.extend({ action: named("add_work_type") }),
+  update_work_type: updateWorkTypeInput.extend({ action: named("update_work_type") }),
+  set_client_rate: setClientRateInput.extend({ action: named("set_client_rate") }),
 } as const satisfies Record<ProposalActionName, z.ZodObject>;
 
 /** One action: a record tool's input plus `action`, the tool's name (a discriminated union on it). */
@@ -246,6 +253,9 @@ export const recordActionSchema = z.discriminatedUnion("action", [
   ACTION_SCHEMAS.add_view,
   ACTION_SCHEMAS.update_view,
   ACTION_SCHEMAS.archive_view,
+  ACTION_SCHEMAS.add_work_type,
+  ACTION_SCHEMAS.update_work_type,
+  ACTION_SCHEMAS.set_client_rate,
 ]);
 
 export type RecordAction = z.output<typeof recordActionSchema>;
@@ -332,6 +342,10 @@ const REF_FIELDS: Record<ProposalActionName, RefSpec[]> = {
   add_view: [],
   update_view: [],
   archive_view: [],
+  // The work type and the person are named in the tool's own input and found by its service, as a config tool always did.
+  add_work_type: [],
+  update_work_type: [],
+  set_client_rate: [],
 };
 
 /** What an action adds (or, for qualify_lead's person, names) that a later "@n" could point at. */
@@ -473,6 +487,8 @@ export async function resolveActions(src: Reader, actions: readonly RecordAction
   // Every project input refuses while projects are off, before any name is matched (the memo makes this read free).
   const projectful = actions.some((action) => action.action === "add_project" || action.action === "update_project" || action.action === "add_template" || action.action === "update_template" || action.action === "save_project_as_template" || isProjectStatusAction(action) || (action.action === "add_view" && action.module === "projects") || refsOf(action).some((ref) => ref.kind === "project"));
   if (projectful) await requireProjects(src);
+  // Work types and client rates refuse while time tracking is off, before anything is proposed.
+  if (actions.some((action) => action.action === "add_work_type" || action.action === "update_work_type" || action.action === "set_client_rate")) await requireTimeTracking(src);
   const named = actions.map((action) => refsOf(action).filter((ref) => refNumber(ref.value) === null));
   const asked: Record<RefKind, string[]> = { contact: [], deal: [], task: [], project: [] };
   for (const ref of named.flat()) if (!asked[ref.kind].includes(ref.value)) asked[ref.kind].push(ref.value);
@@ -661,6 +677,14 @@ export async function runAction(ctx: Ctx, action: ResolvedAction, _deps: { extra
     }
     case "archive_view":
       return archiveView(ctx, action.view);
+    case "add_work_type":
+      return addWorkType(ctx, omitAction(action));
+    case "update_work_type": {
+      const { workType, ...patch } = omitAction(action);
+      return updateWorkType(ctx, workType, patch);
+    }
+    case "set_client_rate":
+      return setClientRate(ctx, omitAction(action));
   }
 }
 

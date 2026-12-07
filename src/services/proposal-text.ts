@@ -3,7 +3,7 @@
 // tasks "Tasks", logged activities "Notes" (a deal's stage move is shown on its Update line), time entries "Time".
 // Keys become the owner's labels; outside text is never shown: a record named from outside is named by id
 // (labels.ts), and an old value from outside reads "(text from outside)".
-import type { ContactRow, Db, DealRow, ProjectRow, RuleType, TaskRow } from "../db/db.ts";
+import type { ContactRow, Db, DealRow, ProjectRow, RuleType, TaskRow, WorkTypeRow } from "../db/db.ts";
 import { isTaskStatus, TASK_STATUS_LABELS } from "../db/task-status.ts";
 import { formatLocal, localWhen } from "../time.ts";
 import type { ChangeInput, ChangeTable, Row } from "./change.ts";
@@ -11,7 +11,7 @@ import { changedColumns, oneLine, rowKey } from "./change.ts";
 import { capitalize, columnLabel, joinAnd, rowLabel, short } from "./describe.ts";
 import { activityText, contactName, dealLabel, dealTitle, isTrusted, projectTitle, taskTitle, untrustedFields } from "./labels.ts";
 import { parseObject, stageLabels } from "./lookup.ts";
-import { fieldItem, rulebookItem } from "./proposal-config-text.ts";
+import { clientRateItem, fieldItem, rulebookItem, workTypeItem } from "./proposal-config-text.ts";
 import { isPositionedTable, positionedItems } from "./proposal-positioned-text.ts";
 import { describeRule, parseRuleParams } from "./rules.ts";
 import { fieldDefRows, memoWorkType, type Reader, readerOf } from "./memo.ts";
@@ -526,13 +526,15 @@ async function templateLines(names: Names, rows: readonly Row[]): Promise<string
   return treeLines(nodes, templateTitle);
 }
 
-/** A work type's name, archived ones too (work types are configuration: a plan never writes them). */
-async function workTypeName(names: Names, id: unknown): Promise<string | null> {
+/** A work type's row, archived ones too (a time entry or client rate names one; the plan doesn't write it). */
+async function workTypeRow(names: Names, id: unknown): Promise<WorkTypeRow | null> {
   if (typeof id !== "string") return null;
   const memoized = await memoWorkType(names.src, id);
-  if (memoized !== undefined) return memoized?.name ?? null;
-  return readerOf(names.src).db.prepare("SELECT name FROM work_types WHERE id = ?").bind(id).first<string>("name");
+  if (memoized !== undefined) return memoized;
+  return readerOf(names.src).db.prepare("SELECT * FROM work_types WHERE id = ?").bind(id).first<WorkTypeRow>();
 }
+
+const workTypeName = async (names: Names, id: unknown): Promise<string | null> => (await workTypeRow(names, id))?.name ?? null;
 
 /** "Time 1 h 30 min, Design, billable at $95.00/h ($142.50), for Pat Example", or "Timer started now, ..." for a running one. */
 async function entryLine(names: Names, row: Row): Promise<string> {
@@ -763,6 +765,20 @@ export async function shownList(src: Reader, input: ChangeInput, tz: string, now
     }
     if (table === "field_defs") {
       const config = fieldItem(before, after);
+      show(names, table, id, config.shows);
+      (before === null ? list.add : list.update).push(config.item);
+      continue;
+    }
+    if (table === "work_types") {
+      const config = workTypeItem(before, after);
+      show(names, table, id, config.shows);
+      (before === null ? list.add : list.update).push(config.item);
+      continue;
+    }
+    if (table === "client_rates") {
+      const owner = await planned<ContactRow>(names, "contacts", String(after.contact_id));
+      const workType = await workTypeRow(names, after.work_type_id);
+      const config = clientRateItem(before, after, owner ? contactName(owner) : String(after.contact_id), { name: workType?.name ?? String(after.work_type_id), rate: workType?.hourly_rate ?? null });
       show(names, table, id, config.shows);
       (before === null ? list.add : list.update).push(config.item);
       continue;

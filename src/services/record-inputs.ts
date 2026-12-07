@@ -529,5 +529,27 @@ export const updateViewInput = z.strictObject({
 
 export const archiveViewInput = z.strictObject({ view: viewRef() });
 
+const rate = (what: string) => z.number().min(0).max(100_000).describe(what);
+
+export const addWorkTypeInput = z.strictObject({
+  name: shortText("The work type's name, for example \"Design\" (up to 60 characters)."),
+  hourlyRate: orNull(rate("Its hourly rate, 0 to 100,000, or null for none.")).optional(),
+  billableDefault: z.boolean().optional().describe("false when its time is usually not billed (the default is true)."),
+});
+
+export const updateWorkTypeInput = z.strictObject({
+  workType: shortText("The work type: its name or id."),
+  name: shortText("The new name.").optional(),
+  hourlyRate: orNull(rate("The new hourly rate, or null for none.")).optional(),
+  billableDefault: z.boolean().optional().describe("Whether its time is billable by default."),
+  archived: z.boolean().optional().describe("true to archive it, false to bring it back."),
+});
+
+export const setClientRateInput = z.strictObject({
+  workType: shortText("The work type: its name or id."),
+  contact: shortText("The person: their id (ct_...) or exact name."),
+  hourlyRate: z.number().min(0).max(100_000).nullable().describe("Their hourly rate, or null to clear it."),
+});
+
 export const pauseRuleInput = z.strictObject({ rule: ruleRef() });
 export const resumeRuleInput = z.strictObject({ rule: ruleRef() });

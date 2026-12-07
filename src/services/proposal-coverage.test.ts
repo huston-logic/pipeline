@@ -79,7 +79,10 @@ const TWO_VIEWS =
   "('vw_one', 'Partners', 'people', '{\"person_status\":\"partner\"}', 'name-asc', 'cards', '[\"name\",\"business\"]', 1), " +
   "('vw_two', 'Allies', 'people', '{\"source\":\"referral\"}', 'name-asc', 'table', '[\"name\"]', 2)";
 
-type Variant = { input: Record<string, unknown>; setup?: string };
+const OLD_WORK_TYPE = "INSERT INTO work_types (id, name, hourly_rate, billable_default, position, archived) VALUES ('wt_old', 'Old', 60, 1, 3, 1)";
+const PAT_RATE = "INSERT INTO client_rates (id, work_type_id, contact_id, hourly_rate) VALUES ('cr_pat', 'wt_design', 'ct_seed01', 80)";
+
+type Variant ={ input: Record<string, unknown>; setup?: string };
 
 /** Each record action with each optional field set at least once, in inputs the service accepts. */
 const VARIANTS: Record<ProposalActionName, Variant[]> = {
@@ -326,6 +329,20 @@ const VARIANTS: Record<ProposalActionName, Variant[]> = {
     { input: { view: "Allies", filters: {} }, setup: TWO_VIEWS },
   ],
   archive_view: [{ input: { view: "vw_one" }, setup: TWO_VIEWS }],
+  add_work_type: [
+    { input: { name: "Drawings", hourlyRate: 110, billableDefault: false } },
+    { input: { name: "Site visit", hourlyRate: null } },
+  ],
+  update_work_type: [
+    { input: { workType: "wt_design", name: "Design work", hourlyRate: 110, billableDefault: false, archived: true } },
+    { input: { workType: "wt_admin", hourlyRate: null, billableDefault: true } },
+    { input: { workType: "Old", archived: false }, setup: OLD_WORK_TYPE },
+  ],
+  set_client_rate: [
+    { input: { workType: "Design", contact: "ct_seed01", hourlyRate: 80 } },
+    { input: { workType: "wt_design", contact: "ct_seed01", hourlyRate: 120 }, setup: PAT_RATE },
+    { input: { workType: "wt_design", contact: "ct_seed01", hourlyRate: null }, setup: PAT_RATE },
+  ],
 };
 
 const ctx = (db: Ctx["db"]): Ctx => ({ db, now: NOW, actor: "ai", tool: "propose_changes" });
