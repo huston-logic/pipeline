@@ -70,17 +70,55 @@ test("the page lists open deals by source A to Z, case-insensitive, with none la
   assert.match(main, /From outside/);
 });
 
-test("with no sourced deals the page still renders", async () => {
+test("with open deals but no sourced deal the page lists them, by source A to Z, and the switch still shows the current item", async () => {
   const db = await seededDb();
   const { status, body } = await get(db, "/pipeline?view=source");
   assert.equal(status, 200);
-  assert.doesNotMatch(switchOf(mainOf(body)), /By source/);
+  const main = mainOf(body);
+  assert.match(switchOf(main), /<a href="\/pipeline\?view=source" aria-current="page">By source<\/a>/);
+  assert.match(main, /by source, A to Z/);
+  const ids = (await openIds(db)).results.map((row) => row.id);
+  assert.ok(ids.length > 0);
+  for (const id of ids) assert.match(main, new RegExp(`/deals/${id}"`));
+  assert.doesNotMatch(switchOf(mainOf((await get(db, "/pipeline")).body)), /By source/);
 });
 
-test("add_view accepts sort source for deals, and the route is a board route", async () => {
+test("a deal with no source of its own is placed by its person's source", async () => {
+  const db = await seededDb();
+  const [a, b, c] = (await openIds(db)).results.map((row) => row.id);
+  db.exec(`UPDATE deals SET source = 'zeta' WHERE id = '${a}'`);
+  db.exec(`UPDATE contacts SET source = 'alpha' WHERE id = (SELECT contact_id FROM deals WHERE id = '${b}')`);
+  db.exec(`UPDATE deals SET source = 'mid' WHERE id = '${c}'`);
+  const main = mainOf((await get(db, "/pipeline?view=source")).body);
+  const at = (id: string | undefined) => main.indexOf(`/deals/${id}"`);
+  assert.ok(at(b) > 0 && at(b) < at(c) && at(c) < at(a));
+});
+
+test("ties on source are newest first, and sort=source-desc keeps deals with no source last", async () => {
+  const db = await seededDb();
+  const [a, b, c] = (await openIds(db)).results.map((row) => row.id);
+  db.exec(`UPDATE deals SET source = 'same', created_at = '2026-01-01T00:00:00.000Z' WHERE id = '${a}'`);
+  db.exec(`UPDATE deals SET source = 'same', created_at = '2026-02-01T00:00:00.000Z' WHERE id = '${b}'`);
+  db.exec(`UPDATE deals SET source = 'Zed' WHERE id = '${c}'`);
+  const at = (main: string, id: string | undefined) => main.indexOf(`/deals/${id}"`);
+  const asc = mainOf((await get(db, "/pipeline?view=source")).body);
+  assert.ok(at(asc, b) > 0 && at(asc, b) < at(asc, a) && at(asc, a) < at(asc, c));
+  const desc = mainOf((await get(db, "/pipeline?view=source&sort=source-desc")).body);
+  assert.match(desc, /by source, Z to A/);
+  assert.ok(at(desc, c) > 0 && at(desc, c) < at(desc, b) && at(desc, b) < at(desc, a));
+  const unsourced = (await openIds(db)).results.map((row) => row.id).filter((id) => ![a, b, c].includes(id));
+  for (const id of unsourced) assert.ok(at(desc, id) > at(desc, a), "no source comes last");
+});
+
+test("add_view with sort source stores it", async () => {
   const db = await seededDb();
   const change: Ctx = { db, now: new Date(), actor: "owner", tool: "add_view" };
   await addView(change, { name: "By source saved", module: "deals", sort: "source" });
+  const saved = (await listViews(db, { module: "deals" })).find((view) => view.name === "By source saved");
+  assert.equal(saved?.sort, "source");
+});
+
+test("/pipeline?view=source is a board route", () => {
   assert.ok(boardRoutes.includes("/pipeline?view=source"));
 });
 

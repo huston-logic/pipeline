@@ -35,3 +35,4 @@ The Lighthouse list keeps its slot count: this is the same kind of page as the L
 - A copy with no sourced deal sees no change; the page still answers if opened by address.
 - The switch makes one cheap `EXISTS ... LIMIT 1`-style read, on the deals module only.
 - The paid-record question (Won or open) stays open for the owner.
+- Migration 0033 adds a partial index (`deals_sourced`) so the switch check stays cheap on every Deals page.

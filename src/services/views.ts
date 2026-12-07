@@ -573,8 +573,8 @@ async function statusViewRows(db: Db): Promise<{ key: string; label: string }[]>
  * A module's built-in views that apply now: Deals' By source (decision 0073) only while a live deal has its own
  * source, so a copy that never receives one sees no change. Shared by the board's switch and list_views.
  */
-export async function builtInViews(db: Db, module: ViewModule): Promise<(typeof BUILT_IN_VIEWS)[ViewModule]> {
-  if (module !== "deals") return BUILT_IN_VIEWS[module];
+export async function builtInViews(db: Db, module: ViewModule, shown?: string): Promise<(typeof BUILT_IN_VIEWS)[ViewModule]> {
+  if (module !== "deals" || shown === "source") return BUILT_IN_VIEWS[module];
   const row = await db.prepare("SELECT EXISTS (SELECT 1 FROM deals WHERE archived = 0 AND source IS NOT NULL LIMIT 1) AS found").first<{ found: number }>();
   return row?.found === 1 ? BUILT_IN_VIEWS.deals : BUILT_IN_VIEWS.deals.filter((view) => view.key !== "source");
 }

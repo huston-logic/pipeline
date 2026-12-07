@@ -175,7 +175,7 @@ ${dealsList(list.items, {
     title: layoutTitle(bySource ? "Deals by source" : only === undefined ? "Deals list" : `${only.label} deals`, layout, "table"),
     description: layoutDescription(
       bySource
-        ? "Every open deal grouped by where it came from, with its person, stage and value."
+        ? "Every open deal ordered by where it came from, with its person, stage and value."
         : only === undefined
           ? "Every open deal, one line each, with its person, stage, value and next step."
           : `Every open deal in ${only.label}, one line each, with its person, value and next step.`,

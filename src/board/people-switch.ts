@@ -17,7 +17,7 @@ const LABELS: Record<ViewModule, string> = { people: "Show people as", deals: "S
 /** The view switch of one module: a labelled list of links, the shown one marked aria-current="page". */
 export async function viewSwitch(db: Db, module: ViewModule, current: SwitchCurrent): Promise<Html> {
   const entries = [
-    ...(await builtInViews(db, module)).map((view) => ({ kind: "built_in" as const, id: view.key, name: view.name, path: view.path })),
+    ...(await builtInViews(db, module, current?.kind === "built_in" ? current.id : undefined)).map((view) => ({ kind: "built_in" as const, id: view.key, name: view.name, path: view.path })),
     ...(await switchItems(db, module)),
   ];
   const items = entries.map((entry) => {
