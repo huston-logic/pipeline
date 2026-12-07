@@ -204,4 +204,16 @@ describe("the run 10 sentences", () => {
     const proposed = await okText(client, "log_activity", { deal: "dl_seed01", type: "call", summary: "Rang Pat about the quote" });
     assert.match(proposed.headline, /Approve on the board: .*\/pending\./);
   });
+
+  test('51. "Make the voice document warmer." (approval on the board only)', async () => {
+    const read = async () => ((await ok(client, "get_rulebook", { name: "voice" })).data as { documents: { markdown: string }[] }).documents[0]?.markdown ?? "";
+    const old = await read();
+    const proposed = await okText(client, "update_rulebook", { name: "voice", markdown: `${old}\nSound warm and friendly.` });
+    assert.match(proposed.headline, /Approve on the board: .*\/pending\./);
+    assert.match(proposed.headline, /Rulebook "voice"/);
+    assert.match(proposed.headline, /adds: Sound warm and friendly\./);
+    assert.equal(await read(), old, "nothing was written");
+    const { proposal } = proposed.data as { proposal: string };
+    assert.match(await fails(client, "apply_changes", { proposal }), /\/pending/);
+  });
 });
