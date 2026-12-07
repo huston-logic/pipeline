@@ -1,0 +1,50 @@
+// Configuration changes in a proposal list (decision 0071), shown from the rows the plan writes: a new document as its
+// whole text, a replaced one as exactly the lines that change, which with the reads guard on the old version is what a yes writes.
+import type { Row } from "./change.ts";
+import { lineDiff, splitLines } from "./line-diff.ts";
+import type { Item } from "./proposal-text.ts";
+
+/** An item and the columns of its row that it shows. */
+export interface ConfigItem {
+  item: Item;
+  shows: string[];
+}
+
+/** A rulebook document: the whole text when new, else a line per edit (`  - line 3, removes: ...`). */
+export function rulebookItem(before: Row | null, after: Row): ConfigItem {
+  const name = String(after.name);
+  const record = `Rulebook "${name}"`;
+  const shows = ["name", "markdown"];
+  if (before === null) return { item: { record, id: name, fields: [{ field: "text", to: namedHidden(String(after.markdown)) }] }, shows };
+  const edits = lineDiff(splitLines(String(before.markdown)), splitLines(String(after.markdown)));
+  const lines = edits.map((edit) => `  - line ${edit.line}, ${edit.kind}: ${edit.text === "" ? "(blank line)" : lineText(edit.text)}`);
+  return { item: { record, id: name, fields: [], lines }, shows };
+}
+
+/**
+ * Characters that draw nothing, reorder text or look like a plain space: format and control characters (zero-width,
+ * bidi overrides, tag characters that can spell out a hidden sentence), private-use and unassigned code points,
+ * default-ignorable ones and odd spaces (the class `own-list.ts` refuses). Tab and line breaks are kept.
+ */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}\p{Z}]/gu;
+const BRAILLE_BLANK = String.fromCodePoint(0x2800);
+
+/**
+ * The text with each hidden character written as a visible token, "[U+200B]", so what the owner reads on the board is
+ * all that a yes writes. The stored document keeps the characters; this is only how the list shows them.
+ */
+export function namedHidden(text: string): string {
+  return text.replace(HIDDEN, (char) => (char === " " || char === "\t" || char === "\n" ? char : token(char))).split(BRAILLE_BLANK).join(token(BRAILLE_BLANK));
+}
+
+const token = (char: string) => `[U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`;
+
+/** A line as the owner reads it: hidden characters named, and spaces and tabs at its end (the board doesn't show them). */
+function lineText(text: string): string {
+  const named = namedHidden(text);
+  const visible = named.trimEnd();
+  const end = named.slice(visible.length);
+  if (end === "") return visible;
+  const what = /^ +$/.test(end) ? `${end.length} ${end.length === 1 ? "space" : "spaces"}` : `${end.length} spaces or tabs`;
+  return visible === "" ? `(blank line with ${what})` : `${visible} (ends with ${what})`;
+}

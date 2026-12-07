@@ -11,6 +11,7 @@ import { changedColumns, oneLine, rowKey } from "./change.ts";
 import { capitalize, columnLabel, joinAnd, rowLabel, short } from "./describe.ts";
 import { activityText, contactName, dealLabel, dealTitle, isTrusted, projectTitle, taskTitle, untrustedFields } from "./labels.ts";
 import { parseObject, stageLabels } from "./lookup.ts";
+import { rulebookItem } from "./proposal-config-text.ts";
 import { describeRule, parseRuleParams } from "./rules.ts";
 import { fieldDefRows, memoWorkType, type Reader, readerOf } from "./memo.ts";
 import { LEAD } from "./person-move.ts";
@@ -745,6 +746,12 @@ export async function shownList(src: Reader, input: ChangeInput, tz: string, now
     }
     if (table === "rules") {
       (before === null ? list.add : list.update).push(ruleItem(names, id, before, after));
+      continue;
+    }
+    if (table === "rulebook") {
+      const config = rulebookItem(before, after);
+      show(names, table, id, config.shows);
+      (before === null ? list.add : list.update).push(config.item);
       continue;
     }
     if (table === "projects") {
