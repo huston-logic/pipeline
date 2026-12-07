@@ -397,6 +397,8 @@ export function dealsChange(plan: DealsPlan, ctx: DealsCtx, now: Date): ChangeIn
       stage_entered_at: stamp,
       last_activity_at: null,
       untrusted_fields: JSON.stringify(outside),
+      source: null,
+      attribution: null,
       archived: 0,
       version: 1,
       created_at: stamp,

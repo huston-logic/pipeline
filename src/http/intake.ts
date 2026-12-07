@@ -9,6 +9,7 @@ import { dealLabel, isTrusted } from "../services/labels.ts";
 import { qualifyIfLead } from "../services/lead-change.ts";
 import { firstStageOfKind } from "../services/lookup.ts";
 import { CONTACT, newPersonColumns } from "../services/person-move.ts";
+import { cleanAttribution, type IntakeAttribution } from "./intake-attribution.ts";
 import { MAX_BODY_BYTES, readCappedBody, secretMatches } from "./limits.ts";
 
 export { MAX_BODY_BYTES };
@@ -88,6 +89,10 @@ export interface Enquiry {
   phone: string | null;
   business: string | null;
   source: string;
+  /** The source as posted, null when none was: only a posted one goes on the deal (run 17). */
+  postedSource: string | null;
+  /** The cleaned ad attribution, null when none was sent or nothing usable was left. */
+  attribution: IntakeAttribution | null;
   message: string;
   /** The site's payment id, when it sends one: the same key never makes a second record (run 17). */
   key: string | null;
@@ -120,12 +125,14 @@ export function validateEnquiry(fields: Fields): Enquiry {
     throw new Reject(400, '"phone" may only hold digits, spaces and the characters + ( ) . - Remove anything else.');
   }
   const business = line(fields, "business", 120, false);
-  const source = line(fields, "source", 60, false) ?? DEFAULT_SOURCE;
+  const postedSource = line(fields, "source", 60, false);
+  const source = postedSource ?? DEFAULT_SOURCE;
   const rawMessage = text(fields, "message") ?? "";
   const message = rawMessage.replace(/\r\n?/g, "\n").replace(CONTROL, "").trim();
   if (message === "") throw new Reject(400, '"message" is required.');
   if (message.length > 5000) throw new Reject(400, '"message" is too long. Use at most 5,000 characters.');
-  return { name, email, phone, business, source, message, key: readKey(fields) };
+  const attribution = cleanAttribution(Object.hasOwn(fields, "attribution") ? fields.attribution : undefined);
+  return { name, email, phone, business, source, postedSource, attribution, message, key: readKey(fields) };
 }
 
 async function isRepeat(env: Env, contactId: string, message: string, now: Date): Promise<boolean> {
@@ -194,7 +201,13 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
     fields: "{}",
     stage_entered_at: stamp,
     last_activity_at: stamp,
-    untrusted_fields: JSON.stringify(nameIsOutside ? ["title"] : []),
+    untrusted_fields: JSON.stringify([
+      ...(nameIsOutside ? ["title"] : []),
+      ...(enquiry.postedSource === null ? [] : ["source"]),
+      ...(enquiry.attribution === null ? [] : ["attribution"]),
+    ]),
+    source: enquiry.postedSource,
+    attribution: enquiry.attribution === null ? null : JSON.stringify(enquiry.attribution),
     archived: 0,
     version: 1,
     created_at: stamp,

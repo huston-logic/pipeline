@@ -3,6 +3,7 @@ import { getDeal, listFieldDefs, listStages } from "../../db/queries.ts";
 import { ownerTimezone } from "../../services/lookup.ts";
 import { type DealBrief, getDealBrief } from "../../services/read.ts";
 import { formatLocal } from "../../time.ts";
+import { cameFromText } from "../attribution-text.ts";
 import { type Html, html } from "../html.ts";
 import type { PageContext } from "../context.ts";
 import type { FormContext } from "../forms.ts";
@@ -47,6 +48,7 @@ ${reachActions(contact, subject, form)}
 function dealSection(brief: DealBrief, labels: Map<string, string>, tz: string, stages: StageRow[], form: FormContext, backToLeads: boolean): Html {
   const { deal, stage } = brief;
   const name = safeDealName(deal.id, deal.title, deal.untrusted_fields.includes("title"));
+  const cameFrom = deal.attribution === undefined ? null : cameFromText(deal.attribution);
   return section(
     "deal-heading",
     "Deal",
@@ -61,6 +63,8 @@ ${pairs([
     value: deal.lastActivityAt === null ? "None logged yet" : when(deal.lastActivityAt, formatLocal(deal.lastActivityAt, tz)),
   },
   { name: "Added", value: when(deal.createdAt, formatLocal(deal.createdAt, tz)) },
+  deal.source === undefined ? null : { name: "Ad source", value: labelled(deal.source, true) },
+  cameFrom === null ? null : { name: "Came from", value: labelled(cameFrom, true) },
   ...customRows(deal.fields, labels, new Set()),
 ])}
 ${deal.archived ? html`<p class="note">This deal is archived.</p>` : ""}

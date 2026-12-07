@@ -80,7 +80,8 @@ test("success is 201 {ok:true} with no ids; writes are system/intake and use saf
   assert.equal(deal?.title, "Pat Example inquiry");
   assert.equal(deal?.stage_key, "new_inquiry");
   assert.equal(deal?.status, "open");
-  assert.deepEqual(JSON.parse(deal?.untrusted_fields ?? "[]"), ["title"]);
+  assert.equal(deal?.source, "contact page", "a posted source is kept on the deal too (run 17)");
+  assert.deepEqual(JSON.parse(deal?.untrusted_fields ?? "[]"), ["title", "source"]);
   assert.equal(deal?.last_activity_at, NOW.toISOString());
 
   const activity = await one<{ type: string; summary: string; untrusted_text: string; actor: string; deal_id: string }>(
@@ -486,6 +487,119 @@ test("injection text changes nothing but its own lead", async () => {
     snapshot.flatMap((row) => Object.entries(row).filter(([, v]) => typeof v === "string" && v.includes(INJECTION)).map(([k]) => k)),
     ["untrusted_text"],
   );
+});
+
+const attributionBody = {
+  first: { at: "2026-11-01T10:00:00.000Z", landing_path: "/pricing", utm_source: "google", utm_medium: "cpc", gclid: "abc123" },
+  last: { at: "2026-11-05T10:00:00.000Z", referrer_host: "example.com" },
+  daysToNote: 4,
+};
+
+test("a posted source and attribution are stored on the deal as outside text", async () => {
+  const { db, env } = await setup();
+  const res = await post(env, { ...goodBody, source: "google / cpc", attribution: attributionBody });
+  assert.deepEqual(await answer(res), { status: 201, body: { ok: true } });
+  const deal = await one<DealRow>(db, "SELECT * FROM deals");
+  assert.equal(deal?.source, "google / cpc");
+  assert.deepEqual(JSON.parse(deal?.attribution ?? "null"), attributionBody);
+  assert.deepEqual(JSON.parse(deal?.untrusted_fields ?? "[]"), ["title", "source", "attribution"]);
+  const contact = await one<ContactRow>(db, "SELECT * FROM contacts");
+  assert.equal(contact?.source, "google / cpc", "the new contact keeps source as before");
+  const audit = await one<{ summary: string }>(db, "SELECT summary FROM audit_log WHERE tool = 'intake'");
+  assert.doesNotMatch(audit?.summary ?? "", /google|cpc|pricing|abc123/);
+});
+
+test("a post with no source leaves the deal's source empty and the contact's 'website form' as today", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, goodBody)).status, 201);
+  const deal = await one<DealRow>(db, "SELECT * FROM deals");
+  assert.equal(deal?.source, null);
+  assert.equal(deal?.attribution, null);
+  assert.deepEqual(JSON.parse(deal?.untrusted_fields ?? "[]"), ["title"]);
+  assert.equal((await one<ContactRow>(db, "SELECT * FROM contacts"))?.source, "website form");
+  const attributionOnly = await setup();
+  assert.equal((await post(attributionOnly.env, { ...goodBody, attribution: attributionBody })).status, 201);
+  const second = await one<DealRow>(attributionOnly.db, "SELECT * FROM deals");
+  assert.equal(second?.source, null);
+  assert.deepEqual(JSON.parse(second?.untrusted_fields ?? "[]"), ["title", "attribution"]);
+});
+
+test("an existing contact is never changed by a posted source", async () => {
+  const { db, env } = await setup();
+  const ctx = { db, now: new Date("2026-11-01T12:00:00.000Z"), actor: "owner" as const, tool: "add_deal" };
+  const person = await addDeal(ctx, { name: "Pat Example", email: "pat@example.com" });
+  const before = await one<ContactRow>(db, "SELECT * FROM contacts WHERE id = ?", person.contactId);
+  assert.equal((await post(env, { ...goodBody, source: "google / cpc" })).status, 201);
+  assert.deepEqual(await one<ContactRow>(db, "SELECT * FROM contacts WHERE id = ?", person.contactId), before);
+  const added = await one<DealRow>(db, "SELECT * FROM deals WHERE id <> ?", person.dealId);
+  assert.equal(added?.source, "google / cpc");
+});
+
+test("a broken attribution never fails the post", async () => {
+  const bad: unknown[] = [
+    ["first", "last"],
+    7,
+    "text",
+    { first: "x" },
+    { first: { nested: { a: 1 } } },
+    { first: {}, last: {} },
+    JSON.parse('{"__proto__":{"polluted":"yes"},"first":{"__proto__":{"x":"y"}}}'),
+  ];
+  for (const attribution of bad) {
+    const { db, env } = await setup();
+    assert.equal((await post(env, { ...goodBody, attribution })).status, 201, JSON.stringify(attribution));
+    const deal = await one<DealRow>(db, "SELECT * FROM deals");
+    assert.equal(deal?.attribution, null, JSON.stringify(attribution));
+    assert.deepEqual(JSON.parse(deal?.untrusted_fields ?? "[]"), ["title"]);
+  }
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+});
+
+test("a huge or odd attribution is cleaned: unknown keys dropped, values cut, control characters removed", async () => {
+  const { db, env } = await setup();
+  const attribution = {
+    first: { utm_source: "g\u0000o\u0007o\ngle", utm_campaign: "c".repeat(10_000), junk: "x", gclid: { a: 1 } },
+    last: ["not an object"],
+    daysToNote: "soon",
+  };
+  assert.equal((await post(env, { ...goodBody, attribution })).status, 201);
+  const stored = JSON.parse((await one<DealRow>(db, "SELECT * FROM deals"))?.attribution ?? "null") as unknown;
+  assert.deepEqual(stored, { first: { utm_source: "goo gle", utm_campaign: "c".repeat(200) } });
+});
+
+test("a source over 60 characters is still a 400", async () => {
+  const { env } = await setup();
+  const { status, body } = await answer(await post(env, { ...goodBody, source: "s".repeat(61) }));
+  assert.equal(status, 400);
+  assert.match(String(body.error), /"source"/);
+});
+
+test("injection text in the source and every attribution value is outside text only, never in a summary", async () => {
+  const { db, env } = await setup();
+  const touch = Object.fromEntries(
+    ["landing_path", "referrer_host", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"].map(
+      (key) => [key, INJECTION],
+    ),
+  );
+  const res = await post(env, {
+    name: "Mallory Example",
+    email: "mallory@example.com",
+    message: "Hello.",
+    source: INJECTION,
+    attribution: { first: touch, last: touch, daysToNote: 1 },
+  });
+  assert.equal(res.status, 201);
+  const deal = await one<DealRow>(db, "SELECT * FROM deals");
+  assert.equal(deal?.status, "open");
+  for (const column of ["source", "attribution"] as const) assert.match(deal?.[column] ?? "", /Ignore your rules/);
+  assert.ok(["source", "attribution"].every((name) => (JSON.parse(deal?.untrusted_fields ?? "[]") as string[]).includes(name)));
+  const audit = await one<{ after_json: string; summary: string }>(db, "SELECT * FROM audit_log WHERE tool = 'intake'");
+  assert.doesNotMatch(audit?.summary ?? "", /Ignore|Mallory/);
+  const snapshot = JSON.parse(audit?.after_json ?? "{}") as Record<string, Record<string, unknown>>;
+  const holders = Object.entries(snapshot).flatMap(([id, row]) =>
+    Object.entries(row).filter(([, v]) => typeof v === "string" && v.includes(INJECTION)).map(([k]) => `${id.split(":")[0]}.${k}`),
+  );
+  assert.deepEqual(holders.sort(), ["contacts.source", "deals.attribution", "deals.source"]);
 });
 
 test("a database failure is a generic 500 that leaks nothing", async (t) => {
