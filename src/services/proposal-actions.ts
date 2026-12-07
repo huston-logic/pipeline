@@ -33,6 +33,8 @@ import {
   updateFieldInput,
   addViewInput,
   addWorkTypeInput,
+  addCampaignDraftInput,
+  updateCampaignDraftInput,
   setClientRateInput,
   updateWorkTypeInput,
   updateViewInput,
@@ -75,7 +77,7 @@ import { addProject, updateProject } from "./projects.ts";
 import { addProjectStatus, archiveProjectStatus, updateProjectStatus } from "./project-statuses.ts";
 import { updateRulebook } from "./rulebook.ts";
 import { addRule, pauseRule, resumeRule, updateRule } from "./rules.ts";
-import { requireProjects, requireTimeTracking } from "./settings.ts";
+import { requireCampaigns, requireProjects, requireTimeTracking } from "./settings.ts";
 import { addStage, archiveStage, updateStage } from "./stages.ts";
 import { saveProjectAsTemplate } from "./save-template.ts";
 import { addTaskPlan } from "./task-plan.ts";
@@ -85,6 +87,7 @@ import { addTask, completeTask, snoozeTask } from "./tasks.ts";
 import { addTimeEntry, updateTimeEntry } from "./time-entries.ts";
 import { cancelTimer, startTimer, stopTimer } from "./timer.ts";
 import { addWorkType, setClientRate, updateWorkType } from "./work-types.ts";
+import { addCampaignDraft, updateCampaignDraft } from "../campaigns/drafts.ts";
 
 /** The record tools a proposal can hold, in the order the schema lists them; then four of time (decision 0049) and two of projects (0055). */
 export const RECORD_ACTIONS = [
@@ -134,7 +137,7 @@ export type RuleActionName = (typeof RULE_ACTIONS)[number];
  * and propose_changes refuses them; while the owner approves on the board only, each waits there as a one-action list
  * (decision 0071).
  */
-export const CONFIG_ACTIONS = ["update_rulebook", "add_stage", "update_stage", "archive_stage", "add_project_status", "update_project_status", "archive_project_status", "add_person_status", "update_person_status", "add_sub_status", "update_sub_status", "add_field", "update_field", "add_view", "update_view", "archive_view", "add_work_type", "update_work_type", "set_client_rate"] as const;
+export const CONFIG_ACTIONS = ["update_rulebook", "add_stage", "update_stage", "archive_stage", "add_project_status", "update_project_status", "archive_project_status", "add_person_status", "update_person_status", "add_sub_status", "update_sub_status", "add_field", "update_field", "add_view", "update_view", "archive_view", "add_work_type", "update_work_type", "set_client_rate", "add_campaign_draft", "update_campaign_draft"] as const;
 
 export type ConfigActionName = (typeof CONFIG_ACTIONS)[number];
 
@@ -204,6 +207,8 @@ const ACTION_SCHEMAS = {
   add_work_type: addWorkTypeInput.extend({ action: named("add_work_type") }),
   update_work_type: updateWorkTypeInput.extend({ action: named("update_work_type") }),
   set_client_rate: setClientRateInput.extend({ action: named("set_client_rate") }),
+  add_campaign_draft: addCampaignDraftInput.extend({ action: named("add_campaign_draft") }),
+  update_campaign_draft: updateCampaignDraftInput.extend({ action: named("update_campaign_draft") }),
 } as const satisfies Record<ProposalActionName, z.ZodObject>;
 
 /** One action: a record tool's input plus `action`, the tool's name (a discriminated union on it). */
@@ -256,6 +261,8 @@ export const recordActionSchema = z.discriminatedUnion("action", [
   ACTION_SCHEMAS.add_work_type,
   ACTION_SCHEMAS.update_work_type,
   ACTION_SCHEMAS.set_client_rate,
+  ACTION_SCHEMAS.add_campaign_draft,
+  ACTION_SCHEMAS.update_campaign_draft,
 ]);
 
 export type RecordAction = z.output<typeof recordActionSchema>;
@@ -346,6 +353,9 @@ const REF_FIELDS: Record<ProposalActionName, RefSpec[]> = {
   add_work_type: [],
   update_work_type: [],
   set_client_rate: [],
+  // The campaign and the people of its audience are checked and found by the draft service itself.
+  add_campaign_draft: [],
+  update_campaign_draft: [],
 };
 
 /** What an action adds (or, for qualify_lead's person, names) that a later "@n" could point at. */
@@ -489,6 +499,8 @@ export async function resolveActions(src: Reader, actions: readonly RecordAction
   if (projectful) await requireProjects(src);
   // Work types and client rates refuse while time tracking is off, before anything is proposed.
   if (actions.some((action) => action.action === "add_work_type" || action.action === "update_work_type" || action.action === "set_client_rate")) await requireTimeTracking(src);
+  // Campaign drafts refuse while campaigns are off, before anything is proposed.
+  if (actions.some((action) => action.action === "add_campaign_draft" || action.action === "update_campaign_draft")) await requireCampaigns(src);
   const named = actions.map((action) => refsOf(action).filter((ref) => refNumber(ref.value) === null));
   const asked: Record<RefKind, string[]> = { contact: [], deal: [], task: [], project: [] };
   for (const ref of named.flat()) if (!asked[ref.kind].includes(ref.value)) asked[ref.kind].push(ref.value);
@@ -522,6 +534,7 @@ export type ActionResult = ChangeResult & {
   entryId?: string;
   projectId?: string;
   ruleId?: string;
+  campaignId?: string;
   matchedExisting?: boolean;
 };
 
@@ -685,6 +698,12 @@ export async function runAction(ctx: Ctx, action: ResolvedAction, _deps: { extra
     }
     case "set_client_rate":
       return setClientRate(ctx, omitAction(action));
+    case "add_campaign_draft":
+      return addCampaignDraft(ctx, omitAction(action));
+    case "update_campaign_draft": {
+      const { id, ...patch } = omitAction(action);
+      return updateCampaignDraft(ctx, id, patch);
+    }
   }
 }
 

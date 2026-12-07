@@ -11,6 +11,7 @@ import { changedColumns, oneLine, rowKey } from "./change.ts";
 import { capitalize, columnLabel, joinAnd, rowLabel, short } from "./describe.ts";
 import { activityText, contactName, dealLabel, dealTitle, isTrusted, projectTitle, taskTitle, untrustedFields } from "./labels.ts";
 import { parseObject, stageLabels } from "./lookup.ts";
+import { audienceText, campaignItem } from "./proposal-campaign-text.ts";
 import { clientRateItem, fieldItem, rulebookItem, workTypeItem } from "./proposal-config-text.ts";
 import { isPositionedTable, positionedItems } from "./proposal-positioned-text.ts";
 import { describeRule, parseRuleParams } from "./rules.ts";
@@ -780,6 +781,18 @@ export async function shownList(src: Reader, input: ChangeInput, tz: string, now
       const workType = await workTypeRow(names, after.work_type_id);
       const config = clientRateItem(before, after, owner ? contactName(owner) : String(after.contact_id), { name: workType?.name ?? String(after.work_type_id), rate: workType?.hourly_rate ?? null });
       show(names, table, id, config.shows);
+      (before === null ? list.add : list.update).push(config.item);
+      continue;
+    }
+    // A draft's step 1 is shown with its campaign, whose item names the step's columns.
+    if (table === "campaign_steps") continue;
+    if (table === "campaigns") {
+      const step = input.changes.find((change) => change.table === "campaign_steps" && change.after?.campaign_id === id);
+      const changed = before === null || before.audience !== after.audience;
+      const audience = { before: before === null || !changed ? null : await audienceText(src, names.statuses, String(before.audience)), after: changed ? await audienceText(src, names.statuses, String(after.audience)) : null };
+      const config = campaignItem({ before, after, stepBefore: step?.before ?? null, stepAfter: step?.after ?? null }, audience, tz);
+      show(names, table, id, config.shows);
+      if (step !== undefined) show(names, "campaign_steps", step.id, config.stepShows);
       (before === null ? list.add : list.update).push(config.item);
       continue;
     }

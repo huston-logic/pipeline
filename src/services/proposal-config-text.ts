@@ -18,9 +18,12 @@ export function rulebookItem(before: Row | null, after: Row): ConfigItem {
   const record = `Rulebook "${name}"`;
   const shows = ["name", "markdown"];
   if (before === null) return { item: { record, id: name, fields: [{ field: "text", to: namedHidden(String(after.markdown)) }] }, shows };
-  const edits = lineDiff(splitLines(String(before.markdown)), splitLines(String(after.markdown)));
-  const lines = edits.map((edit) => `  - line ${edit.line}, ${edit.kind}: ${edit.text === "" ? "(blank line)" : lineText(edit.text)}`);
-  return { item: { record, id: name, fields: [], lines }, shows };
+  return { item: { record, id: name, fields: [], lines: changedLines(String(before.markdown), String(after.markdown)) }, shows };
+}
+
+/** Exactly the lines that change between two texts (`  - line 3, removes: ...`), hidden characters named. */
+export function changedLines(before: string, after: string): string[] {
+  return lineDiff(splitLines(before), splitLines(after)).map((edit) => `  - line ${edit.line}, ${edit.kind}: ${edit.text === "" ? "(blank line)" : lineText(edit.text)}`);
 }
 
 /**

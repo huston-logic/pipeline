@@ -551,5 +551,47 @@ export const setClientRateInput = z.strictObject({
   hourlyRate: z.number().min(0).max(100_000).nullable().describe("Their hourly rate, or null to clear it."),
 });
 
+const campaignAudience = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("status"), status: shortText("A person status key, for example partner (list_person_statuses).") }),
+  z.strictObject({ kind: z.literal("view"), view: shortText("The id (vw_...) of a saved view of people (list_views).") }),
+  z.strictObject({
+    kind: z.literal("people"),
+    people: z.array(shortText("A person's id (ct_...).")).min(1).max(500).describe("1 to 500 people, by id."),
+  }),
+]).describe("Who gets it: a person status, a saved view of people, or a list of people.");
+
+const campaignDraftFields = {
+  name: shortText("The campaign's name, one line (up to 100 characters). Only the owner sees it."),
+  subject: shortText("The email subject, one line, up to 150 characters. May use {{first_name}}."),
+  body: z.string().min(1).max(20_000).describe("The email, plain text, up to 20,000 characters. Blank lines make paragraphs. May use {{first_name}}."),
+  buttonLabel: shortText("The button's label (up to 40 characters). Needs buttonUrl too."),
+  buttonUrl: shortText("The button's full https:// address. Needs buttonLabel too."),
+  firstNameFallback: shortText("Used for {{first_name}} when a person has no first name (up to 40 characters; the default is \"there\")."),
+  suggestedSendAt: shortText("When you suggest it goes out, in the owner's timezone, in the future (YYYY-MM-DDTHH:mm). Only a suggestion: the owner picks the time."),
+};
+
+export const addCampaignDraftInput = z.strictObject({
+  name: campaignDraftFields.name,
+  recipients: campaignAudience,
+  subject: campaignDraftFields.subject,
+  body: campaignDraftFields.body,
+  buttonLabel: campaignDraftFields.buttonLabel.optional(),
+  buttonUrl: campaignDraftFields.buttonUrl.optional(),
+  firstNameFallback: campaignDraftFields.firstNameFallback.optional(),
+  suggestedSendAt: campaignDraftFields.suggestedSendAt.optional(),
+});
+
+export const updateCampaignDraftInput = z.strictObject({
+  id: shortText("The draft's id, cp_... (list_campaigns)."),
+  name: campaignDraftFields.name.optional(),
+  recipients: campaignAudience.optional(),
+  subject: campaignDraftFields.subject.optional(),
+  body: campaignDraftFields.body.optional(),
+  buttonLabel: orNull(campaignDraftFields.buttonLabel).optional(),
+  buttonUrl: orNull(campaignDraftFields.buttonUrl).optional(),
+  firstNameFallback: campaignDraftFields.firstNameFallback.optional(),
+  suggestedSendAt: orNull(campaignDraftFields.suggestedSendAt).optional(),
+});
+
 export const pauseRuleInput = z.strictObject({ rule: ruleRef() });
 export const resumeRuleInput = z.strictObject({ rule: ruleRef() });

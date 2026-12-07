@@ -9,7 +9,8 @@ import { updateField } from "../services/fields.ts";
 import { UserError } from "../services/errors.ts";
 import { addStage, updateStage } from "../services/stages.ts";
 import { updateView } from "../services/views.ts";
-import { updateWorkType } from "../services/work-types.ts";
+import { updateCampaignDraft } from "../campaigns/drafts.ts";
+import { setClientRate, updateWorkType } from "../services/work-types.ts";
 import { WORK_TYPES_SQL } from "../../tests/helpers/time-seed.ts";
 import { undoChange } from "../services/undo.ts";
 import { DEFAULT_TZ } from "../time.ts";
@@ -418,5 +419,99 @@ test("with time tracking off the work type tools refuse before anything is propo
   const proposals = await count("proposals");
   assert.match(await fails(c, "add_work_type", { name: "Drawings" }), /time tracking is off/i);
   assert.match(await fails(c, "set_client_rate", { workType: "Design", contact: "ct_seed01", hourlyRate: 80 }), /time tracking is off/i);
+  assert.match(await fails(c, "update_work_type", { workType: "Design", hourlyRate: 100 }), /time tracking is off/i);
+  assert.equal(await count("proposals"), proposals);
+});
+
+test("a client rate set by the owner after the list was made refuses the apply, and one live rate exists", async () => {
+  const { db, c } = await setupTime();
+  await ok(c, "update_settings", { approveIn: "board" });
+  const answer = await okText(c, "set_client_rate", { workType: "Design", contact: "ct_seed01", hourlyRate: 80 });
+  await setClientRate({ db, now: NOW, actor: "owner", tool: "set_client_rate" }, { workType: "Design", contact: "ct_seed01", hourlyRate: 70 });
+  await assert.rejects(applyChanges(owner(db), (answer.data as { proposal: string }).proposal, { extraOwnerEmails: [] }), /changed since this list was made/);
+  assert.equal(await patRate(db), 70);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM client_rates WHERE contact_id = 'ct_seed01' AND work_type_id = 'wt_design' AND archived = 0").first<number>("n"), 1);
+});
+
+const campaignRows = async (db: TimeDb) =>
+  (await db.prepare("SELECT c.name, s.subject FROM campaigns c JOIN campaign_steps s ON s.campaign_id = c.id ORDER BY c.created_at, c.id").all<{ name: string; subject: string }>()).results;
+
+const DRAFT_ARGS = { name: "Open house", recipients: { kind: "status", status: "partner" }, subject: "Come by", body: "See you there." };
+
+test("in chat the campaign draft tools write at once and answer with the review link", async () => {
+  const { db, c } = await setup();
+  db.exec("UPDATE settings SET campaigns = 1");
+  const added = await ok(c, "add_campaign_draft", DRAFT_ARGS);
+  const data = added.data as { changeId: string; campaignId: string; review_url: string };
+  assert.match(added.headline, /^Added campaign draft cp_\w+ \(change chg_/);
+  assert.equal(data.review_url, `${ORIGIN}/campaigns/${data.campaignId}`);
+  const changed = await ok(c, "update_campaign_draft", { id: data.campaignId, subject: "Drop in" });
+  assert.match(changed.headline, /^Changed campaign draft cp_\w+: subject \(change chg_/);
+  assert.equal((changed.data as { review_url: string }).review_url, data.review_url);
+  assert.deepEqual(await campaignRows(db), [{ name: "Open house", subject: "Drop in" }]);
+});
+
+test("on the board only add_campaign_draft proposes; the owner's Approve writes one change and Undo removes it", async () => {
+  const { db, c, count } = await setup();
+  db.exec("UPDATE settings SET campaigns = 1");
+  await ok(c, "update_settings", { approveIn: "board" });
+  const audits = await count("audit_log");
+  const answer = await okText(c, "add_campaign_draft", DRAFT_ARGS);
+  assert.match(answer.headline, /Approve on the board: .*\/pending\./);
+  assert.match(answer.headline, /Add\n- Campaign draft "Open house": to people with person status Partner; subject "Come by"/);
+  assert.equal((answer.data as { review_url?: string }).review_url, undefined);
+  assert.deepEqual(await campaignRows(db), []);
+  assert.equal(await count("audit_log"), audits);
+  const id = (answer.data as { proposal: string }).proposal;
+  assert.match(await fails(c, "apply_changes", { proposal: id }), /\/pending/);
+
+  await applyChanges(owner(db), id, { extraOwnerEmails: [] });
+  assert.deepEqual(await campaignRows(db), [{ name: "Open house", subject: "Come by" }]);
+  assert.equal(await count("audit_log"), audits + 1);
+  const row = await db.prepare("SELECT id, tool, actor FROM audit_log ORDER BY rowid DESC LIMIT 1").first<{ id: string; tool: string; actor: string }>();
+  assert.equal(row?.tool, "apply_changes");
+  assert.equal(row?.actor, "owner");
+  await undoChange({ db, now: NOW, actor: "owner", tool: "undo_change" }, row?.id ?? "");
+  assert.deepEqual(await campaignRows(db), []);
+});
+
+test("on the board only update_campaign_draft proposes, and a draft edited since refuses the apply", async () => {
+  const { db, c, count } = await setup();
+  db.exec("UPDATE settings SET campaigns = 1");
+  const added = await ok(c, "add_campaign_draft", DRAFT_ARGS);
+  const campaignId = (added.data as { campaignId: string }).campaignId;
+  await ok(c, "update_settings", { approveIn: "board" });
+  const audits = await count("audit_log");
+  const answer = await okText(c, "update_campaign_draft", { id: campaignId, subject: "Drop in" });
+  assert.match(answer.headline, /Update\n- Campaign draft "Open house": subject "Come by" -> "Drop in"/);
+  assert.equal(await count("audit_log"), audits);
+  const id = (answer.data as { proposal: string }).proposal;
+  await updateCampaignDraft({ db, now: NOW, actor: "owner", tool: "update_campaign_draft" }, campaignId, { subject: "Stop by" });
+  await assert.rejects(applyChanges(owner(db), id, { extraOwnerEmails: [] }), /changed since this list was made/);
+  assert.deepEqual(await campaignRows(db), [{ name: "Open house", subject: "Stop by" }]);
+
+  const fresh = await okText(c, "update_campaign_draft", { id: campaignId, subject: "Drop in" });
+  await applyChanges(owner(db), (fresh.data as { proposal: string }).proposal, { extraOwnerEmails: [] });
+  assert.deepEqual(await campaignRows(db), [{ name: "Open house", subject: "Drop in" }]);
+});
+
+test("with campaigns off the draft tools refuse before anything is proposed", async () => {
+  const { c, count } = await setup();
+  await ok(c, "update_settings", { approveIn: "board" });
+  const proposals = await count("proposals");
+  assert.match(await fails(c, "add_campaign_draft", DRAFT_ARGS), /campaigns are off/i);
+  assert.match(await fails(c, "update_campaign_draft", { id: "cp_none", subject: "x" }), /campaigns are off/i);
+  assert.equal(await count("proposals"), proposals);
+});
+
+test("a campaign that is no longer a draft refuses the update plainly under board approval", async () => {
+  const { db, c, count } = await setup();
+  db.exec("UPDATE settings SET campaigns = 1");
+  const added = await ok(c, "add_campaign_draft", DRAFT_ARGS);
+  const campaignId = (added.data as { campaignId: string }).campaignId;
+  db.exec(`UPDATE campaigns SET status = 'scheduled' WHERE id = '${campaignId}'`);
+  await ok(c, "update_settings", { approveIn: "board" });
+  const proposals = await count("proposals");
+  assert.match(await fails(c, "update_campaign_draft", { id: campaignId, subject: "Drop in" }), /^Only a draft can be edited/);
   assert.equal(await count("proposals"), proposals);
 });
