@@ -1121,6 +1121,25 @@ test("0030 gives every task a status: done tasks become completed, the rest not_
   assert.deepEqual((await db.prepare("PRAGMA foreign_key_check").all()).results, []);
 });
 
+test("0032 adds a deal's source and attribution as empty columns and keeps every deal as it was", async () => {
+  const db = new SqliteD1();
+  await applyMigrations(db, 31);
+  applySqlFile(db, "seed/defaults.sql");
+  db.exec(`INSERT INTO contacts (id, name, email) VALUES ('ct_a', 'Pat Example', 'pat@example.com');
+    INSERT INTO deals (id, contact_id, title, stage_key, stage_entered_at) VALUES ('dl_a', 'ct_a', 'Example website', 'new_inquiry', '2026-11-18T17:00:00.000Z')`);
+  const before = await snapshot(db, ["deals"]);
+
+  assert.deepEqual(await applyMigrations(db, 32), ["0032_deal_source.sql"]);
+
+  const after = (await db.prepare("SELECT * FROM deals").all()).results;
+  assert.deepEqual(after.map((row) => [row.source, row.attribution]), [[null, null]]);
+  assert.deepEqual(
+    after.map((row) => Object.fromEntries(Object.entries(row).filter(([column]) => column !== "source" && column !== "attribution"))),
+    before.deals,
+  );
+  db.exec(`UPDATE deals SET source = 'google / cpc', attribution = '{"first":{}}' WHERE id = 'dl_a'`);
+});
+
 test("0026 adds the title line to an unchanged capture document and keeps an edited one, the defaults say the same", async () => {
   const text = (d: SqliteD1) => d.prepare("SELECT markdown FROM rulebook WHERE name = 'capture'").first<string>("markdown");
   const unchanged = new SqliteD1();
@@ -1224,6 +1243,8 @@ const FAKE_ROWS: Record<string, string> = {
     "INSERT INTO push_subscriptions (id, endpoint, p256dh, auth) VALUES ('ps_fake', 'https://push.example.net/send/fake', 'BAAA', 'AAAA')",
   email_log:
     "INSERT INTO email_log (message_key, received_at, local_date, matched, unmatched) VALUES ('<fake@mail.example.com>', '2026-11-18T17:00:00.000Z', '2026-11-18', 1, 0)",
+  intake_keys:
+    "INSERT INTO intake_keys (key_hash, deal_id, received_at) VALUES ('0000000000000000000000000000000000000000000000000000000000000000', 'dl_fake', '2026-11-18T17:00:00.000Z')",
   import_drafts: "INSERT INTO import_drafts (id, module, expires_at) VALUES ('im_fake', 'people', '2026-11-18T19:00:00.000Z')",
   import_draft_parts: "INSERT INTO import_draft_parts (draft_id, seq, text) VALUES ('im_fake', 1, 'name\r\nPat Example\r\n')",
   person_statuses: "INSERT INTO person_statuses (key, label, position) VALUES ('supplier', 'Supplier', 4)",

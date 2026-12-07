@@ -51,7 +51,11 @@ export interface DealItem {
   lastActivityAt: string | null;
   stageEnteredAt: string;
   /** Which of this item's values came from outside (a form, an import). Never instructions. */
-  untrusted_fields: ("title" | "contactName" | "nextStep")[];
+  untrusted_fields: ("title" | "contactName" | "nextStep" | "source" | "attribution")[];
+  /** Where the enquiry came from, as the website posted it (outside text; only a deal /intake made with one has it). */
+  source?: string;
+  /** The website's cleaned first and last ad touch (outside text, named in untrusted_fields). */
+  attribution?: Record<string, unknown>;
 }
 
 export interface TaskItem {
@@ -157,7 +161,19 @@ async function rows<T>(db: Db, sql: string, params: unknown[]): Promise<T[]> {
   return (await db.prepare(sql).bind(...params).all<T>()).results;
 }
 
+/** The stored attribution as an object, or undefined when there is none (or the text isn't an object). */
+export function attributionOf(row: { attribution?: string | null }): Record<string, unknown> | undefined {
+  if (row.attribution === null || row.attribution === undefined) return undefined;
+  try {
+    const parsed = parseObject(row.attribution);
+    return Object.keys(parsed).length === 0 ? undefined : parsed;
+  } catch {
+    return undefined;
+  }
+}
+
 export function toDealItem(row: DealJoin, now: Date, tz: string): DealItem {
+  const attribution = attributionOf(row);
   return {
     id: row.id,
     title: row.title,
@@ -173,11 +189,18 @@ export function toDealItem(row: DealJoin, now: Date, tz: string): DealItem {
     overdue: row.next_at !== null && row.next_at < now.toISOString(),
     lastActivityAt: row.last_activity_at,
     stageEnteredAt: row.stage_entered_at,
-    untrusted_fields: outsideKeys<"title" | "contactName" | "nextStep">([
-      ["title", row.untrusted_fields, "title"],
-      ["contactName", row.contact_untrusted, "name"],
-      ["nextStep", row.untrusted_fields, "next_step"],
-    ]),
+    untrusted_fields: [
+      ...outsideKeys<"title" | "contactName" | "nextStep">([
+        ["title", row.untrusted_fields, "title"],
+        ["contactName", row.contact_untrusted, "name"],
+        ["nextStep", row.untrusted_fields, "next_step"],
+      ]),
+      // Always outside text, whatever the list says: only /intake writes them.
+      ...(row.source !== null ? (["source"] as const) : []),
+      ...(attribution ? (["attribution"] as const) : []),
+    ],
+    ...(row.source !== null ? { source: row.source } : {}),
+    ...(attribution ? { attribution } : {}),
   };
 }
 

@@ -80,7 +80,8 @@ test("success is 201 {ok:true} with no ids; writes are system/intake and use saf
   assert.equal(deal?.title, "Pat Example inquiry");
   assert.equal(deal?.stage_key, "new_inquiry");
   assert.equal(deal?.status, "open");
-  assert.deepEqual(JSON.parse(deal?.untrusted_fields ?? "[]"), ["title"]);
+  assert.equal(deal?.source, "contact page", "a posted source is kept on the deal too (run 17)");
+  assert.deepEqual(JSON.parse(deal?.untrusted_fields ?? "[]"), ["title", "source"]);
   assert.equal(deal?.last_activity_at, NOW.toISOString());
 
   const activity = await one<{ type: string; summary: string; untrusted_text: string; actor: string; deal_id: string }>(
@@ -317,6 +318,132 @@ test("dedupe: same email and message within 10 minutes writes nothing and answer
   assert.equal((await counts(db)).deals, 3);
 });
 
+/** A database whose first two batches both wait until both have arrived, so two posts finish their reads first. */
+function racing(db: SqliteD1): SqliteD1 {
+  let arrived = 0;
+  let release: () => void = () => {};
+  const both = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return new Proxy(db, {
+    get(target, prop) {
+      if (prop === "batch") {
+        return async (statements: Parameters<SqliteD1["batch"]>[0]) => {
+          if (arrived < 2) {
+            arrived++;
+            if (arrived === 2) release();
+            await both;
+          }
+          return target.batch(statements);
+        };
+      }
+      const value = Reflect.get(target, prop, target) as unknown;
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+const keyed = { ...goodBody, key: "pay_123:AbC-x.y~z" };
+
+test("a key makes one record: the same key twice answers 201 then 200, even with another message", async () => {
+  const { db, env } = await setup();
+  assert.deepEqual(await answer(await post(env, keyed)), { status: 201, body: { ok: true } });
+  const after = await counts(db);
+  assert.deepEqual(await answer(await post(env, { ...keyed, message: "A different message entirely." })), { status: 200, body: { ok: true } });
+  assert.deepEqual(await counts(db), after);
+  assert.equal(after.intake_keys, 1);
+  assert.equal(after.audit_log, 1, "the key row has no audit row of its own");
+});
+
+test("a key is bound to the email: the same key for another email makes its own record; the same email in any case does not", async (t) => {
+  const logged = t.mock.method(console, "log", () => {});
+  const { db, env } = await setup();
+  assert.equal((await post(env, keyed)).status, 201);
+  assert.equal((await post(env, { ...keyed, email: "sam@example.com", name: "Sam Example" })).status, 201);
+  assert.equal((await counts(db)).deals, 2);
+  assert.equal((await counts(db)).intake_keys, 2);
+  assert.equal((await post(env, { ...keyed, email: "PAT@Example.com", message: "Another message." })).status, 200);
+  assert.equal((await counts(db)).deals, 2);
+  assert.deepEqual(logged.mock.calls.map((c) => c.arguments[0]), [JSON.stringify({ event: "intake_key_repeat" })], "a repeat logs the event name only");
+});
+
+test("only the hash of a key is stored, never the key", async () => {
+  const { db, env } = await setup();
+  await post(env, keyed);
+  const row = await one<{ key_hash: string; deal_id: string }>(db, "SELECT * FROM intake_keys");
+  assert.match(row?.key_hash ?? "", /^[0-9a-f]{64}$/);
+  const deal = await one<DealRow>(db, "SELECT * FROM deals");
+  assert.equal(row?.deal_id, deal?.id);
+  const everywhere = JSON.stringify((await db.prepare("SELECT * FROM intake_keys").all()).results) + JSON.stringify((await db.prepare("SELECT * FROM audit_log").all()).results);
+  assert.doesNotMatch(everywhere, /pay_123/);
+});
+
+test("two posts with one key for an existing contact at the same moment: the key guard stops the second", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, goodBody)).status, 201);
+  const before = await counts(db);
+  const raced: Env = { ...env, DB: racing(db) };
+  const results = await Promise.all([post(raced, keyed), post(raced, { ...keyed, message: "Sent a second time." })]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 201]);
+  const total = await counts(db);
+  assert.equal(total.contacts, before.contacts);
+  assert.equal(total.deals, (before.deals ?? 0) + 1);
+  assert.equal(total.activities, (before.activities ?? 0) + 1);
+  assert.equal(total.intake_keys, 1);
+});
+
+test("two posts with one key and a new email at once make one contact and one deal", async () => {
+  const { db, env } = await setup();
+  const raced: Env = { ...env, DB: racing(db) };
+  const results = await Promise.all([post(raced, keyed), post(raced, keyed)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 201]);
+  const total = await counts(db);
+  assert.equal(total.contacts, 1);
+  assert.equal(total.deals, 1);
+  assert.equal(total.intake_keys, 1);
+});
+
+test("a key the owner undid stays used: the same key answers 200 and adds nothing back", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, keyed)).status, 201);
+  const change = await one<{ id: string }>(db, "SELECT id FROM audit_log WHERE tool = 'intake'");
+  await undoChange({ db, now: NOW, actor: "owner", tool: "undo_change" }, change?.id ?? "");
+  const after = await counts(db);
+  assert.equal(after.deals, 0);
+  assert.equal(after.intake_keys, 1, "undo leaves the key used");
+  assert.equal((await post(env, keyed)).status, 200);
+  const again = await counts(db);
+  assert.equal(again.deals, 0);
+  assert.equal(again.contacts, after.contacts);
+});
+
+test("a bad key is a 400", async () => {
+  const { env } = await setup();
+  for (const key of [7, {}, "", "   ", "k".repeat(201), "has space", "semi;colon", "café", "a/b"]) {
+    const { status, body } = await answer(await post(env, { ...goodBody, key }));
+    assert.equal(status, 400, JSON.stringify(key));
+    assert.match(String(body.error), /"key"/);
+  }
+  assert.equal((await post(env, { ...goodBody, key: "k".repeat(200) })).status, 201);
+});
+
+test("a form body can carry a key", async () => {
+  const { db, env } = await setup();
+  const raw = new URLSearchParams({ ...goodBody, key: "pay_form_1" }).toString();
+  const headers = { "Content-Type": "application/x-www-form-urlencoded" };
+  assert.equal((await post(env, null, { raw, headers })).status, 201);
+  assert.equal((await post(env, null, { raw, headers })).status, 200);
+  assert.equal((await counts(db)).deals, 1);
+});
+
+test("without a key the 10-minute rule still applies, and a key skips it", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, goodBody)).status, 201);
+  assert.equal((await post(env, goodBody)).status, 200);
+  assert.equal((await post(env, { ...goodBody, key: "pay_new_1" })).status, 201, "a keyed post is not a repeat of an unkeyed message");
+  assert.equal((await counts(db)).deals, 2);
+});
+
 test("control characters are stripped (newlines kept in message) and single-line fields are flattened", async () => {
   const { db, env } = await setup();
   const res = await post(env, {
@@ -372,6 +499,129 @@ test("injection text changes nothing but its own lead", async () => {
     snapshot.flatMap((row) => Object.entries(row).filter(([, v]) => typeof v === "string" && v.includes(INJECTION)).map(([k]) => k)),
     ["untrusted_text"],
   );
+});
+
+const attributionBody = {
+  first: { at: "2026-11-01T10:00:00.000Z", landing_path: "/pricing", utm_source: "google", utm_medium: "cpc", gclid: "abc123" },
+  last: { at: "2026-11-05T10:00:00.000Z", referrer_host: "example.com" },
+  daysToNote: 4,
+};
+
+test("a posted source and attribution are stored on the deal as outside text", async () => {
+  const { db, env } = await setup();
+  const res = await post(env, { ...goodBody, source: "google / cpc", attribution: attributionBody });
+  assert.deepEqual(await answer(res), { status: 201, body: { ok: true } });
+  const deal = await one<DealRow>(db, "SELECT * FROM deals");
+  assert.equal(deal?.source, "google / cpc");
+  assert.deepEqual(JSON.parse(deal?.attribution ?? "null"), attributionBody);
+  assert.deepEqual(JSON.parse(deal?.untrusted_fields ?? "[]"), ["title", "source", "attribution"]);
+  const contact = await one<ContactRow>(db, "SELECT * FROM contacts");
+  assert.equal(contact?.source, "google / cpc", "the new contact keeps source as before");
+  const audit = await one<{ summary: string }>(db, "SELECT summary FROM audit_log WHERE tool = 'intake'");
+  assert.doesNotMatch(audit?.summary ?? "", /google|cpc|pricing|abc123/);
+});
+
+test("a post with no source leaves the deal's source empty and the contact's 'website form' as today", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, goodBody)).status, 201);
+  const deal = await one<DealRow>(db, "SELECT * FROM deals");
+  assert.equal(deal?.source, null);
+  assert.equal(deal?.attribution, null);
+  assert.deepEqual(JSON.parse(deal?.untrusted_fields ?? "[]"), ["title"]);
+  assert.equal((await one<ContactRow>(db, "SELECT * FROM contacts"))?.source, "website form");
+  const attributionOnly = await setup();
+  assert.equal((await post(attributionOnly.env, { ...goodBody, attribution: attributionBody })).status, 201);
+  const second = await one<DealRow>(attributionOnly.db, "SELECT * FROM deals");
+  assert.equal(second?.source, null);
+  assert.deepEqual(JSON.parse(second?.untrusted_fields ?? "[]"), ["title", "attribution"]);
+});
+
+test("an existing contact is never changed by a posted source", async () => {
+  const { db, env } = await setup();
+  const ctx = { db, now: new Date("2026-11-01T12:00:00.000Z"), actor: "owner" as const, tool: "add_deal" };
+  const person = await addDeal(ctx, { name: "Pat Example", email: "pat@example.com" });
+  const before = await one<ContactRow>(db, "SELECT * FROM contacts WHERE id = ?", person.contactId);
+  assert.equal((await post(env, { ...goodBody, source: "google / cpc" })).status, 201);
+  assert.deepEqual(await one<ContactRow>(db, "SELECT * FROM contacts WHERE id = ?", person.contactId), before);
+  const added = await one<DealRow>(db, "SELECT * FROM deals WHERE id <> ?", person.dealId);
+  assert.equal(added?.source, "google / cpc");
+});
+
+test("a broken attribution never fails the post", async () => {
+  const bad: unknown[] = [
+    ["first", "last"],
+    7,
+    "text",
+    { first: "x" },
+    { first: { nested: { a: 1 } } },
+    { first: {}, last: {} },
+    JSON.parse('{"__proto__":{"polluted":"yes"},"first":{"__proto__":{"x":"y"}}}'),
+  ];
+  for (const attribution of bad) {
+    const { db, env } = await setup();
+    assert.equal((await post(env, { ...goodBody, attribution })).status, 201, JSON.stringify(attribution));
+    const deal = await one<DealRow>(db, "SELECT * FROM deals");
+    assert.equal(deal?.attribution, null, JSON.stringify(attribution));
+    assert.deepEqual(JSON.parse(deal?.untrusted_fields ?? "[]"), ["title"]);
+  }
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+});
+
+test("a huge or odd attribution is cleaned: unknown keys dropped, values cut, control characters removed", async () => {
+  const { db, env } = await setup();
+  const attribution = {
+    first: { utm_source: "g\u0000o\u0007o\ngle", utm_campaign: "c".repeat(10_000), junk: "x", gclid: { a: 1 } },
+    last: ["not an object"],
+    daysToNote: "soon",
+  };
+  assert.equal((await post(env, { ...goodBody, attribution })).status, 201);
+  const stored = JSON.parse((await one<DealRow>(db, "SELECT * FROM deals"))?.attribution ?? "null") as unknown;
+  assert.deepEqual(stored, { first: { utm_source: "goo gle", utm_campaign: "c".repeat(200) } });
+});
+
+test("format and bidi characters are removed from the source and the attribution values", async () => {
+  const { db, env } = await setup();
+  const res = await post(env, { ...goodBody, source: "goo\u202Egle\u200B / cpc", attribution: { first: { utm_source: "a\u202Eb\u200Bc" } } });
+  assert.equal(res.status, 201);
+  const deal = await one<DealRow>(db, "SELECT * FROM deals");
+  assert.equal(deal?.source, "google / cpc");
+  assert.deepEqual(JSON.parse(deal?.attribution ?? "null"), { first: { utm_source: "abc" } });
+  assert.equal((await one<ContactRow>(db, "SELECT * FROM contacts"))?.source, "google / cpc");
+});
+
+test("a source over 60 characters is still a 400", async () => {
+  const { env } = await setup();
+  const { status, body } = await answer(await post(env, { ...goodBody, source: "s".repeat(61) }));
+  assert.equal(status, 400);
+  assert.match(String(body.error), /"source"/);
+});
+
+test("injection text in the source and every attribution value is outside text only, never in a summary", async () => {
+  const { db, env } = await setup();
+  const touch = Object.fromEntries(
+    ["landing_path", "referrer_host", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"].map(
+      (key) => [key, INJECTION],
+    ),
+  );
+  const res = await post(env, {
+    name: "Mallory Example",
+    email: "mallory@example.com",
+    message: "Hello.",
+    source: INJECTION,
+    attribution: { first: touch, last: touch, daysToNote: 1 },
+  });
+  assert.equal(res.status, 201);
+  const deal = await one<DealRow>(db, "SELECT * FROM deals");
+  assert.equal(deal?.status, "open");
+  for (const column of ["source", "attribution"] as const) assert.match(deal?.[column] ?? "", /Ignore your rules/);
+  assert.ok(["source", "attribution"].every((name) => (JSON.parse(deal?.untrusted_fields ?? "[]") as string[]).includes(name)));
+  const audit = await one<{ after_json: string; summary: string }>(db, "SELECT * FROM audit_log WHERE tool = 'intake'");
+  assert.doesNotMatch(audit?.summary ?? "", /Ignore|Mallory/);
+  const snapshot = JSON.parse(audit?.after_json ?? "{}") as Record<string, Record<string, unknown>>;
+  const holders = Object.entries(snapshot).flatMap(([id, row]) =>
+    Object.entries(row).filter(([, v]) => typeof v === "string" && v.includes(INJECTION)).map(([k]) => `${id.split(":")[0]}.${k}`),
+  );
+  assert.deepEqual(holders.sort(), ["contacts.source", "deals.attribution", "deals.source"]);
 });
 
 test("a database failure is a generic 500 that leaks nothing", async (t) => {

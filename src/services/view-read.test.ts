@@ -69,6 +69,20 @@ test("a view shows at most its limit, with the total before the limit", async ()
   assert.equal((await dealsInView(db, NOW, TZ, {}, { key: "value", dir: "desc" }, 1)).total, 3);
 });
 
+test("a deals view shows the deal's own source when it has one, else the person's, and filters on that one", async () => {
+  const db = await seeded();
+  db.exec(`UPDATE deals SET source = 'google / cpc', untrusted_fields = '["source"]' WHERE id = 'dl_3'`);
+  const longest = { key: "days_in_stage", dir: "desc" } as const;
+  assert.deepEqual(ids(await dealsInView(db, NOW, TZ, { source: "referral" }, longest)), ["dl_1"], "dl_3's own source wins over the person's");
+  assert.deepEqual(ids(await dealsInView(db, NOW, TZ, { source: "GOOGLE / cpc" }, longest)), ["dl_3"]);
+  const { items } = await dealsInView(db, NOW, TZ, {}, longest);
+  const byId = Object.fromEntries(items.map((item) => [item.id, item]));
+  assert.equal(byId.dl_3?.source, "google / cpc");
+  assert.ok(byId.dl_3?.untrusted_fields.includes("source"), "the deal's own source is outside text");
+  assert.equal(byId.dl_1?.source, "Referral");
+  assert.ok(!byId.dl_1?.untrusted_fields.includes("source"), "the person's source is outside only when the person's list says so");
+});
+
 test("a deals view: open deals unless it names a stage (closed ones too), the person's source, deal fields and search", async () => {
   const db = await seeded();
   const longest = { key: "days_in_stage", dir: "desc" } as const;

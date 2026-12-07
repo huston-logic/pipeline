@@ -252,6 +252,10 @@ export const isFireKeyFailure = (error: unknown) =>
 export const isEmailLogKeyFailure = (error: unknown) =>
   /UNIQUE constraint failed: email_log\.message_key/.test(errorText(error));
 
+/** A /intake key whose hash another post stored first (the same payment posted twice at once, run 17). */
+export const isIntakeKeyFailure = (error: unknown) =>
+  /UNIQUE constraint failed: intake_keys\.key_hash/.test(errorText(error));
+
 /** A second running timer (the one-running index, migration 0018, decision 0049). */
 export const isRunningTimerFailure = (error: unknown) =>
   /UNIQUE constraint failed: index 'time_entries_one_running'/.test(errorText(error));

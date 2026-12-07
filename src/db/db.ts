@@ -24,6 +24,7 @@ export const TABLE_NAMES = [
   "briefs",
   "push_subscriptions",
   "email_log",
+  "intake_keys",
   "import_drafts",
   "import_draft_parts",
   "person_statuses",
@@ -214,6 +215,10 @@ export type DealRow = {
   last_activity_at: string | null;
   /** JSON array of the columns whose values came from outside (intake, import), for example ["title"]. */
   untrusted_fields: string;
+  /** Where the enquiry came from, as the website's server summarised it (/intake only, outside text; migration 0032). */
+  source: string | null;
+  /** JSON of the cleaned first and last ad touch (/intake only, outside text; migration 0032). */
+  attribution: string | null;
   archived: Flag;
   version: number;
   created_at: string;
