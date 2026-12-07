@@ -216,4 +216,23 @@ describe("the run 10 sentences", () => {
     const { proposal } = proposed.data as { proposal: string };
     assert.match(await fails(client, "apply_changes", { proposal }), /\/pending/);
   });
+
+  test('52. "Add a stage Demo booked after Call booked." (approval on the board only)', async () => {
+    const keys = async () => ((await ok(client, "list_stages")).data as { stages: { key: string }[] }).stages.map((stage) => stage.key);
+    const old = await keys();
+    const proposed = await okText(client, "add_stage", { label: "Demo booked", after: "Call booked" });
+    assert.match(proposed.headline, /Approve on the board: .*\/pending\./);
+    assert.match(proposed.headline, /Stage "Demo booked"/);
+    assert.match(proposed.headline, /Call booked, Demo booked/, "the new order is shown");
+    assert.deepEqual(await keys(), old, "nothing was written");
+    const { proposal } = proposed.data as { proposal: string };
+    assert.match(await fails(client, "apply_changes", { proposal }), /\/pending/);
+    const second = await fails(client, "propose_changes", {
+      actions: [
+        { action: "add_stage", label: "Demo booked" },
+        { action: "add_field", entity: "deal", label: "Budget", type: "text" },
+      ],
+    });
+    assert.match(second, /goes in a list of its own/);
+  });
 });

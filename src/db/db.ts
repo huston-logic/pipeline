@@ -51,8 +51,10 @@ export type Flag = 0 | 1;
 export type Actor = "owner" | "ai" | "system";
 export type StageKind = "open" | "won" | "lost" | "not_now";
 export type DealStatus = StageKind;
-export type FieldEntity = "contact" | "deal" | "project";
-export type FieldType = "text" | "number" | "date" | "choice";
+export const FIELD_ENTITIES = ["contact", "deal", "project"] as const;
+export const FIELD_TYPES = ["text", "number", "date", "choice"] as const;
+export type FieldEntity = (typeof FIELD_ENTITIES)[number];
+export type FieldType = (typeof FIELD_TYPES)[number];
 export type ActivityType = "form" | "email" | "call" | "meeting" | "note" | "stage_change" | "system";
 export type RuleType = "stage_followup" | "on_stage_enter" | "gone_quiet" | "lead_followup";
 

@@ -60,17 +60,16 @@ Tools: `add_stage`, `update_stage`, `archive_stage`, `add_person_status`, `updat
 `update_sub_status`, `add_field`, `update_field`, `add_project_status`, `update_project_status`,
 `archive_project_status`, `add_view`, `update_view`, `archive_view`.
 
-- **B1. Memo writes in a one-action plan** (`plan.ts`, `proposals.ts`), with a test that a two-action list still
-  can't write a memo table and that the memo never feeds a later action.
-- **B2. Stages and project statuses.** Inputs to `record-inputs.ts`; actions; items: `Stage "Demo booked"` (kind, place
-  "after Call done"), a rename `label A -> B`, an archive, and an order change as `order: A, B, C -> A, C, B` (which
-  covers every shifted `position`). Project statuses the same, with open or closed.
-- **B3. Person statuses and sub-statuses.** Same shape: label, sub-status field name, order, archived.
-- **B4. Fields.** `Field "Budget" on deals`: type, choices (all of them, in order), rename, archive.
-- **B5. Views.** `View "Partners" (people)`: filters, sort, layout and columns in plain words from `view-spec.ts`,
-  order, archive.
-- **B6. Tests** as A3 for each kind (chat unchanged, board proposes, Approve once, Undo, stale refused), coverage
-  variants, docs (instructions, decision 0071's list).
+- **B1. Memo writes, stages and project statuses.** `PlanCollector({ memoWrites: true })` only for a one-action
+  configuration list. Inputs to `record-inputs.ts`; actions; a shared item for positioned tables: `Stage "Demo booked"`
+  (kind), `label A -> B`, archive, and `order A, B, C -> A, C, B` when the live order changes (covers every shifted
+  `position`, archived rows too). A stage rename's rewritten rule descriptions show through `ruleItem`.
+- **B2. Person statuses, sub-statuses and fields.** The same item shape: label, sub-status field name, order,
+  archived; `Field "Budget" on deals`: type, all choices in order, rename, archive.
+- **B3. Views.** `View "Partners" (people)`: filters, sort, layout and columns in the board's words (`filterWords`,
+  `sortLine`, `columnsOf`), order, archive.
+- **B4. Tests and docs** as A3 for each kind (chat unchanged, board proposes, Approve once, Undo, stale refused),
+  coverage variants, acceptance scenario 52, rule 5's wording, decision 0071's list.
 
 ## PR C: time and campaigns (`feat/run16-gate-time-campaigns`), then closing
 

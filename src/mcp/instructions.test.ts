@@ -183,7 +183,7 @@ test("rules 5 and 7 say that on the board only nothing applies at once, rule and
   const five = SERVER_INSTRUCTIONS.split("\n").find((line) => line.startsWith("5. ")) ?? "";
   assert.ok(
     five.endsWith(
-      "When approveIn is board, update_rulebook and the rule tools (add_rule, update_rule, pause_rule, resume_rule) wait for the owner's approval on the board too: send the board link from the answer and don't ask for a yes in chat.",
+      "When approveIn is board, the tools that change the rulebook, rules, stages, person statuses and sub-statuses, project statuses, fields and views wait for the owner's approval on the board too, one change per list: send the board link from the answer and don't ask for a yes in chat.",
     ),
   );
 });

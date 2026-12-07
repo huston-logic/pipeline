@@ -136,8 +136,8 @@ hooks and the commands are in `CLAUDE.md`.
   `propose_changes` does (`proposeResult`), unless the "AI edits" setting (`settings.ai_edits`, migration 0015;
   `update_settings` `aiEdits`: `review_first`, the default, or `apply_small`) is Apply small changes and the action is
   small (`isSmallAction`: a call or note logged on an existing person or deal, `complete_task`, `start_timer` on existing records, or `stop_timer` without a next-step date) and the owner approves in chat, which writes at once
-  and answers the service's line. Settings, stages, fields, statuses, views, imports and
-  `undo_change` always write at once (rules and the rulebook too, except under `board`, decisions 0061 and 0071). A new record tool goes in `RECORD_ACTIONS` and through `recordWrite`. `instructions.ts`
+  and answers the service's line. Settings, imports and `undo_change` always write at once; rules, the rulebook,
+  stages, fields, statuses and views do too, except under `board` (decisions 0061 and 0071). A new record tool goes in `RECORD_ACTIONS` and through `recordWrite`. `instructions.ts`
   holds the server instructions (rule 7: record edits need the owner's yes). Adding a tool means adding its name to the tool-list tests (`src/mcp/server.test.ts`,
   `tests/e2e/mcp.test.ts`).
 - **MCP import** (decision 0039): `import_rows` keeps a sheet's rows (at most 500 a call, 60 columns) in a board
@@ -186,7 +186,8 @@ hooks and the commands are in `CLAUDE.md`.
   `statusLabels`, `requireTimeTracking`, ...), passed the ctx, never `ctx.db`; without a memo they read the database as
   before. Never put a record row (contacts, deals, tasks, time entries, activities) in the memo: those go through the
   planned-read helpers, and in collect mode a deal with its person (`dealWithOwner`) or a task with its deal and person
-  (`taskWithLinks`) is read in one batch. A plan refuses a write to a memo table. Name matching reads every ref in one
+  (`taskWithLinks`) is read in one batch. A plan refuses a write to a memo table, except a list of one configuration action
+  (`PlanCollector`'s `memoWrites`, decision 0071). Name matching reads every ref in one
   batch (`matchAll`); the list reads the people, deals and tasks it names in one batch; a trial that fails is explained
   with at most two more trials, never a new plan.
 - **Board approval** (decision 0060): `settings.ai_approval` (`chat` default, `board`; migration 0025). `/pending`
@@ -199,10 +200,12 @@ hooks and the commands are in `CLAUDE.md`.
   they write at once; under board they propose a one-action list. Rule actions are proposal actions (`proposal-actions.ts`,
   at most `RULE_ACTIONS_MAX` = 10 a list, item text `ruleItem` in `proposal-text.ts`, reads through `ruleById`) that
   `propose_changes` accepts only under `board`. They are not in `RECORD_ACTIONS`. Decision 0071 gates configuration the
-  same way: each tool in `CONFIG_ACTIONS` (`update_rulebook` so far) runs through `configWrite`, and its action is
+  same way: each tool in `CONFIG_ACTIONS` (`update_rulebook`; the stage, project status, person status, sub-status and
+  field tools; the view tools) runs through `configWrite`, and its action is
   accepted only under `board` and only alone in its list (`checkGatedActions`, `proposals.ts`), because configuration
   services read their own tables from the database, not the plan. Its list item is built in `proposal-config-text.ts`
-  from the rows (a replaced rulebook document as the changed lines, `line-diff.ts`). A new gated tool goes in
+  from the rows (a replaced rulebook document as the changed lines, `line-diff.ts`; a stage or status with its new
+  order, `proposal-positioned-text.ts`). A new gated tool goes in
   `CONFIG_ACTIONS`, through `configWrite`, with an item and coverage variants. `update_settings` is not gated.
 - **People and person status** (decisions 0022, 0023, 0040): every `contacts` row has a `person_status` (a
   `person_statuses` key: Lead, Contact, Partner and any the owner adds) and a `sub_status` (a `person_substatuses` key

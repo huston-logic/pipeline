@@ -15,7 +15,6 @@ export {
   WHEN_FORMATS,
 } from "../services/input-schemas.ts";
 
-export const FIELD_ENTITIES = ["contact", "deal", "project"] as const;
-export const FIELD_TYPES = ["text", "number", "date", "choice"] as const;
+export { FIELD_ENTITIES } from "../db/db.ts";
 
 export { RULE_TYPES, ruleRef, ruleSettings } from "../services/record-inputs.ts";
