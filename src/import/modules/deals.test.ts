@@ -197,6 +197,17 @@ test("deals: a name shared by two people on file is not guessed", async () => {
   assert.deepEqual(planned.skipped, [{ line: 2, reason: "more than one person on file has this name and account (contact ct_twin1, ct_twin2)" }]);
 });
 
+test("deals: the export's source and attribution columns are recognised and dropped, never filled into a field keyed source", async () => {
+  const db = await withPeople();
+  db.exec(`INSERT INTO field_defs (id, entity, key, label, type) VALUES ('fd_source', 'deal', 'source', 'Source', 'text')`);
+  const csv = ["id,title,contact_id,source,attribution", `dl_new1,Sign,ct_pat,google / cpc,"{""first"":{""utm_source"":""google""}}"`].join("\r\n");
+  const fieldDefs = await listFieldDefs(db, { includeArchived: true });
+  const mapped = mapCsv(dealsModule, csv, fieldDefs);
+  assert.deepEqual(mapped.skippedColumns, ["source", "attribution"], "dropped like the other bookkeeping columns, not matched to the Source field");
+  const { plan: planned } = await plan(db, csv);
+  assert.deepEqual(planned.create.map((row) => [row.id, row.fields]), [["dl_new1", {}]]);
+});
+
 test("deals: the export's fields column fills live deal fields (a field column wins), a merge only empty ones; archived rows never come in", async () => {
   const db = await withPeople();
   db.exec(`INSERT INTO field_defs (id, entity, key, label, type) VALUES ('fd_budget', 'deal', 'budget', 'Budget', 'text'), ('fd_hours', 'deal', 'hours', 'Hours', 'number')`);

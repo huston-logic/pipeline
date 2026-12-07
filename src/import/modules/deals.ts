@@ -49,7 +49,7 @@ const DEAL_COLUMNS: readonly ColumnDef[] = [
 ];
 
 /** The board export's deals columns that are bookkeeping: recognised and never imported. */
-const DEAL_IGNORED = ["stage_entered_at", "last_activity_at", "untrusted_fields", "version", "created_at", "updated_at"];
+const DEAL_IGNORED = ["stage_entered_at", "last_activity_at", "untrusted_fields", "version", "created_at", "updated_at", "source", "attribution"];
 
 /** What a deals plan reads: every contact and stage, the deals the file's ids name, and the owner's timezone. */
 export interface DealsCtx {
