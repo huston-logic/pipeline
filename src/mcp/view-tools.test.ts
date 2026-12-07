@@ -45,12 +45,12 @@ test("update_view and archive_view are one audited change each; undo brings an a
   assert.equal(updated.headline.replace(CHANGE_LINE, ""), "Updated view Big jobs: filters to stage Proposal sent; layout to table; columns to deal, value, days_in_stage ");
   const archived = await ok(c, "archive_view", { view: viewId });
   assert.match(archived.headline, /^Archived view Big jobs \(change chg_/);
-  assert.deepEqual(viewsOf((await ok(c, "list_views", { module: "deals" })).data).map((view) => view.name), ["Board", "List"]);
+  assert.deepEqual(viewsOf((await ok(c, "list_views", { module: "deals" })).data).map((view) => view.name), ["Board", "List", "By source"]);
   const all = viewsOf((await ok(c, "list_views", { module: "deals", includeArchived: true })).data);
-  assert.deepEqual(all.map((view) => [view.name, view.archived]), [["Board", false], ["List", false], ["Big jobs", true]]);
+  assert.deepEqual(all.map((view) => [view.name, view.archived]), [["Board", false], ["List", false], ["By source", false], ["Big jobs", true]]);
 
   await ok(c, "undo_change", { changeId: (archived.data as { changeId: string }).changeId });
-  assert.deepEqual(viewsOf((await ok(c, "list_views", { module: "deals" })).data).map((view) => view.name), ["Board", "List", "Big jobs"]);
+  assert.deepEqual(viewsOf((await ok(c, "list_views", { module: "deals" })).data).map((view) => view.name), ["Board", "List", "By source", "Big jobs"]);
 });
 
 test("the view tools refuse in plain English: wrong module filters, unknown filter keys, bad sorts and unknown views", async () => {

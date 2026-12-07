@@ -17,8 +17,10 @@ const LABELS: Record<ViewModule, string> = { people: "Show people as", deals: "S
 
 /** The view switch of one module: a labelled list of links, the shown one marked aria-current="page". */
 export async function viewSwitch(db: Db, module: ViewModule, current: SwitchCurrent): Promise<Html> {
+  // By source (decision 0073) is offered only once a live deal has its own source.
+  const sourced = module === "deals" && (await db.prepare("SELECT EXISTS (SELECT 1 FROM deals WHERE archived = 0 AND source IS NOT NULL) AS found").first<{ found: number }>())?.found === 1;
   const entries = [
-    ...BUILT_IN_VIEWS[module].map((view) => ({ kind: "built_in" as const, id: view.key, name: view.name, path: view.path })),
+    ...BUILT_IN_VIEWS[module].filter((view) => view.key !== "source" || sourced).map((view) => ({ kind: "built_in" as const, id: view.key, name: view.name, path: view.path })),
     ...(await switchItems(db, module)),
   ];
   const items = entries.map((entry) => {

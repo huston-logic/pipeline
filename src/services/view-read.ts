@@ -175,6 +175,8 @@ const DEALS_ORDER: Record<DealsSort, (dir: "ASC" | "DESC") => string> = {
   value: (dir) => `d.value IS NULL, d.value ${dir}`,
   next_date: (dir) => `d.next_at IS NULL, d.next_at ${dir}`,
   created: (dir) => `d.created_at ${dir}`,
+  // The shown source, A to Z; deals with none come last either way, then newest first.
+  source: (dir) => `COALESCE(d.source, c.source) IS NULL, COALESCE(d.source, c.source) COLLATE NOCASE ${dir}, d.created_at DESC`,
 };
 
 /**
