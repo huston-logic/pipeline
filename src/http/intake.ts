@@ -89,7 +89,7 @@ export interface Enquiry {
   phone: string | null;
   business: string | null;
   source: string;
-  /** The source as posted, null when none was: only a posted one goes on the deal (run 17). */
+  /** The source as posted, null when none was; it goes on the deal only with an attribution or a kind (run 17). */
   postedSource: string | null;
   /** The cleaned ad attribution, null when none was sent or nothing usable was left. */
   attribution: IntakeAttribution | null;
@@ -142,7 +142,7 @@ function readValueNumber(value: number, bad: Reject): number {
   if (!Number.isFinite(value) || value < 0 || value > MAX_VALUE) throw bad;
   // A sum like 0.1 + 0.2 is off by float noise only; anything further from a whole cent is more than 2 decimals.
   const rounded = Math.round(value * 100) / 100;
-  if (Math.abs(value - rounded) >= 1e-9 * Math.max(1, Math.abs(value))) throw bad;
+  if (Math.abs(value - rounded) >= 1e-6) throw bad;
   return rounded + 0; // + 0 turns -0 into 0
 }
 
@@ -185,7 +185,7 @@ export function validateEnquiry(fields: Fields): Enquiry {
   }
   const business = line(fields, "business", 120, false);
   // The source is shown beside the owner's own words, so bidi and zero-width characters go too.
-  const postedSource = line({ ...fields, source: text(fields, "source")?.replace(INVISIBLE, "") }, "source", 60, false);
+  const postedSource = line({ ...fields, source: text(fields, "source")?.replace(/[\r\n\t]/g, " ").replace(INVISIBLE, "") }, "source", 60, false);
   const source = postedSource ?? DEFAULT_SOURCE;
   const rawMessage = text(fields, "message") ?? "";
   const message = rawMessage.replace(/\r\n?/g, "\n").replace(CONTROL, "").trim();
@@ -198,15 +198,19 @@ export function validateEnquiry(fields: Fields): Enquiry {
   return { name, email, phone, business, source, postedSource, attribution, message, key: readKey(fields), kind, value, details };
 }
 
+const kindData = (enquiry: Enquiry): string | null => (enquiry.kind === null ? null : JSON.stringify({ kind: enquiry.kind }));
+
 /** What the activity stores: the message, then the details after one blank line. */
 const storedText = (enquiry: Enquiry): string => (enquiry.details === null ? enquiry.message : `${enquiry.message}\n\n${enquiry.details}`);
 
-async function isRepeat(env: Env, contactId: string, message: string, now: Date): Promise<boolean> {
+async function isRepeat(env: Env, contactId: string, enquiry: Enquiry, now: Date): Promise<boolean> {
   const since = new Date(now.getTime() - DEDUPE_WINDOW_MS).toISOString();
+  // The whole record repeats: text, kind and value, so two gift card sales of 50 and 100 stay two records.
   const found = await env.DB.prepare(
-    "SELECT id FROM activities WHERE contact_id = ? AND type = 'form' AND untrusted_text = ? AND created_at >= ? LIMIT 1",
+    `SELECT a.id FROM activities a JOIN deals d ON d.id = a.deal_id
+     WHERE a.contact_id = ? AND a.type = 'form' AND a.untrusted_text = ? AND a.data IS ? AND d.value IS ? AND a.created_at >= ? LIMIT 1`,
   )
-    .bind(contactId, message, since)
+    .bind(contactId, storedText(enquiry), kindData(enquiry), enquiry.value, since)
     .first<{ id: string }>();
   return found !== null;
 }
@@ -226,7 +230,7 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
     return "repeat";
   }
   const existing = await findContactByEmail(db, enquiry.email);
-  if (hash === null && existing && (await isRepeat(env, existing.id, storedText(enquiry), now))) return "repeat";
+  if (hash === null && existing && (await isRepeat(env, existing.id, enquiry, now))) return "repeat";
 
   const stamp = now.toISOString();
   const changes: RowChange[] = [];
@@ -256,6 +260,9 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
 
   // A trusted existing name is the owner's word; anything built from the submitted name came from outside.
   const nameIsOutside = existing === null || !isTrusted(existing, "name");
+  // A source alone is what older senders post and writes what it always did; with an attribution or a kind it is the
+  // deal's own (run 17).
+  const dealSource = enquiry.attribution !== null || enquiry.kind !== null ? enquiry.postedSource : null;
   const words = KINDS[enquiry.kind ?? "inquiry"];
   const deal: DealRow = {
     id: newId("dl"),
@@ -271,10 +278,10 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
     last_activity_at: stamp,
     untrusted_fields: JSON.stringify([
       ...(nameIsOutside ? ["title"] : []),
-      ...(enquiry.postedSource === null ? [] : ["source"]),
+      ...(dealSource === null ? [] : ["source"]),
       ...(enquiry.attribution === null ? [] : ["attribution"]),
     ]),
-    source: enquiry.postedSource,
+    source: dealSource,
     attribution: enquiry.attribution === null ? null : JSON.stringify(enquiry.attribution),
     archived: 0,
     version: 1,
@@ -289,7 +296,7 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
     type: "form",
     summary: words.summary,
     untrusted_text: storedText(enquiry),
-    data: enquiry.kind === null ? null : JSON.stringify({ kind: enquiry.kind }),
+    data: kindData(enquiry),
     occurred_at: stamp,
     actor: "system",
     version: 1,

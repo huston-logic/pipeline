@@ -154,8 +154,10 @@ A second example, with a payment key, a kind, a value and details:
 curl -X POST https://pipeline.example.com/intake \
   -H "Content-Type: application/json" \
   -H "X-Intake-Secret: not-a-real-secret" \
-  -d '{"name": "Pat Example", "email": "pat@example.com", "message": "Gift card for my sister.", "key": "pi_example_123", "kind": "gift_card_sale", "value": 50, "details": "Code: TEST-0000"}'
+  -d '{"name": "Pat Example", "email": "pat@example.com", "message": "Gift card for my sister.", "key": "pi_example_123", "kind": "gift_card_sale", "value": 50, "details": "Recipient: Sam, amount 50"}'
 ```
+
+`details` must never carry codes, card data or passwords: it is shown to the AI app as outside text and exported.
 
 ## Security headers
 

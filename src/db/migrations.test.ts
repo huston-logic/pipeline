@@ -1138,6 +1138,8 @@ test("0032 adds a deal's source and attribution as empty columns and keeps every
     before.deals,
   );
   db.exec(`UPDATE deals SET source = 'google / cpc', attribution = '{"first":{}}' WHERE id = 'dl_a'`);
+  const written = await db.prepare("SELECT source, attribution FROM deals WHERE id = 'dl_a'").first<{ source: string; attribution: string }>();
+  assert.deepEqual({ ...written }, { source: "google / cpc", attribution: '{"first":{}}' });
 });
 
 test("0026 adds the title line to an unchanged capture document and keeps an edited one, the defaults say the same", async () => {

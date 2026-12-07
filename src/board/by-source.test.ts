@@ -130,3 +130,12 @@ test("list_views lists By source only while a live deal has its own source", asy
   db.exec(`UPDATE deals SET source = 'google / cpc' WHERE id = '${id}'`);
   assert.deepEqual(await names(), ["Board", "List", "By source"]);
 });
+
+test("in Cards layout the By source page shows each card's source, labelled as outside text; the plain list does not", async () => {
+  const db = await seededDb();
+  const { id } = (await openIds(db)).results[0] ?? { id: "" };
+  db.exec(`UPDATE deals SET source = 'google / cpc', untrusted_fields = '["source"]' WHERE id = '${id}'`);
+  const cards = mainOf((await get(db, "/pipeline?view=source&layout=cards")).body);
+  assert.match(cards, /<dt>Source<\/dt><dd><span class="outside">From outside<\/span> <span class="outside-value">google \/ cpc<\/span><\/dd>/);
+  assert.doesNotMatch(mainOf((await get(db, "/pipeline?view=list&layout=cards")).body), /<dt>Source<\/dt>/);
+});

@@ -1,5 +1,12 @@
 # 0073: Website records, and the By source view
 
+Decided 2026-12-07 (run 17, autonomous; FR-19 lives in the owner's "09 Feature Requests" doc and SPEC.md's /intake line).
+
+- The deal value is a checked number kept as a plain field, not in `untrusted_fields` (owner to confirm).
+- Without a key the repeat rule compares message, details, kind and value.
+- `deal.source` is set only when the post also carries a usable attribution or a kind; a source alone writes what it always did.
+- "By source" stays a reserved view name in every copy, even while the view is hidden.
+
 ## Context
 
 Run 17 lets the owner's website send more than a contact-form inquiry to `/intake`: quote requests, gift card sales

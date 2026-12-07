@@ -84,7 +84,7 @@ Scheduled work
 HTTP routes
 
 * `/mcp`: the MCP endpoint. OAuth is required in production.
-* `/intake`: POST from a website contact form. An email that matches an unqualified lead qualifies that person in the same change.
+* `/intake`: POST from a website contact form. An email that matches an unqualified lead qualifies that person in the same change. It also takes website records (inquiry, quote, gift card sale, booking) with a value, details, the ad source and attribution as outside text, and an optional payment key that makes one record per key (decisions 0072, 0073).
    * Shared-secret header, compared in constant time.
    * Creates the contact, or matches an existing one by email.
    * Creates a deal in the first open stage and a `form` activity holding the untrusted text.

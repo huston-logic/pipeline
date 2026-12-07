@@ -80,8 +80,8 @@ test("success is 201 {ok:true} with no ids; writes are system/intake and use saf
   assert.equal(deal?.title, "Pat Example inquiry");
   assert.equal(deal?.stage_key, "new_inquiry");
   assert.equal(deal?.status, "open");
-  assert.equal(deal?.source, "contact page", "a posted source is kept on the deal too (run 17)");
-  assert.deepEqual(JSON.parse(deal?.untrusted_fields ?? "[]"), ["title", "source"]);
+  assert.equal(deal?.source, null, "a source alone writes what it wrote before run 17");
+  assert.deepEqual(JSON.parse(deal?.untrusted_fields ?? "[]"), ["title"]);
   assert.equal(deal?.last_activity_at, NOW.toISOString());
 
   const activity = await one<{ type: string; summary: string; untrusted_text: string; actor: string; deal_id: string }>(
@@ -544,7 +544,38 @@ test("an existing contact is never changed by a posted source", async () => {
   assert.equal((await post(env, { ...goodBody, source: "google / cpc" })).status, 201);
   assert.deepEqual(await one<ContactRow>(db, "SELECT * FROM contacts WHERE id = ?", person.contactId), before);
   const added = await one<DealRow>(db, "SELECT * FROM deals WHERE id <> ?", person.dealId);
-  assert.equal(added?.source, "google / cpc");
+  assert.equal(added?.source, null, "a source alone does not reach the deal");
+});
+
+test("a source sets the deal's source only with a usable attribution or a kind", async () => {
+  const withKind = await setup();
+  assert.equal((await post(withKind.env, { ...goodBody, source: "google / cpc", kind: "quote" })).status, 201);
+  const kindDeal = await one<DealRow>(withKind.db, "SELECT * FROM deals");
+  assert.equal(kindDeal?.source, "google / cpc");
+  assert.deepEqual(JSON.parse(kindDeal?.untrusted_fields ?? "[]"), ["title", "source"]);
+  const withAttribution = await setup();
+  assert.equal((await post(withAttribution.env, { ...goodBody, source: "google / cpc", attribution: attributionBody })).status, 201);
+  assert.equal((await one<DealRow>(withAttribution.db, "SELECT * FROM deals"))?.source, "google / cpc");
+  const unusable = await setup();
+  assert.equal((await post(unusable.env, { ...goodBody, source: "google / cpc", attribution: { first: { junk: "x" } } })).status, 201);
+  assert.equal((await one<DealRow>(unusable.db, "SELECT * FROM deals"))?.source, null, "an attribution with nothing usable does not count");
+});
+
+test("a source's line breaks and tabs become spaces before invisible characters go", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, { ...goodBody, source: "a\nb\tc​d" })).status, 201);
+  assert.equal((await one<ContactRow>(db, "SELECT * FROM contacts"))?.source, "a b cd");
+});
+
+test("without a key the repeat also needs the same kind and value", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, { ...goodBody, kind: "gift_card_sale", value: 50 })).status, 201);
+  assert.equal((await post(env, { ...goodBody, kind: "gift_card_sale", value: 50 })).status, 200);
+  assert.equal((await post(env, { ...goodBody, kind: "gift_card_sale", value: 100 })).status, 201, "another value is another sale");
+  assert.equal((await post(env, { ...goodBody, kind: "quote" })).status, 201);
+  assert.equal((await post(env, { ...goodBody, kind: "booking" })).status, 201, "another kind is another record");
+  assert.equal((await post(env, { ...goodBody, kind: "booking" })).status, 200);
+  assert.equal((await counts(db)).deals, 4);
 });
 
 test("a broken attribution never fails the post", async () => {
@@ -699,8 +730,9 @@ test("a JSON number off by float noise is rounded to the cent; one really furthe
   const rows = await db.prepare("SELECT contact_id, value FROM deals").all<{ value: number }>();
   assert.deepEqual(rows.results.map((r) => r.value).sort((a, b) => a - b), [0, 0.3, 19.99]);
   assert.ok(rows.results.every((r) => !Object.is(r.value, -0)));
-  assert.equal((await send("d@example.com", "1e-7")).status, 400);
+  assert.equal((await send("d@example.com", "1e-5")).status, 400);
   assert.equal((await send("d@example.com", "12.345")).status, 400);
+  assert.equal((await send("d@example.com", "12345678.123")).status, 400);
 });
 
 test("the same key with another kind and value is a repeat: one deal, the first", async () => {

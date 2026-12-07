@@ -42,6 +42,8 @@ export interface ListOptions {
   name: string;
   /** "2 people, by name, A to Z." as a sentence for the caption. */
   summary: string;
+  /** Deal cards name their source (the By source page only). */
+  showSource?: boolean;
 }
 
 const ENTITY: Record<ViewModule, FieldDefRow["entity"]> = { people: "contact", deals: "deal", projects: "project" };
@@ -205,7 +207,7 @@ export function projectsList(items: readonly ProjectItem[], options: ListOptions
 
 /** The deals of a view, as cards or as a table. */
 export function dealsList(items: readonly DealViewItem[], options: ListOptions): Html {
-  if (options.layout === "cards") return html`<ul class="cards">${items.map(dealCard)}</ul>`;
+  if (options.layout === "cards") return html`<ul class="cards">${items.map((deal) => dealCard(deal, options.showSource))}</ul>`;
   return dataTable({
     label: label(options),
     caption: caption(options),

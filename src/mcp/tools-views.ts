@@ -19,7 +19,7 @@ const filters = z
     personStatus: statusRef("People views: only people with this person status, by key or label (see list_person_statuses).").optional(),
     subStatus: subStatusRef("People views, with personStatus: only people with this sub-status of it, by key or label.").optional(),
     stage: filterText("Deals views: only deals in this stage, open or closed, by key or label (see list_stages). Without it a deals view shows open deals.").optional(),
-    source: filterText("Only people (or, for deals, the deal's person) with this source, ignoring case.").optional(),
+    source: filterText("Only people with this source, ignoring case. For deals it matches the deal's own source, else its person's.").optional(),
     q: filterText("Search text: the name, email, phone or account contains it (for deals, the deal's title too).").optional(),
     status: filterText(
       "Projects views: only projects in this status, by key or label (see list_projects), or open or closed for every " +

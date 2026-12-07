@@ -208,6 +208,34 @@ Changes to scope, product or a decision since run 3, one line each:
 - 2026-11-25, run 9, "Projects": core, data and the AI app (#82); the board pages (#83); exports, acceptance 35 to 38 and the final-review fixes.
 - 2026-11-25, run 10, "Projects, finished": projects shaped by the owner (#87); sub-tasks (#88); AI task plans (#89); project templates (#90); approve on the board and the closing docs (#91).
 
+## Run 15, task status, the cleanup list, the port, cloud runs (2026-12-03 to 04)
+
+Plan: `docs/superpowers/plans/2026-12-03-run15-task-status-cleanup-cloud.md`. Decisions 0067 to 0070. Migration 0030. No new dependency.
+
+| PR | What | Work window (PST) | Commits | Checks | CI |
+|---|---|---|---|---|---|
+| PR A #105 | task status (migration 0030), board form, `update_task`, full text in proposals (C6), C5 | 22:56 to 23:41 (opened), merged 23:54 | 11 | check:fast per commit; full check before push; in-place browser tests 30 of 30; 5 code, 1 security, 1 accessibility review | 13 min; all green first time (CI's a11y ran the full suite) |
+| PR C #106 | preview port 4831, docs/CLOUD-RUNS.md, decisions 0069 and 0070 | 23:42 to 23:53 (opened), merged 00:18 | 5 | check:fast per commit; full check before each push; 1 code review, 1 security review of the owner batch | 25 min: CI ran twice (main merged in after #105 changed the decisions index); all green |
+| PR B #107 | archive and bring back deals (C7), closing docs | 23:55 to 00:25 (opened) | 7 | check:fast per commit; full check before push; full local a11y on port 4831 (one test fixed, then green); 2 code, 1 security, 1 accessibility review, the final whole-run review | see the PR |
+
+Judgment calls (one line each; cost to change in brackets):
+- `done_at` now means "closed": Completed and Archived both set it, so no open-task read changed. (medium: a column of its own)
+- Statuses are a fixed list in code, not a table. (small: a table like project statuses)
+- The AI's `update_task`, `archive_deal` and `unarchive_deal` are proposal-only: no tool of their own, never small. (small)
+- The blocked reason is the owner's text; imports never read it; no summary quotes it. (small)
+- Archived tasks leave the project tree; a sub-task can't be reopened under an archived parent. (small: an Archived section)
+- C6 moved into PR A after A3's security review: approving AI text makes it the owner's, so it must show whole. (none)
+- A list's stored text is capped at about 90 KB, as its actions already were. (small)
+- Archived deals are ordered by last change (no archived-at column). (small: a column)
+- `npm run preview` itself moved to 4831, so Lighthouse moved too. (small)
+- The cloud batch allows only listed `gh api` writes and blocks comments; a merge queued by the workflow token starts no push-to-main runs. (your call, Needs Grant 0)
+- Implementation by Sonnet subagents, reviews by Sonnet and Opus, the hooks, workflow and docs by Opus. (none)
+
+Queued at the end of run 15:
+- `live.js` is at 3,007 of 3,072 bytes gzipped; `panel.js` and `clock.js` have room.
+- A half-typed check-back date, an unsaved stage or status choice and an open task row's fields are lost when another action swaps their part.
+- From run 13, still open: the Add task line hides its Due hint from sighted users; the phone's stage links on Today take two rows.
+
 ## Run 14, in-place actions for leads, deals and projects (2026-11-30 to 12-01)
 
 Moved from docs/STATUS.md on 2026-12-04. Plan: `docs/superpowers/plans/2026-11-30-run14-in-place-records.md`. Decisions 0064 (Archive deal), 0065 and 0066 (undo chains). No migration, no new dependency, no new words. Before and after screenshots: docs/audits/2026-11-30-run14-in-place.md.

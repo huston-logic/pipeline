@@ -164,6 +164,7 @@ ${dealsList(list.items, {
   query,
   sort,
   columns: bySource ? [...SOURCE_COLUMNS] : [...DEFAULT_COLUMNS.deals],
+  showSource: bySource,
   fields: labels.fields,
   tz,
   name,
