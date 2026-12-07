@@ -112,7 +112,7 @@ function readKey(fields: Fields): string | null {
 
 /**
  * SHA-256 hex of the key bound to the email (any case): only this is stored, never the key. A site that reuses a key
- * for a different visitor still makes a record. Unsalted by choice: payment ids are high-entropy (decision 0071).
+ * for a different visitor still makes a record. Unsalted by choice: payment ids are high-entropy (decision 0072).
  */
 export async function keyHash(key: string, email: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${key}\n${email.toLowerCase()}`));

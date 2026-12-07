@@ -36,6 +36,8 @@ import {
   type ActionResult,
   bindAction,
   checkActions,
+  type ConfigActionName,
+  isConfigAction,
   isRuleAction,
   type RecordAction,
   recordActionSchema,
@@ -126,18 +128,29 @@ export function checkListShows(unshown: readonly string[]): void {
   }
 }
 
+/** What each configuration action changes, for the "goes in a list of its own" refusal. */
+const CONFIG_NOUNS: Record<ConfigActionName, string> = { update_rulebook: "the rulebook" };
+
 /**
- * Rule actions (decision 0061) are only for the board-only setting: while the owner approves in chat the rule tools write
- * at once as they always did, and a list holds none. Each reads its rule on its own, so a list holds at most
- * RULE_ACTIONS_MAX of them.
+ * Rule and configuration actions (decisions 0061, 0071) are only for the board-only setting: while the owner approves
+ * in chat their tools write at once as they always did, and a list holds none. Each rule reads its rule on its own, so a
+ * list holds at most RULE_ACTIONS_MAX of them. A configuration change goes in a list of its own.
  */
-async function checkRuleActions(ctx: Ctx, actions: readonly RecordAction[]): Promise<void> {
+export async function checkGatedActions(ctx: Ctx, actions: readonly RecordAction[]): Promise<void> {
   const rules = actions.filter(isRuleAction).length;
-  if (rules === 0) return;
-  if ((await settingsRow(ctx)).ai_approval !== "board") {
+  const config = actions.flatMap((action) => (isConfigAction(action) ? [action.action] : []))[0];
+  if (rules === 0 && config === undefined) return;
+  const board = (await settingsRow(ctx)).ai_approval === "board";
+  if (rules > 0 && !board) {
     throw new UserError("Rules are changed with add_rule, update_rule, pause_rule and resume_rule, not in a list, unless the owner approves AI changes on the board only.");
   }
   if (rules > RULE_ACTIONS_MAX) throw new UserError(`A proposal holds at most ${RULE_ACTIONS_MAX} rule changes; this one has ${rules}. Split it into two lists.`);
+  if (config === undefined) return;
+  if (!board) throw new UserError(`${config} writes at once while the owner approves in chat; it goes in a list only while they approve on the board only.`);
+  if (actions.length > 1) {
+    const noun = CONFIG_NOUNS[config];
+    throw new UserError(`A change to ${noun} goes in a list of its own. Send it alone, then the other changes as their own list.`);
+  }
 }
 
 function checkPlannedTasks(planned: number): void {
@@ -169,7 +182,7 @@ export async function proposeChanges(caller: Ctx, input: { actions: RecordAction
     throw new UserError(`A proposal holds at most ${PROPOSAL_MAX_ACTIONS} actions; this one has ${count}. Split it into smaller lists.`);
   }
   const checked = checkActions(input.actions);
-  await checkRuleActions(ctx, checked);
+  await checkGatedActions(ctx, checked);
   const planned = checked.reduce((sum, action) => sum + ("tasks" in action && action.tasks !== undefined ? action.tasks.length : 0), 0);
   checkPlannedTasks(planned);
   const old = input.replaces === undefined ? null : await replaceable(db, input.replaces.trim(), now);

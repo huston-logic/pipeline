@@ -396,3 +396,10 @@ the board the AI app can no longer apply or undo.
 - Asserts: a logged call is a proposal with a board link and writes nothing. The unit tests (`src/mcp/approval.test.ts`)
   also turn on Apply small changes first and show it makes no difference; in chat it still applies at once.
 - Test: `50. "Log that I called Pat." (approval on the board only)`
+
+## 51. Make the voice document warmer, with approval on the board only.
+- Tools: `update_rulebook`, `get_rulebook`, `apply_changes`.
+- Asserts: `update_rulebook` answers a proposal with a board link and the lines that change (`Rulebook "voice"`, `adds: ...`);
+  `get_rulebook` still returns the old text; the AI app's `apply_changes` is refused with a link to `/pending`. In chat the
+  same tool writes at once. The unit tests (`src/mcp/approval-config.test.ts`) cover the owner's Approve, Undo and a changed document.
+- Test: `51. "Make the voice document warmer." (approval on the board only)`

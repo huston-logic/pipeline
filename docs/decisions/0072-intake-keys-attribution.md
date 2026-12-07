@@ -1,4 +1,4 @@
-# 0071: /intake keys, and the ad source and attribution as outside text
+# 0072: /intake keys, and the ad source and attribution as outside text
 
 Decided 2026-12-07 (run 17, autonomous; the website's server now sends a payment key, a source and an attribution).
 

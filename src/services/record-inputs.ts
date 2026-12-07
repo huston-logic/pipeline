@@ -378,5 +378,10 @@ export const updateRuleInput = z.strictObject({
   description: shortText("A new plain-English description.").optional(),
 });
 
+export const updateRulebookInput = z.strictObject({
+  name: z.string().min(1).max(40).describe("The document's name: letters, numbers, \"-\" and \"_\"."),
+  markdown: z.string().min(1).max(20_000).describe("The document's whole text, in markdown."),
+});
+
 export const pauseRuleInput = z.strictObject({ rule: ruleRef() });
 export const resumeRuleInput = z.strictObject({ rule: ruleRef() });
