@@ -18,6 +18,7 @@ import {
   pauseRuleInput,
   resumeRuleInput,
   updateRuleInput,
+  updateRulebookInput,
   saveProjectAsTemplateInput,
   updateTemplateInput,
   logActivityInput,
@@ -51,6 +52,7 @@ import { addLead, qualifyLead, returnToLead } from "./leads.ts";
 import { type Match, MATCH_MAX, matchAll } from "./name-match.ts";
 import { readerOf, type Reader } from "./memo.ts";
 import { addProject, updateProject } from "./projects.ts";
+import { updateRulebook } from "./rulebook.ts";
 import { addRule, pauseRule, resumeRule, updateRule } from "./rules.ts";
 import { requireProjects } from "./settings.ts";
 import { saveProjectAsTemplate } from "./save-template.ts";
@@ -103,15 +105,27 @@ export const RULE_ACTIONS = ["add_rule", "update_rule", "pause_rule", "resume_ru
 
 export type RuleActionName = (typeof RULE_ACTIONS)[number];
 
-export const PROPOSAL_ACTIONS = [...RECORD_ACTIONS, ...RULE_ACTIONS] as const;
+/**
+ * Configuration the AI changes only when the owner asks (rule 5). While approval is in chat these tools write at once
+ * and propose_changes refuses them; while the owner approves on the board only, each waits there as a one-action list
+ * (decision 0071).
+ */
+export const CONFIG_ACTIONS = ["update_rulebook"] as const;
 
-export type ProposalActionName = RecordActionName | RuleActionName;
+export type ConfigActionName = (typeof CONFIG_ACTIONS)[number];
+
+export const PROPOSAL_ACTIONS = [...RECORD_ACTIONS, ...RULE_ACTIONS, ...CONFIG_ACTIONS] as const;
+
+export type ProposalActionName = RecordActionName | RuleActionName | ConfigActionName;
 
 /** The most rule actions one list holds: each reads its rule on its own, and a list stays within the D1 call budget. */
 export const RULE_ACTIONS_MAX = 10;
 
 export const isRuleAction = (action: { action: string }): action is { action: RuleActionName } =>
   (RULE_ACTIONS as readonly string[]).includes(action.action);
+
+export const isConfigAction = (action: { action: string }): action is { action: ConfigActionName } =>
+  (CONFIG_ACTIONS as readonly string[]).includes(action.action);
 
 const named = <A extends ProposalActionName>(action: A) =>
   z.literal(action).describe(`The record tool this action is: ${action}, with that tool's inputs.`);
@@ -147,6 +161,7 @@ const ACTION_SCHEMAS = {
   update_rule: updateRuleInput.extend({ action: named("update_rule") }),
   pause_rule: pauseRuleInput.extend({ action: named("pause_rule") }),
   resume_rule: resumeRuleInput.extend({ action: named("resume_rule") }),
+  update_rulebook: updateRulebookInput.extend({ action: named("update_rulebook") }),
 } as const satisfies Record<ProposalActionName, z.ZodObject>;
 
 /** One action: a record tool's input plus `action`, the tool's name (a discriminated union on it). */
@@ -180,6 +195,7 @@ export const recordActionSchema = z.discriminatedUnion("action", [
   ACTION_SCHEMAS.update_rule,
   ACTION_SCHEMAS.pause_rule,
   ACTION_SCHEMAS.resume_rule,
+  ACTION_SCHEMAS.update_rulebook,
 ]);
 
 export type RecordAction = z.output<typeof recordActionSchema>;
@@ -250,6 +266,7 @@ const REF_FIELDS: Record<ProposalActionName, RefSpec[]> = {
   update_rule: [],
   pause_rule: [],
   resume_rule: [],
+  update_rulebook: [],
 };
 
 /** What an action adds (or, for qualify_lead's person, names) that a later "@n" could point at. */
@@ -532,6 +549,8 @@ export async function runAction(ctx: Ctx, action: ResolvedAction, _deps: { extra
       return pauseRule(ctx, action.rule);
     case "resume_rule":
       return resumeRule(ctx, action.rule);
+    case "update_rulebook":
+      return updateRulebook(ctx, action.name, action.markdown);
   }
 }
 

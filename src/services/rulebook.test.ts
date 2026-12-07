@@ -36,6 +36,14 @@ test("updateRulebook replaces one document, bumps its version and logs one audit
   assert.equal(audit?.target_id, "voice");
 });
 
+test("every kind of line break is stored as \\n, so a change of break kind alone is nothing to change", async () => {
+  const db = await openTestDb();
+  await updateRulebook(ctxFor(db), "pricing", "One\r\nTwo\rThree Four");
+  const [row] = await getRulebook(db, "pricing");
+  assert.equal(row?.markdown, "One\nTwo\nThree\nFour");
+  assert.match(await refusal(updateRulebook(ctxFor(db, "update_rulebook", LATER), "pricing", "One\r\nTwo\nThree\nFour")), /Nothing to change/);
+});
+
 test("a new name creates a document; the name is normalized to lower case", async () => {
   const db = await openTestDb();
   const result = await updateRulebook(ctxFor(db), " Pricing-Notes ", "Quote from the price sheet only.");
