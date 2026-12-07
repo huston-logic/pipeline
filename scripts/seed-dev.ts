@@ -289,8 +289,8 @@ export function devSeed(now: Date, tz: string): DevSeed {
   const dealSpecs: DealSpec[] = [
     { n: 1, contact: 1, title: "Structural review for warehouse mezzanine", stage: "call_booked", value: 8500, created: day(-9, "09:00"), extra: { next_step: "Site walk and discovery call", next_at: day(2, "14:00"), fields: '{"project_type":"Industrial"}', version: 3, updated_at: day(-2, "10:15") } },
     { n: 2, contact: 2, title: "Jamie Lindqvist inquiry", stage: "new_inquiry", value: null, created: day(-1, "06:40"), extra: { untrusted_fields: '["title"]' } },
-    { n: 3, contact: 3, title: "Balcony condition assessment, 24 units", stage: "replied", value: 12000, created: day(-7, "14:20"), extra: { fields: '{"project_type":"Residential"}' } },
-    { n: 4, contact: 4, title: "Foundations for three new fermentation tanks", stage: "call_done", value: 14200, created: day(-6, "10:00"), extra: { next_step: "Send the proposal", next_at: day(1, "12:00"), fields: '{"project_type":"Industrial"}', version: 3 } },
+    { n: 3, contact: 3, title: "Balcony condition assessment, 24 units", stage: "replied", value: 12000, created: day(-7, "14:20"), extra: { fields: '{"project_type":"Residential"}', source: "google / cpc", untrusted_fields: '["source"]' } },
+    { n: 4, contact: 4, title: "Foundations for three new fermentation tanks", stage: "call_done", value: 14200, created: day(-6, "10:00"), extra: { next_step: "Send the proposal", next_at: day(1, "12:00"), fields: '{"project_type":"Industrial"}', version: 3, source: "Facebook or Instagram", untrusted_fields: '["source"]' } },
     { n: 5, contact: 5, title: "Rooftop HVAC support framing", stage: "proposal_sent", value: 6800, created: day(-21, "10:00"), extra: { fields: '{"project_type":"Commercial"}' } },
     { n: 6, contact: 6, title: "Peer review of a timber-frame library design", stage: "new_inquiry", value: null, created: day(-11, "09:00"), extra: { fields: '{"project_type":"Public"}' } },
     { n: 7, contact: 7, title: "Seismic retrofit of storage building B", stage: "won", value: 22000, created: day(-31, "09:00"), extra: { fields: '{"project_type":"Commercial"}' } },

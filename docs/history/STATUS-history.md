@@ -208,6 +208,37 @@ Changes to scope, product or a decision since run 3, one line each:
 - 2026-11-25, run 9, "Projects": core, data and the AI app (#82); the board pages (#83); exports, acceptance 35 to 38 and the final-review fixes.
 - 2026-11-25, run 10, "Projects, finished": projects shaped by the owner (#87); sub-tasks (#88); AI task plans (#89); project templates (#90); approve on the board and the closing docs (#91).
 
+## Run 16, "On the board only" gates configuration (2026-12-07)
+
+Moved from docs/STATUS.md on 2026-12-07. Plan: `docs/superpowers/plans/2026-12-07-run16-gate-config.md`. Decision 0071. No migration, no new dependency, no new cron or secret. Acceptance sentences 51 to 53. Run 17 ran beside it in another session (#109 merged between PR B's push and its merge; PR C was rebased onto it, then checked in full). Each full check ran in the background while the next task went on, and no PR waited on CI before the next started (B was built on A, C on B, each moved onto main after the squash merge).
+
+| PR | What | Work window (PST) | Commits | Checks | CI |
+|---|---|---|---|---|---|
+| PR A #108 | the rulebook: `configWrite`, `CONFIG_ACTIONS`, changed lines (`line-diff.ts`), hidden characters named, decision 0071 | 08:28 to 08:42 (opened), merged 08:57 | 5 | check:fast per commit; full check before push (2,508 unit, 83 e2e); 1 code and 1 security review (both fixed) | 15 min; all green first time |
+| PR B #110 | stages, project statuses, person statuses and sub-statuses, fields, views (order before and after, keys, quoted free text) | 08:42 to 09:08 (opened), merged 09:22 | 5 | check:fast per commit; full check before push (2,547 unit, 84 e2e); 3 code and 1 security review (fixed) | 14 min; all green first time |
+| PR C #111 | work types, client rates, campaign drafts; rule 5, docs, closing | 09:08 to 09:26 (opened), merged 09:50 | 7 | check:fast per commit; full check after rebasing onto main (2,606 unit, 87 e2e) and before the last push; 1 code, 1 security and the whole-run review (fixed) | 24 min from opened to merged |
+
+Judgment calls (one line each; cost to change in brackets):
+- A configuration change goes in a list of its own: these services read their own tables, so a second action would plan on stale rows. (medium: plan-aware reads)
+- `update_settings` is not gated. (your call, 6j)
+- Campaign drafts count as configuration: alone in a list, and under board the answer gives the board link, not a review link (the draft doesn't exist yet). (small)
+- Free text the AI chose is shown whole and quoted; the board's own view pages still shorten filter text. (small)
+- A restored work type says "goes last in the order" instead of an order line (positions are never renumbered). (small)
+- The rulebook and campaign bodies store line breaks as "\n", in chat too, so a change of break kind alone is "Nothing to change". (small)
+- The plan's board-page approve and Undo for the rulebook were proved by unit tests of the owner's `applyChanges` and `undoChange` plus the MCP acceptance test; the Pending page's approve route is shared and tested since run 10. (none)
+- PRs were stacked (B on A, C on B) and moved onto main after each squash merge. (none)
+- Opus planned, coordinated and wrote the docs; Sonnet implemented and reviewed; a Haiku scout read the time and campaign code. (none)
+
+Stop queue then: `update_settings` gating and the new words (6j); the owner batch (Needs Grant 0); Dependabot #103, #104 and five alerts (Needs Grant 2). Nothing reached a real copy.
+
+Queued then:
+- `set_client_rate` finds its person by exact name, as in chat (the list now names them with their id); resolve it like the record actions' names?
+- With projects off, a project field or view refused under board reads "Action 1: ..." instead of the plain message.
+- A new campaign draft's body and a new rulebook document are the last field, unquoted (later lines sit under "| ", so nothing can be forged).
+- The order line ("order A, B -> ...") names stages and statuses unquoted; a label with a comma reads ambiguously there (the label itself is quoted above it).
+- After approval is switched back to chat, a configuration list proposed under board can still be approved on Pending changes (the owner's own yes).
+- From run 15: `live.js` is at 3,007 of 3,072 bytes gzipped; a half-typed check-back date, an unsaved stage or status choice and an open task row's fields are lost when another action swaps their part; from run 13, the Add task line hides its Due hint from sighted users and the phone's stage links on Today take two rows.
+
 ## Run 15, task status, the cleanup list, the port, cloud runs (2026-12-03 to 04)
 
 Moved from docs/STATUS.md on 2026-12-07. Plan: `docs/superpowers/plans/2026-12-03-run15-task-status-cleanup-cloud.md`. Decisions 0067 to 0070. Migration 0030. No new dependency.

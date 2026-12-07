@@ -13,7 +13,7 @@ export type Dir = "asc" | "desc";
 /** Each module's sorts, with the direction each one takes when none is given. */
 export const VIEW_SORTS = {
   people: { name: "asc", business: "asc", last_activity: "desc", next_task: "asc", created: "desc" },
-  deals: { days_in_stage: "desc", value: "desc", next_date: "asc", created: "desc" },
+  deals: { days_in_stage: "desc", value: "desc", next_date: "asc", created: "desc", source: "asc" },
   projects: { target: "asc", name: "asc", newest: "desc", start: "asc" },
 } as const satisfies Record<ViewModule, Record<string, Dir>>;
 
@@ -67,6 +67,7 @@ export const SORT_WORDS: Record<SortKey, Record<Dir, string>> = {
   target: { asc: "soonest target date first", desc: "latest target date first" },
   newest: { desc: "newest first", asc: "oldest first" },
   start: { asc: "earliest start first", desc: "latest start first" },
+  source: { asc: "by source, A to Z", desc: "by source, Z to A" },
 };
 
 /** The built-in columns of each module, with the header each one has. A custom field's column is "fields.<key>". */
@@ -178,6 +179,8 @@ export const BUILT_IN_VIEWS: Record<ViewModule, readonly { key: string; name: st
   deals: [
     { key: "board", name: "Board", path: "/pipeline" },
     { key: "list", name: "List", path: "/pipeline?view=list" },
+    // Drawn only while a live deal has its own source (people-switch.ts), decision 0073.
+    { key: "source", name: "By source", path: "/pipeline?view=source" },
   ],
   projects: [{ key: "open", name: "Open", path: "/projects" }],
 };

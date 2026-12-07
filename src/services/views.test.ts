@@ -114,7 +114,7 @@ test("add_view refuses a missing, long, duplicate or built-in name, an unknown s
   assert.match(await add({ name: "partners", module: "people" }), /^There's already a people view called Partners \(vw_\w+\)\. Pick a different name\.$/);
   assert.equal(await add({ name: "Leads", module: "people" }), "Leads is a built-in view of people. Pick a different name.");
   assert.equal(await add({ name: "list", module: "deals" }), "List is a built-in view of deals. Pick a different name.");
-  assert.equal(await add({ name: "X", module: "deals", sort: "name" }), 'A deals view sorts by days_in_stage, value, next_date and created. "name" isn\'t one of them.');
+  assert.equal(await add({ name: "X", module: "deals", sort: "name" }), 'A deals view sorts by days_in_stage, value, next_date, created and source. "name" isn\'t one of them.');
   assert.equal(await add({ name: "X", module: "people", layout: "grid" as never }), 'A view\'s layout is cards or table (got "grid").');
   assert.equal(await add({ name: "X", module: "people", columns: ["business", "name"] }), "Start the columns with name: it links to each person.");
   assert.match(await add({ name: "X", module: "people", columns: ["name", "colour"] }), /^"colour" isn't a column of a people view\. Use name, business, .* or a contact field's key/);

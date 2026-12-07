@@ -1138,6 +1138,8 @@ test("0032 adds a deal's source and attribution as empty columns and keeps every
     before.deals,
   );
   db.exec(`UPDATE deals SET source = 'google / cpc', attribution = '{"first":{}}' WHERE id = 'dl_a'`);
+  const written = await db.prepare("SELECT source, attribution FROM deals WHERE id = 'dl_a'").first<{ source: string; attribution: string }>();
+  assert.deepEqual({ ...written }, { source: "google / cpc", attribution: '{"first":{}}' });
 });
 
 test("0026 adds the title line to an unchanged capture document and keeps an edited one, the defaults say the same", async () => {
@@ -1210,6 +1212,22 @@ test("0029 indexes the audit log by tool and time: the rows stay and the timer r
     .prepare("EXPLAIN QUERY PLAN SELECT * FROM audit_log WHERE tool IN ('start_timer', 'stop_timer') ORDER BY at DESC LIMIT 1")
     .all<{ detail: string }>();
   assert.match(plan.results.map((row) => row.detail).join("\n"), /audit_log_tool_at/);
+});
+
+test("0033 indexes sourced deals: the rows stay and the switch's check uses the index", async () => {
+  const db = new SqliteD1();
+  await applyMigrations(db, 32);
+  db.exec([FAKE_ROWS.stages, FAKE_ROWS.contacts, FAKE_ROWS.deals].join(";\n"));
+  const before = await count(db, "deals");
+  assert.ok(before > 0);
+
+  assert.deepEqual(await applyMigrations(db, 33), ["0033_deals_sourced_index.sql"]);
+
+  assert.equal(await count(db, "deals"), before);
+  const plan = await db
+    .prepare("EXPLAIN QUERY PLAN SELECT EXISTS (SELECT 1 FROM deals WHERE archived = 0 AND source IS NOT NULL LIMIT 1)")
+    .all<{ detail: string }>();
+  assert.match(plan.results.map((row) => row.detail).join("\n"), /deals_sourced/);
 });
 
 /**

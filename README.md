@@ -111,8 +111,9 @@ upstream package no longer needs it.
 
 ## Connect a website form
 
-`POST /intake` turns a contact-form submission into a lead: a contact (or the one already on file for that email), a
-deal in the first open stage, and a "Form submission" activity holding the message. It is **server to server**: the
+`POST /intake` turns a website record (a contact-form submission, a quote request, a gift card sale or a booking) into
+a deal: a contact (or the one already on file for that email), a deal in the first open stage, and an activity ("Form
+submission" for a plain inquiry) holding the message. It is **server to server**: the
 website's own backend (or a form handler) sends the request. There is no CORS, so a browser on another site can't call
 it. **The secret must never be in browser code**: not in JavaScript, not in a hidden form field, not in a page's source.
 
@@ -126,12 +127,37 @@ curl -X POST https://pipeline.example.com/intake \
   -d '{"name": "Pat Example", "email": "pat@example.com", "phone": "555 010 0100", "business": "Sample Bakery", "message": "Hi, do you take wedding orders?"}'
 ```
 
-`name`, `email` and `message` are required; `phone`, `business` and `source` (default "website form") are optional;
-other fields are ignored. Limits: body 16 KB, `message` 5,000 characters. Answers: `201 {"ok":true}` when a lead was
-added, `200 {"ok":true}` for a repeat (same email and message within 10 minutes), and `{"ok":false,"error":"..."}` with
-400, 401, 405, 413, 415, 429 or 503 otherwise. Show your own error message to the visitor on anything but 2xx. An
-existing contact's details are never overwritten. Thirty requests per minute per IP are allowed. Decision 0012 has the
-reasoning.
+`name`, `email` and `message` are required. `phone`, `business` and `source` are optional. `source` is at most 60
+characters; it defaults to "website form" on a new person and is also kept on the deal as outside text when sent.
+
+Other optional fields:
+
+- `key`: a payment or booking id, 1 to 200 characters of letters, digits and `. _ : ~ -`. The same key with the same
+  email makes one record, even if it is sent twice at once.
+- `kind`: `inquiry`, `quote`, `gift_card_sale` or `booking`. Blank or missing is a plain inquiry. The deal title and
+  the activity say which kind it is.
+- `value`: the deal's value, from 0 to 100,000,000, with at most 2 decimals.
+- `details`: up to 5,000 characters, stored after the message.
+- `attribution`: JSON only, the first and last ad touch as the site template sends them. It is cleaned and kept on the
+  deal as outside text. A broken one is dropped, never refused.
+
+Other fields are ignored. Every record lands as an open deal in the first open stage, never Won. Limits: body 16 KB,
+`message` 5,000 characters. Answers: `201 {"ok":true}` when a record was added, `200 {"ok":true}` for a repeat (the
+same `key`, or with no key the same email and message and details within 10 minutes), and
+`{"ok":false,"error":"..."}` with 400, 401, 405, 413, 415, 429 or 503 otherwise. Show your own error message to the
+visitor on anything but 2xx. An existing contact's details are never overwritten. Thirty requests per minute per IP are
+allowed. Decisions 0012, 0072 and 0073 have the reasoning.
+
+A second example, with a payment key, a kind, a value and details:
+
+```bash
+curl -X POST https://pipeline.example.com/intake \
+  -H "Content-Type: application/json" \
+  -H "X-Intake-Secret: not-a-real-secret" \
+  -d '{"name": "Pat Example", "email": "pat@example.com", "message": "Gift card for my sister.", "key": "pi_example_123", "kind": "gift_card_sale", "value": 50, "details": "Recipient: Sam, amount 50"}'
+```
+
+`details` must never carry codes, card data or passwords: it is shown to the AI app as outside text and exported.
 
 ## Security headers
 
