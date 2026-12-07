@@ -66,6 +66,14 @@ test("a form post becomes a lead that MCP shows with its outside text labelled",
   assert.doesNotMatch(headline, /Mallory|Ignore/);
 });
 
+test("two posts with one key at once make one deal", async () => {
+  const body = { name: "Riley Example", email: "riley@example.com", message: "Paid for the workshop.", key: "pay_e2e_race_1" };
+  const results = await Promise.all([post(body), post({ ...body, message: "Paid again, same payment." })]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 201]);
+  const { deals } = (await ok(client, "list_deals", { stage: "New inquiry" })).data as { deals: { id: string; title: string }[] };
+  assert.equal(deals.filter((d) => d.title === "Riley Example inquiry").length, 1, "one deal for the one payment");
+});
+
 test("a form message with markup shows on the deal page escaped and labelled From outside", async () => {
   const message = "<script>alert(1)</script> Please call me back.";
   assert.equal((await post({ name: "Quinn Example", email: "quinn@example.com", message })).status, 201);

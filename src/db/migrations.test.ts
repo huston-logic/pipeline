@@ -1224,6 +1224,8 @@ const FAKE_ROWS: Record<string, string> = {
     "INSERT INTO push_subscriptions (id, endpoint, p256dh, auth) VALUES ('ps_fake', 'https://push.example.net/send/fake', 'BAAA', 'AAAA')",
   email_log:
     "INSERT INTO email_log (message_key, received_at, local_date, matched, unmatched) VALUES ('<fake@mail.example.com>', '2026-11-18T17:00:00.000Z', '2026-11-18', 1, 0)",
+  intake_keys:
+    "INSERT INTO intake_keys (key_hash, deal_id, received_at) VALUES ('0000000000000000000000000000000000000000000000000000000000000000', 'dl_fake', '2026-11-18T17:00:00.000Z')",
   import_drafts: "INSERT INTO import_drafts (id, module, expires_at) VALUES ('im_fake', 'people', '2026-11-18T19:00:00.000Z')",
   import_draft_parts: "INSERT INTO import_draft_parts (draft_id, seq, text) VALUES ('im_fake', 1, 'name\r\nPat Example\r\n')",
   person_statuses: "INSERT INTO person_statuses (key, label, position) VALUES ('supplier', 'Supplier', 4)",

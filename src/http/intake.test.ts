@@ -317,6 +317,117 @@ test("dedupe: same email and message within 10 minutes writes nothing and answer
   assert.equal((await counts(db)).deals, 3);
 });
 
+/** A database whose first two batches both wait until both have arrived, so two posts finish their reads first. */
+function racing(db: SqliteD1): SqliteD1 {
+  let arrived = 0;
+  let release: () => void = () => {};
+  const both = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return new Proxy(db, {
+    get(target, prop) {
+      if (prop === "batch") {
+        return async (statements: Parameters<SqliteD1["batch"]>[0]) => {
+          if (arrived < 2) {
+            arrived++;
+            if (arrived === 2) release();
+            await both;
+          }
+          return target.batch(statements);
+        };
+      }
+      const value = Reflect.get(target, prop, target) as unknown;
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+const keyed = { ...goodBody, key: "pay_123:AbC-x.y~z" };
+
+test("a key makes one record: the same key twice answers 201 then 200, even with another message", async () => {
+  const { db, env } = await setup();
+  assert.deepEqual(await answer(await post(env, keyed)), { status: 201, body: { ok: true } });
+  const after = await counts(db);
+  assert.deepEqual(await answer(await post(env, { ...keyed, message: "A different message entirely." })), { status: 200, body: { ok: true } });
+  assert.deepEqual(await counts(db), after);
+  assert.equal(after.intake_keys, 1);
+  assert.equal(after.audit_log, 1, "the key row has no audit row of its own");
+});
+
+test("only the hash of a key is stored, never the key", async () => {
+  const { db, env } = await setup();
+  await post(env, keyed);
+  const row = await one<{ key_hash: string; deal_id: string }>(db, "SELECT * FROM intake_keys");
+  assert.match(row?.key_hash ?? "", /^[0-9a-f]{64}$/);
+  const deal = await one<DealRow>(db, "SELECT * FROM deals");
+  assert.equal(row?.deal_id, deal?.id);
+  const everywhere = JSON.stringify((await db.prepare("SELECT * FROM intake_keys").all()).results) + JSON.stringify((await db.prepare("SELECT * FROM audit_log").all()).results);
+  assert.doesNotMatch(everywhere, /pay_123/);
+});
+
+test("two posts with one key at the same moment make one deal", async () => {
+  const { db, env } = await setup();
+  const raced: Env = { ...env, DB: racing(db) };
+  const results = await Promise.all([post(raced, keyed), post(raced, { ...keyed, message: "Sent a second time." })]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 201]);
+  const total = await counts(db);
+  assert.equal(total.deals, 1);
+  assert.equal(total.activities, 1);
+  assert.equal(total.intake_keys, 1);
+});
+
+test("two posts with one key and a new email at once make one contact and one deal", async () => {
+  const { db, env } = await setup();
+  const raced: Env = { ...env, DB: racing(db) };
+  const results = await Promise.all([post(raced, keyed), post(raced, keyed)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 201]);
+  const total = await counts(db);
+  assert.equal(total.contacts, 1);
+  assert.equal(total.deals, 1);
+  assert.equal(total.intake_keys, 1);
+});
+
+test("a key the owner undid stays used: the same key answers 200 and adds nothing back", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, keyed)).status, 201);
+  const change = await one<{ id: string }>(db, "SELECT id FROM audit_log WHERE tool = 'intake'");
+  await undoChange({ db, now: NOW, actor: "owner", tool: "undo_change" }, change?.id ?? "");
+  const after = await counts(db);
+  assert.equal(after.deals, 0);
+  assert.equal(after.intake_keys, 1, "undo leaves the key used");
+  assert.equal((await post(env, keyed)).status, 200);
+  const again = await counts(db);
+  assert.equal(again.deals, 0);
+  assert.equal(again.contacts, after.contacts);
+});
+
+test("a bad key is a 400", async () => {
+  const { env } = await setup();
+  for (const key of [7, {}, "", "   ", "k".repeat(201), "has space", "semi;colon", "café", "a/b"]) {
+    const { status, body } = await answer(await post(env, { ...goodBody, key }));
+    assert.equal(status, 400, JSON.stringify(key));
+    assert.match(String(body.error), /"key"/);
+  }
+  assert.equal((await post(env, { ...goodBody, key: "k".repeat(200) })).status, 201);
+});
+
+test("a form body can carry a key", async () => {
+  const { db, env } = await setup();
+  const raw = new URLSearchParams({ ...goodBody, key: "pay_form_1" }).toString();
+  const headers = { "Content-Type": "application/x-www-form-urlencoded" };
+  assert.equal((await post(env, null, { raw, headers })).status, 201);
+  assert.equal((await post(env, null, { raw, headers })).status, 200);
+  assert.equal((await counts(db)).deals, 1);
+});
+
+test("without a key the 10-minute rule still applies, and a key skips it", async () => {
+  const { db, env } = await setup();
+  assert.equal((await post(env, goodBody)).status, 201);
+  assert.equal((await post(env, goodBody)).status, 200);
+  assert.equal((await post(env, { ...goodBody, key: "pay_new_1" })).status, 201, "a keyed post is not a repeat of an unkeyed message");
+  assert.equal((await counts(db)).deals, 2);
+});
+
 test("control characters are stripped (newlines kept in message) and single-line fields are flattened", async () => {
   const { db, env } = await setup();
   const res = await post(env, {

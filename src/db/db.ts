@@ -24,6 +24,7 @@ export const TABLE_NAMES = [
   "briefs",
   "push_subscriptions",
   "email_log",
+  "intake_keys",
   "import_drafts",
   "import_draft_parts",
   "person_statuses",

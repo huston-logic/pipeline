@@ -4,7 +4,7 @@ import type { ActivityRow, ContactRow, DealRow } from "../db/db.ts";
 import { findContactByEmail } from "../db/queries.ts";
 import type { Env } from "../env.ts";
 import { newId } from "../ids.ts";
-import { commitChange, type Ctx, isDuplicateEmailFailure, oneLine, type RowChange, StaleWriteError } from "../services/change.ts";
+import { commitChange, type Ctx, isDuplicateEmailFailure, isIntakeKeyFailure, oneLine, type RowChange, StaleWriteError } from "../services/change.ts";
 import { dealLabel, isTrusted } from "../services/labels.ts";
 import { qualifyIfLead } from "../services/lead-change.ts";
 import { firstStageOfKind } from "../services/lookup.ts";
@@ -89,6 +89,26 @@ export interface Enquiry {
   business: string | null;
   source: string;
   message: string;
+  /** The site's payment id, when it sends one: the same key never makes a second record (run 17). */
+  key: string | null;
+}
+
+const KEY_SHAPE = /^[A-Za-z0-9._:~-]{1,200}$/;
+
+function readKey(fields: Fields): string | null {
+  const raw = text(fields, "key");
+  if (raw === null) return null;
+  const key = raw.trim();
+  if (!KEY_SHAPE.test(key)) {
+    throw new Reject(400, '"key" must be 1 to 200 characters: letters, digits and . _ : ~ - only. Send the payment id as it is, or leave "key" out.');
+  }
+  return key;
+}
+
+/** SHA-256 hex of a key: only this is stored, never the key. */
+export async function keyHash(key: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export function validateEnquiry(fields: Fields): Enquiry {
@@ -105,7 +125,7 @@ export function validateEnquiry(fields: Fields): Enquiry {
   const message = rawMessage.replace(/\r\n?/g, "\n").replace(CONTROL, "").trim();
   if (message === "") throw new Reject(400, '"message" is required.');
   if (message.length > 5000) throw new Reject(400, '"message" is too long. Use at most 5,000 characters.');
-  return { name, email, phone, business, source, message };
+  return { name, email, phone, business, source, message, key: readKey(fields) };
 }
 
 async function isRepeat(env: Env, contactId: string, message: string, now: Date): Promise<boolean> {
@@ -126,8 +146,13 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
     logEvent("intake_no_open_stage");
     throw new Reject(503, "The pipeline isn't ready for new enquiries yet. Try again later.");
   }
+  // With a key the key decides: a repeat is a key already stored, and the ten-minute message rule is skipped.
+  const hash = enquiry.key === null ? null : await keyHash(enquiry.key);
+  if (hash !== null && (await db.prepare("SELECT 1 AS found FROM intake_keys WHERE key_hash = ?").bind(hash).first()) !== null) {
+    return "repeat";
+  }
   const existing = await findContactByEmail(db, enquiry.email);
-  if (existing && (await isRepeat(env, existing.id, enquiry.message, now))) return "repeat";
+  if (hash === null && existing && (await isRepeat(env, existing.id, enquiry.message, now))) return "repeat";
 
   const stamp = now.toISOString();
   const changes: RowChange[] = [];
@@ -198,7 +223,16 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
   const ctx: Ctx = { db, now, actor: "system", tool: "intake" };
   const who = existing === null ? "new lead" : qualified !== null ? "new deal for an existing lead, now Qualified" : "new deal for an existing contact";
   const summary = `Form submission: ${who}, ${dealLabel(deal, contact)} in ${stage.label}`;
-  await commitChange(ctx, { target: { table: "deals", id: deal.id }, summary, changes });
+  // The key row is in the same batch: a post that stored this key first fails the whole change. It has no audit row
+  // and undo never touches it, so an undone record's key stays used.
+  const extra =
+    hash === null ? [] : [db.prepare("INSERT INTO intake_keys (key_hash, deal_id, received_at) VALUES (?, ?, ?)").bind(hash, deal.id, stamp)];
+  try {
+    await commitChange(ctx, { target: { table: "deals", id: deal.id }, summary, changes, extra });
+  } catch (error) {
+    if (isIntakeKeyFailure(error)) return "repeat";
+    throw error;
+  }
   return "created";
 }
 
