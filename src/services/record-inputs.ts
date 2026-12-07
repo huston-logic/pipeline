@@ -383,5 +383,36 @@ export const updateRulebookInput = z.strictObject({
   markdown: z.string().min(1).max(20_000).describe("The document's whole text, in markdown."),
 });
 
+export const addStageInput = z.strictObject({
+  label: shortText("The stage's name, for example \"Demo booked\"."),
+  kind: z.enum(["open", "won", "lost", "not_now"]).optional().describe("open (the default), or a closing kind."),
+  after: shortText("The stage it goes after: its key or label.").optional(),
+});
+
+export const updateStageInput = z.strictObject({
+  stage: shortText("The stage: its key (call_done) or label (Call done)."),
+  label: shortText("The new name.").optional(),
+  position: z.number().int().min(1).max(100).optional().describe("The new place, counting from 1."),
+});
+
+export const archiveStageInput = z.strictObject({ stage: shortText("The stage: its key or label.") });
+
+const PROJECT_STATUS_KIND = z.enum(["open", "closed"]).optional().describe("open (the default for a new status) or closed (a finished project).");
+
+export const addProjectStatusInput = z.strictObject({
+  label: shortText("The status's name, for example \"Waiting on client\" (up to 60 characters)."),
+  kind: PROJECT_STATUS_KIND,
+  position: z.number().int().min(1).optional().describe("1-based place among the live statuses; last by default."),
+});
+
+export const updateProjectStatusInput = z.strictObject({
+  key: shortText("The status: its key (on_hold) or label (On hold)."),
+  label: shortText("The new name, for example \"Paused\".").optional(),
+  kind: PROJECT_STATUS_KIND,
+  position: z.number().int().min(1).optional().describe("1-based place among the live statuses."),
+});
+
+export const archiveProjectStatusInput = z.strictObject({ key: shortText("The status: its key or label.") });
+
 export const pauseRuleInput = z.strictObject({ rule: ruleRef() });
 export const resumeRuleInput = z.strictObject({ rule: ruleRef() });

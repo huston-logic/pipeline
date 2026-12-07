@@ -5,8 +5,10 @@ import { createTestDb } from "../db/sqlite-d1.ts";
 import { DEFAULT_TZ } from "../time.ts";
 import type { Ctx } from "./change.ts";
 import { applyLineDiff, lineDiff, splitLines } from "./line-diff.ts";
+import type { RecordAction } from "./proposal-actions.ts";
 import { shownLines } from "./proposal-text.ts";
 import { proposeChanges } from "./proposals.ts";
+import { describeRule, parseRuleParams } from "./rules.ts";
 
 const NOW = new Date("2026-11-19T18:00:00.000Z");
 const DEPS = { extraOwnerEmails: [] };
@@ -66,6 +68,97 @@ test("a document of the largest size proposes", async () => {
   const { propose } = await setup();
   const text = await propose("pricing", "x".repeat(20_000));
   assert.ok(text.includes('Rulebook "pricing"'));
+});
+
+async function setupStages(options: { projects?: boolean } = {}) {
+  const db = await createTestDb();
+  db.exec(buildFixtureSeed(NOW, DEFAULT_TZ));
+  db.exec("UPDATE settings SET ai_approval = 'board'");
+  if (options.projects === true) db.exec("UPDATE settings SET projects = 1");
+  const ctx: Ctx = { db, now: NOW, actor: "ai", tool: "propose_changes" };
+  const propose = async (...actions: Record<string, unknown>[]): Promise<string> => {
+    const answer = await proposeChanges(ctx, { actions: actions as RecordAction[] }, DEPS);
+    assert.equal(answer.kind, "proposal", JSON.stringify(answer));
+    return answer.kind === "proposal" ? answer.text : assert.fail();
+  };
+  return { db, propose };
+}
+
+const itemLines = (text: string) => text.split("\n").filter((line) => line.startsWith("- ") || line === "Add" || line === "Update");
+
+const STAGES = "New inquiry, Replied, Call booked, Call done, Proposal sent, Won, Lost, Not now";
+
+test("a stage added after another shows its kind and the new order", async () => {
+  const { propose } = await setupStages();
+  const text = await propose({ action: "add_stage", label: "Demo booked", kind: "open", after: "Call done" });
+  assert.deepEqual(itemLines(text), [
+    "Add",
+    `- Stage "Demo booked": kind open; order ${STAGES} -> New inquiry, Replied, Call booked, Call done, Demo booked, Proposal sent, Won, Lost, Not now`,
+  ]);
+});
+
+test("a stage moved shows the order before and after", async () => {
+  const { propose } = await setupStages();
+  const text = await propose({ action: "update_stage", stage: "proposal_sent", position: 2 });
+  assert.deepEqual(itemLines(text), [
+    "Update",
+    `- Stage "Proposal sent": order ${STAGES} -> New inquiry, Proposal sent, Replied, Call booked, Call done, Won, Lost, Not now`,
+  ]);
+});
+
+test("a renamed stage shows the new name, and a rule whose description names it shows too", async () => {
+  const { db, propose } = await setupStages();
+  const params = parseRuleParams({ type: "stage_followup", params: String(await db.prepare("SELECT params FROM rules WHERE id = 'ru_seed02'").first<string>("params")) });
+  assert.ok(params !== null);
+  await db.prepare("UPDATE rules SET description = ? WHERE id = 'ru_seed02'").bind(describeRule(params, "Call done")).run();
+  const text = await propose({ action: "update_stage", stage: "call_done", label: "Call finished" });
+  const lines = itemLines(text);
+  assert.equal(lines[1], '- Stage "Call done": label Call done -> Call finished');
+  assert.ok(lines.some((line) => line.startsWith("- Rule ru_seed02")), text);
+  assert.ok(lines.every((line) => !line.includes("order ")), text);
+});
+
+test("an archived stage shows that it is archived and the order without it", async () => {
+  const { db, propose } = await setupStages();
+  db.exec("INSERT INTO stages (key, label, position, kind) VALUES ('spare', 'Spare', 5, 'open')");
+  db.exec("UPDATE stages SET position = position + 1 WHERE key IN ('proposal_sent', 'won', 'lost', 'not_now')");
+  const text = await propose({ action: "archive_stage", stage: "spare" });
+  assert.deepEqual(itemLines(text), [
+    "Update",
+    `- Stage "Spare": archive; order New inquiry, Replied, Call booked, Call done, Spare, Proposal sent, Won, Lost, Not now -> ${STAGES}`,
+  ]);
+});
+
+test("a stage label with a hidden character is shown with the character named", async () => {
+  const { propose } = await setupStages();
+  const text = await propose({ action: "add_stage", label: `Demo${String.fromCodePoint(0x200b)}booked` });
+  assert.ok(text.includes('Stage "Demo[U+200B]booked"'), text);
+});
+
+test("project statuses show kind, rename, order and archive in plain words", async () => {
+  const { propose } = await setupStages({ projects: true });
+  assert.deepEqual(itemLines(await propose({ action: "add_project_status", label: "Waiting on client", kind: "open", position: 2 })), [
+    "Add",
+    '- Project status "Waiting on client": kind open; order Active, On hold, Done -> Active, Waiting on client, On hold, Done',
+  ]);
+  assert.deepEqual(itemLines(await propose({ action: "update_project_status", key: "on_hold", label: "Paused", kind: "closed", position: 1 })), [
+    "Update",
+    '- Project status "On hold": label On hold -> Paused; kind open -> closed; order Active, On hold, Done -> Paused, Active, Done',
+  ]);
+  assert.deepEqual(itemLines(await propose({ action: "archive_project_status", key: "on_hold" })), [
+    "Update",
+    '- Project status "On hold": archive; order Active, On hold, Done -> Active, Done',
+  ]);
+});
+
+test("project status changes are refused while projects are off", async () => {
+  const { propose } = await setupStages();
+  await assert.rejects(propose({ action: "add_project_status", label: "Paused" }), /projects/i);
+});
+
+test("a stage change goes in a list of its own", async () => {
+  const { propose } = await setupStages();
+  await assert.rejects(propose({ action: "add_stage", label: "A" }, { action: "add_task", title: "Review" }), /A change to a stage goes in a list of its own/);
 });
 
 test("a change of line-break kind alone is nothing to change, so it can't hide in an empty list", async () => {

@@ -62,7 +62,11 @@ const MORE_RULES =
   "('ru_lead', 'lead_followup', '{\"type\":\"lead_followup\",\"status\":\"new\",\"days\":3}', 'When a lead has been New for 3 days with no contact logged, add a follow-up task.', 1, 'owner'), " +
   "('ru_enter', 'on_stage_enter', '{\"type\":\"on_stage_enter\",\"stage\":\"call_done\",\"title\":\"Send notes\",\"dueInDays\":1}', 'When a deal enters Call done, add the task \"Send notes\", due 1 day later.', 1, 'owner')";
 
-type Variant = { input: Record<string, unknown>; setup?: string };
+/** An open stage and a project status no deal or project has, to archive. */
+const SPARE_STAGE = "INSERT INTO stages (key, label, position, kind) VALUES ('spare', 'Spare', 9, 'open')";
+const SPARE_PROJECT_STATUS = "INSERT INTO project_statuses (key, label, position, kind) VALUES ('spare', 'Spare', 4, 'open')";
+
+type Variant ={ input: Record<string, unknown>; setup?: string };
 
 /** Each record action with each optional field set at least once, in inputs the service accepts. */
 const VARIANTS: Record<ProposalActionName, Variant[]> = {
@@ -234,6 +238,24 @@ const VARIANTS: Record<ProposalActionName, Variant[]> = {
     { input: { name: "voice", markdown: "Warm and short.\n\nSign off with the first name." } },
     { input: { name: "pricing", markdown: "Quote in dollars." } },
   ],
+  add_stage: [
+    { input: { label: "Demo booked", kind: "open", after: "Call done" } },
+    { input: { label: "No fit", kind: "lost" } },
+  ],
+  update_stage: [
+    { input: { stage: "call_done", label: "Call finished", position: 2 } },
+    { input: { stage: "Proposal sent", position: 1 } },
+  ],
+  archive_stage: [{ input: { stage: "spare" }, setup: SPARE_STAGE }],
+  add_project_status: [
+    { input: { label: "Waiting on client", kind: "open", position: 2 } },
+    { input: { label: "Cancelled", kind: "closed" } },
+  ],
+  update_project_status: [
+    { input: { key: "on_hold", label: "Paused", kind: "closed", position: 1 } },
+    { input: { key: "Done", position: 1 } },
+  ],
+  archive_project_status: [{ input: { key: "spare" }, setup: SPARE_PROJECT_STATUS }],
 };
 
 const ctx = (db: Ctx["db"]): Ctx => ({ db, now: NOW, actor: "ai", tool: "propose_changes" });

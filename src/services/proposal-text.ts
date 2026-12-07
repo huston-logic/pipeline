@@ -12,6 +12,7 @@ import { capitalize, columnLabel, joinAnd, rowLabel, short } from "./describe.ts
 import { activityText, contactName, dealLabel, dealTitle, isTrusted, projectTitle, taskTitle, untrustedFields } from "./labels.ts";
 import { parseObject, stageLabels } from "./lookup.ts";
 import { rulebookItem } from "./proposal-config-text.ts";
+import { isPositionedTable, positionedItems } from "./proposal-positioned-text.ts";
 import { describeRule, parseRuleParams } from "./rules.ts";
 import { fieldDefRows, memoWorkType, type Reader, readerOf } from "./memo.ts";
 import { LEAD } from "./person-move.ts";
@@ -686,7 +687,13 @@ export async function shownList(src: Reader, input: ChangeInput, tz: string, now
   const copies = new Map<string, Row[]>();
   const added = new Map<string, Row[]>();
   const removed = new Map<string, Row[]>();
+  // A stage or project status and the rows its change moves: one item, its order line covering every shifted place.
+  for (const config of await positionedItems(src, input)) {
+    for (const [id, columns] of config.shows) show(names, config.table, id, columns);
+    (config.added ? list.add : list.update).push(config.item);
+  }
   for (const { table, id, before, after, group } of input.changes) {
+    if (isPositionedTable(table)) continue;
     if (table === "tasks" && before === null && after !== null && group?.startsWith("copy:") === true) {
       copies.set(String(after.project_id), [...(copies.get(String(after.project_id)) ?? []), after]);
       continue;

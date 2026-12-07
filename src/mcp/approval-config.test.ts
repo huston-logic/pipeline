@@ -5,6 +5,7 @@ import { connectInMemory, fails, ok, okText } from "../../tests/helpers/mcp-clie
 import { createTestDb } from "../db/sqlite-d1.ts";
 import { applyChanges } from "../services/proposals.ts";
 import { updateRulebook } from "../services/rulebook.ts";
+import { updateStage } from "../services/stages.ts";
 import { undoChange } from "../services/undo.ts";
 import { DEFAULT_TZ } from "../time.ts";
 import { createMcpServer } from "./server.ts";
@@ -114,4 +115,64 @@ test("with approval back in chat update_rulebook writes at once again", async ()
   const done = await ok(c, "update_rulebook", { name: "voice", markdown: next });
   assert.match(done.headline, /^Updated rulebook document "voice"/);
   assert.equal(await text("voice"), next);
+});
+
+const stageKeys = async (db: Awaited<ReturnType<typeof setup>>["db"]) =>
+  (await db.prepare("SELECT key, position FROM stages WHERE archived = 0 ORDER BY position").all<{ key: string; position: number }>()).results.map((row) => `${row.position}:${row.key}`);
+
+test("in chat add_stage writes at once as it always did", async () => {
+  const { db, c } = await setup();
+  const done = await ok(c, "add_stage", { label: "Demo booked", after: "Call done" });
+  assert.match(done.headline, /^Added stage Demo booked \(key demo_booked\) after Call done \(change chg_/);
+  assert.equal((done.data as { key: string }).key, "demo_booked");
+  assert.ok((await stageKeys(db)).includes("5:demo_booked"));
+});
+
+test("on the board only add_stage proposes; the owner's Approve writes one change with the shown places, and Undo removes it", async () => {
+  const { db, c, count } = await setup();
+  await ok(c, "update_settings", { approveIn: "board" });
+  const before = await stageKeys(db);
+  const audits = await count("audit_log");
+  const answer = await okText(c, "add_stage", { label: "Demo booked", after: "Call done" });
+  assert.match(answer.headline, /Approve on the board: .*\/pending\./);
+  assert.match(answer.headline, /Add\n- Stage "Demo booked": kind open; order New inquiry, Replied, Call booked, Call done, Proposal sent, Won, Lost, Not now -> New inquiry, Replied, Call booked, Call done, Demo booked, Proposal sent, Won, Lost, Not now/);
+  assert.deepEqual(await stageKeys(db), before);
+  assert.equal(await count("audit_log"), audits);
+  const id = (answer.data as { proposal: string }).proposal;
+  assert.match(await fails(c, "apply_changes", { proposal: id }), /\/pending/);
+
+  await applyChanges(owner(db), id, { extraOwnerEmails: [] });
+  assert.deepEqual(await stageKeys(db), ["1:new_inquiry", "2:replied", "3:call_booked", "4:call_done", "5:demo_booked", "6:proposal_sent", "7:won", "8:lost", "9:not_now"]);
+  assert.equal(await count("audit_log"), audits + 1);
+  const row = await db.prepare("SELECT id, tool, actor FROM audit_log ORDER BY rowid DESC LIMIT 1").first<{ id: string; tool: string; actor: string }>();
+  assert.equal(row?.tool, "apply_changes");
+  assert.equal(row?.actor, "owner");
+
+  await undoChange({ db, now: NOW, actor: "owner", tool: "undo_change" }, row?.id ?? "");
+  assert.deepEqual(await stageKeys(db), before);
+});
+
+test("a stage changed since the list was made refuses the apply", async () => {
+  const { db, c } = await setup();
+  await ok(c, "update_settings", { approveIn: "board" });
+  const id = ((await okText(c, "add_stage", { label: "Demo booked", after: "Call done" })).data as { proposal: string }).proposal;
+  await updateStage({ db, now: NOW, actor: "owner", tool: "update_stage" }, "proposal_sent", { label: "Quote sent" });
+  await assert.rejects(applyChanges(owner(db), id, { extraOwnerEmails: [] }), /changed since this list was made/);
+  assert.ok(!(await stageKeys(db)).some((key) => key.endsWith("demo_booked")));
+});
+
+test("on the board only update_project_status proposes and the owner's Approve writes it; in chat it writes at once", async () => {
+  const { db, c, count } = await setup();
+  db.exec("UPDATE settings SET projects = 1");
+  const chat = await ok(c, "update_project_status", { key: "on_hold", label: "Paused" });
+  assert.match(chat.headline, /^Renamed project status "On hold" to "Paused"/);
+  await ok(c, "update_settings", { approveIn: "board" });
+  const audits = await count("audit_log");
+  const answer = await okText(c, "update_project_status", { key: "done", position: 1 });
+  assert.match(answer.headline, /Update\n- Project status "Done": order Active, Paused, Done -> Done, Active, Paused/);
+  assert.equal(await count("audit_log"), audits);
+  await applyChanges(owner(db), (answer.data as { proposal: string }).proposal, { extraOwnerEmails: [] });
+  const order = (await db.prepare("SELECT key FROM project_statuses WHERE archived = 0 ORDER BY position").all<{ key: string }>()).results.map((row) => row.key);
+  assert.deepEqual(order, ["done", "active", "on_hold"]);
+  assert.equal(await count("audit_log"), audits + 1);
 });
