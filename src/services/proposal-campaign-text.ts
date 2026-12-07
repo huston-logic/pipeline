@@ -11,14 +11,17 @@ import { formatLocal } from "../time.ts";
 
 const PEOPLE_READ = 500;
 
-/** Who an audience (its stored JSON) reaches, in words: a status label, a quoted view name, or every person by name. */
+/**
+ * Who an audience (its stored JSON) reaches, in words: a status label, a quoted view name, or every person by name.
+ * A view and each person carry their id too, since the id is what is stored and two can share a name.
+ */
 export async function audienceText(src: Reader, labels: StatusLabels, json: string): Promise<string> {
   const audience = JSON.parse(json) as { kind: string; status?: string; view?: string; people?: string[] };
   const { db } = readerOf(src);
   if (audience.kind === "status") return `people with person status ${namedHidden(labels.status(String(audience.status)))}`;
   if (audience.kind === "view") {
     const name = await db.prepare("SELECT name FROM views WHERE id = ?").bind(String(audience.view)).first<string>("name");
-    return name === null ? `view ${namedHidden(String(audience.view))}` : `view ${quotedText(name)}`;
+    return name === null ? `view ${namedHidden(String(audience.view))}` : `view ${quotedText(name)} (${namedHidden(String(audience.view))})`;
   }
   const ids = (audience.people ?? []).slice(0, PEOPLE_READ);
   const found = await db
@@ -26,7 +29,12 @@ export async function audienceText(src: Reader, labels: StatusLabels, json: stri
     .bind(JSON.stringify(ids))
     .all<{ id: string; name: string; untrusted_fields: string | null }>();
   const names = new Map(found.results.map((row) => [row.id, contactName(row)]));
-  const shown = ids.map((id) => quotedText(names.get(id) ?? id)).join(", ");
+  const shown = ids
+    .map((id) => {
+      const name = names.get(id);
+      return name === undefined || name.includes(id) ? namedHidden(name ?? id) : `${quotedText(name)} (${namedHidden(id)})`;
+    })
+    .join(", ");
   return `${ids.length} ${ids.length === 1 ? "person" : "people"}: ${shown}`;
 }
 

@@ -42,14 +42,14 @@ test("an added draft to a view names it quoted, with a button, fallback and send
   const propose = await setup();
   assert.equal(
     await propose({ ...ADD, recipients: { kind: "view", view: "vw_one" }, buttonLabel: "RSVP", buttonUrl: "https://example.com/rsvp", firstNameFallback: "friend", suggestedSendAt: "2026-12-01T09:00" }),
-    'Add\n- Campaign draft "Open house": to view "Partners"; subject "Come by"; button "RSVP" linking to "https://example.com/rsvp"; first-name fallback "friend"; suggested send Tue Dec 1, 9:00 AM; body See you there.',
+    'Add\n- Campaign draft "Open house": to view "Partners" (vw_one); subject "Come by"; button "RSVP" linking to "https://example.com/rsvp"; first-name fallback "friend"; suggested send Tue Dec 1, 9:00 AM; body See you there.',
   );
 });
 
-test("an added draft to people names every person, and the body keeps its line breaks", async () => {
+test("an added draft to people names every person with their id (an outside name as its id only), and the body keeps its line breaks", async () => {
   const propose = await setup();
   const text = await propose({ ...ADD, body: "Hi,\n\nSee you.", recipients: { kind: "people", people: ["ct_seed01", "ct_seed02"] } });
-  assert.ok(text.includes('to 2 people: "Pat Example", "'), text);
+  assert.ok(text.includes('to 2 people: "Pat Example" (ct_seed01), contact ct_seed02;'), text);
   assert.ok(text.endsWith("body Hi,\n  | \n  | See you."), text);
 });
 
@@ -78,6 +78,6 @@ test("a cleared button and send time, and a new audience, show from and to", asy
   const text = await propose({ action: "update_campaign_draft", id: "cp_draft", buttonLabel: null, buttonUrl: null, suggestedSendAt: null, recipients: { kind: "view", view: "vw_one" } });
   assert.equal(
     text,
-    'Update\n- Campaign draft "Open house": to people with person status Partner -> view "Partners"; button "RSVP" linking to "https://example.com/rsvp" -> none; suggested send Tue Dec 1, 9:00 AM -> none',
+    'Update\n- Campaign draft "Open house": to people with person status Partner -> view "Partners" (vw_one); button "RSVP" linking to "https://example.com/rsvp" -> none; suggested send Tue Dec 1, 9:00 AM -> none',
   );
 });
