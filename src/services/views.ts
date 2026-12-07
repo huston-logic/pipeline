@@ -53,7 +53,7 @@ const RECORD_WORD: Record<ViewModule, string> = { people: "person", deals: "deal
 
 const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-async function viewRows(db: Db, module?: ViewModule): Promise<ViewRow[]> {
+export async function viewRows(db: Db, module?: ViewModule): Promise<ViewRow[]> {
   const sql = "SELECT * FROM views";
   const order = " ORDER BY archived, position, created_at, id";
   const found =
@@ -518,6 +518,16 @@ export function filterWords(module: ViewModule, filters: ViewFilters, labels: Fi
 }
 
 export const sortLine = (sort: ViewSort) => sortWords(sort);
+
+/** The column headers as the board shows them, in order; a custom field's column by the field's label. */
+export function columnWords(module: ViewModule, columns: readonly string[], labels: FilterLabels): string[] {
+  const builtIn = columnsOf(module);
+  return columns.map((key) => {
+    if (Object.hasOwn(builtIn, key)) return builtIn[key] ?? key;
+    const fieldKey = key.startsWith(FIELD_COLUMN) ? key.slice(FIELD_COLUMN.length) : key;
+    return labels.fields.find((field) => field.entity === ENTITY[module] && field.key === fieldKey)?.label ?? key;
+  });
+}
 
 /** A live status's default view: everyone with that status, by name. */
 function statusItem(key: string, label: string): ViewItem {

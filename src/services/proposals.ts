@@ -144,6 +144,9 @@ const CONFIG_NOUNS: Record<ConfigActionName, string> = {
   update_sub_status: "a sub-status",
   add_field: "a custom field",
   update_field: "a custom field",
+  add_view: "a view",
+  update_view: "a view",
+  archive_view: "a view",
 };
 
 /**

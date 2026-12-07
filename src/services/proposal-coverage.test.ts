@@ -74,6 +74,11 @@ const SIZE_FIELD = "INSERT INTO field_defs (id, entity, key, label, type, choice
 const SIZE_FIELD_TWO = "INSERT INTO field_defs (id, entity, key, label, type, choices) VALUES ('fd_size2', 'deal', 'size2', 'Size two', 'text', NULL)";
 const SIZE_FIELD_ARCHIVED = "INSERT INTO field_defs (id, entity, key, label, type, choices, archived) VALUES ('fd_old', 'deal', 'old', 'Old', 'choice', '[\"Small\"]', 1)";
 
+const TWO_VIEWS =
+  "INSERT INTO views (id, name, module, filters, sort, layout, columns, position) VALUES " +
+  "('vw_one', 'Partners', 'people', '{\"person_status\":\"partner\"}', 'name-asc', 'cards', '[\"name\",\"business\"]', 1), " +
+  "('vw_two', 'Allies', 'people', '{\"source\":\"referral\"}', 'name-asc', 'table', '[\"name\"]', 2)";
+
 type Variant = { input: Record<string, unknown>; setup?: string };
 
 /** Each record action with each optional field set at least once, in inputs the service accepts. */
@@ -288,6 +293,39 @@ const VARIANTS: Record<ProposalActionName, Variant[]> = {
     { input: { field: "size2", archived: true }, setup: SIZE_FIELD_TWO },
     { input: { field: "old", archived: false }, setup: SIZE_FIELD_ARCHIVED },
   ],
+  add_view: [
+    {
+      input: {
+        name: "Allies",
+        module: "people",
+        filters: { personStatus: "partner", source: "referral", q: "plumb" },
+        sort: "created",
+        direction: "asc",
+        layout: "table",
+        columns: ["name", "email", "person_status"],
+        position: 1,
+      },
+    },
+    { input: { name: "Big deals", module: "deals", filters: { stage: "proposal_sent" }, sort: "value" } },
+    { input: { name: "Running", module: "projects", filters: { status: "open" }, layout: "cards" } },
+  ],
+  update_view: [
+    {
+      input: {
+        view: "vw_one",
+        name: "Best partners",
+        filters: { source: "referral" },
+        sort: "created",
+        direction: "asc",
+        layout: "table",
+        columns: ["name", "source"],
+        position: 2,
+      },
+      setup: TWO_VIEWS,
+    },
+    { input: { view: "Allies", filters: {} }, setup: TWO_VIEWS },
+  ],
+  archive_view: [{ input: { view: "vw_one" }, setup: TWO_VIEWS }],
 };
 
 const ctx = (db: Ctx["db"]): Ctx => ({ db, now: NOW, actor: "ai", tool: "propose_changes" });

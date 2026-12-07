@@ -238,7 +238,7 @@ test("a choice field added shows its type and every choice in order", async () =
   const { propose } = await setupStages();
   assert.deepEqual(itemLines(await propose({ action: "add_field", entity: "deal", label: "Budget", type: "choice", choices: ["Small", "Medium", "Large"] })), [
     "Add",
-    '- Field "Budget" on deals: type choice; choices Small, Medium, Large',
+    '- Field "Budget" on deals: type choice; choices "Small", "Medium", "Large"',
   ]);
   assert.deepEqual(itemLines(await propose({ action: "add_field", entity: "contact", label: "Birthday", type: "date" })), [
     "Add",
@@ -251,7 +251,7 @@ test("choices added to a field, a rename and an archive show before and after", 
   db.exec("INSERT INTO field_defs (id, entity, key, label, type, choices) VALUES ('fd_size', 'deal', 'size', 'Size', 'choice', '[\"Small\",\"Medium\"]')");
   assert.deepEqual(itemLines(await propose({ action: "update_field", field: "fd_size", choices: ["Small", "Medium", "Large"] })), [
     "Update",
-    '- Field "Size" on deals: choices Small, Medium -> Small, Medium, Large',
+    '- Field "Size" on deals: choices "Small", "Medium" -> "Small", "Medium", "Large"',
   ]);
   assert.deepEqual(itemLines(await propose({ action: "update_field", field: "fd_size", label: "Deal size", archived: true })), [
     "Update",
@@ -268,5 +268,91 @@ test("a field label or choice with a hidden character is shown with the characte
     type: "choice",
     choices: [`A${String.fromCodePoint(0x202e)}B`],
   });
-  assert.ok(text.includes('Field "Bud[U+200B]get"') && text.includes("A[U+202E]B"), text);
+  assert.ok(text.includes('Field "Bud[U+200B]get"') && text.includes('"A[U+202E]B"'), text);
+});
+
+test("a choice with a comma or a quote in it reads as one choice", async () => {
+  const { propose } = await setupStages();
+  const one = itemLines(await propose({ action: "add_field", entity: "deal", label: "Budget", type: "choice", choices: ["Small, Medium", "Large"] }));
+  const two = itemLines(await propose({ action: "add_field", entity: "deal", label: "Budget", type: "choice", choices: ["Small", "Medium", "Large"] }));
+  assert.equal(one[1], '- Field "Budget" on deals: type choice; choices "Small, Medium", "Large"');
+  assert.notEqual(one[1], two[1]);
+  const quoted = itemLines(await propose({ action: "add_field", entity: "deal", label: "Budget", type: "choice", choices: ['Small", "Medium'] }));
+  assert.equal(quoted[1], '- Field "Budget" on deals: type choice; choices "Small\\", \\"Medium"');
+});
+
+test("a new stage whose key is taken by an archived one shows the key it will get", async () => {
+  const { db, propose } = await setupStages();
+  db.exec("INSERT INTO stages (key, label, position, kind, archived) VALUES ('demo_booked', 'Old demo', 9, 'open', 1)");
+  const taken = itemLines(await propose({ action: "add_stage", label: "Demo booked" }));
+  assert.ok(taken[1]?.includes("; key demo_booked_2;"), taken.join("\n"));
+  const plain = itemLines(await propose({ action: "add_stage", label: "Site visit" }));
+  assert.ok(!(plain[1] ?? "").includes("key "), plain.join("\n"));
+});
+
+test("a field or status whose key is taken shows the key too", async () => {
+  const { db, propose } = await setupStages({ projects: true });
+  db.exec("INSERT INTO field_defs (id, entity, key, label, type, archived) VALUES ('fd_old', 'deal', 'budget', 'Old budget', 'text', 1)");
+  assert.equal(
+    itemLines(await propose({ action: "add_field", entity: "deal", label: "Budget", type: "text" }))[1],
+    '- Field "Budget" on deals: type text; key budget_2',
+  );
+  db.exec("INSERT INTO project_statuses (key, label, position, kind, archived) VALUES ('paused', 'Old', 9, 'open', 1)");
+  assert.ok(itemLines(await propose({ action: "add_project_status", label: "Paused" }))[1]?.includes("key paused_2"));
+});
+
+const VIEWS_SEED =
+  "INSERT INTO views (id, name, module, filters, sort, layout, columns, position) VALUES " +
+  "('vw_one', 'Partners', 'people', '{\"person_status\":\"partner\"}', 'name-asc', 'cards', '[\"name\",\"business\"]', 1), " +
+  "('vw_two', 'Allies', 'people', '{}', 'name-asc', 'cards', '[\"name\"]', 2)";
+
+test("a people view added shows its filters, sort, layout, columns and place in the board's words", async () => {
+  const { db, propose } = await setupStages();
+  db.exec(VIEWS_SEED);
+  db.exec("INSERT INTO field_defs (id, entity, key, label, type) VALUES ('fd_tier', 'contact', 'tier', 'Tier', 'text')");
+  const text = await propose({
+    action: "add_view",
+    name: "Referrals",
+    module: "people",
+    filters: { personStatus: "partner", source: "referral" },
+    sort: "created",
+    layout: "table",
+    columns: ["name", "Email", "tier"],
+    position: 1,
+  });
+  assert.deepEqual(itemLines(text), [
+    "Add",
+    '- View "Referrals" (people): filters person status Partner, source referral; sort newest first; layout table; columns Name, Email, Tier; order Partners, Allies -> Referrals, Partners, Allies',
+  ]);
+});
+
+test("a view with no filters says so, and a view renamed and moved shows each change", async () => {
+  const { db, propose } = await setupStages();
+  db.exec(VIEWS_SEED);
+  assert.ok(itemLines(await propose({ action: "add_view", name: "Everyone", module: "people" }))[1]?.includes("filters (none);"));
+  assert.deepEqual(itemLines(await propose({ action: "update_view", view: "Allies", name: "Friends", position: 1, filters: { source: "referral" }, sort: "business", direction: "desc" })), [
+    "Update",
+    '- View "Allies" (people): name Allies -> Friends; filters (none) -> source referral; sort by name, A to Z -> by account, Z to A; order Partners, Allies -> Friends, Partners',
+  ]);
+});
+
+test("a view archived shows archive and the order without it, scoped to its own module", async () => {
+  const { db, propose } = await setupStages();
+  db.exec(VIEWS_SEED);
+  db.exec("INSERT INTO views (id, name, module, filters, sort, layout, columns, position) VALUES ('vw_deals', 'Big', 'deals', '{}', 'value-desc', 'cards', '[\"deal\"]', 1)");
+  assert.deepEqual(itemLines(await propose({ action: "archive_view", view: "vw_one" })), [
+    "Update",
+    '- View "Partners" (people): archive; order Partners, Allies -> Allies',
+  ]);
+});
+
+test("a view name or search text with a hidden character is shown with the character named", async () => {
+  const { propose } = await setupStages();
+  const text = await propose({ action: "add_view", name: `Par${String.fromCodePoint(0x200b)}tners`, module: "people", filters: { q: `a${String.fromCodePoint(0x202e)}b` } });
+  assert.ok(text.includes('View "Par[U+200B]tners"') && text.includes("a[U+202E]b"), text);
+});
+
+test("a projects view is refused while projects are off, before it is proposed", async () => {
+  const { propose } = await setupStages();
+  await assert.rejects(propose({ action: "add_view", name: "Running", module: "projects" }), /projects/i);
 });

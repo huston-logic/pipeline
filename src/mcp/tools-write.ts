@@ -63,7 +63,7 @@ export const PROPOSES =
   "While approveIn is board, every one is a proposal, small or not.";
 
 /** The sentence every rule tool's, and each configuration tool's, description ends with (decisions 0061, 0071). */
-const BOARD_PROPOSES =
+export const BOARD_PROPOSES =
   "While the owner approves AI changes on the board only (approveIn board), this returns a proposal for the owner to approve on the board; nothing changes until they do.";
 
 export function registerWriteTools(server: McpServer, deps: ToolDeps): void {

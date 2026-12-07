@@ -31,6 +31,9 @@ import {
   updateSubStatusInput,
   addFieldInput,
   updateFieldInput,
+  addViewInput,
+  updateViewInput,
+  archiveViewInput,
   saveProjectAsTemplateInput,
   updateTemplateInput,
   logActivityInput,
@@ -73,6 +76,7 @@ import { requireProjects } from "./settings.ts";
 import { addStage, archiveStage, updateStage } from "./stages.ts";
 import { saveProjectAsTemplate } from "./save-template.ts";
 import { addTaskPlan } from "./task-plan.ts";
+import { addView, archiveView, updateView } from "./views.ts";
 import { addTemplate, updateTemplate } from "./templates.ts";
 import { addTask, completeTask, snoozeTask } from "./tasks.ts";
 import { addTimeEntry, updateTimeEntry } from "./time-entries.ts";
@@ -126,7 +130,7 @@ export type RuleActionName = (typeof RULE_ACTIONS)[number];
  * and propose_changes refuses them; while the owner approves on the board only, each waits there as a one-action list
  * (decision 0071).
  */
-export const CONFIG_ACTIONS = ["update_rulebook", "add_stage", "update_stage", "archive_stage", "add_project_status", "update_project_status", "archive_project_status", "add_person_status", "update_person_status", "add_sub_status", "update_sub_status", "add_field", "update_field"] as const;
+export const CONFIG_ACTIONS = ["update_rulebook", "add_stage", "update_stage", "archive_stage", "add_project_status", "update_project_status", "archive_project_status", "add_person_status", "update_person_status", "add_sub_status", "update_sub_status", "add_field", "update_field", "add_view", "update_view", "archive_view"] as const;
 
 export type ConfigActionName = (typeof CONFIG_ACTIONS)[number];
 
@@ -190,6 +194,9 @@ const ACTION_SCHEMAS = {
   update_sub_status: updateSubStatusInput.extend({ action: named("update_sub_status") }),
   add_field: addFieldInput.extend({ action: named("add_field") }),
   update_field: updateFieldInput.extend({ action: named("update_field") }),
+  add_view: addViewInput.extend({ action: named("add_view") }),
+  update_view: updateViewInput.extend({ action: named("update_view") }),
+  archive_view: archiveViewInput.extend({ action: named("archive_view") }),
 } as const satisfies Record<ProposalActionName, z.ZodObject>;
 
 /** One action: a record tool's input plus `action`, the tool's name (a discriminated union on it). */
@@ -236,6 +243,9 @@ export const recordActionSchema = z.discriminatedUnion("action", [
   ACTION_SCHEMAS.update_sub_status,
   ACTION_SCHEMAS.add_field,
   ACTION_SCHEMAS.update_field,
+  ACTION_SCHEMAS.add_view,
+  ACTION_SCHEMAS.update_view,
+  ACTION_SCHEMAS.archive_view,
 ]);
 
 export type RecordAction = z.output<typeof recordActionSchema>;
@@ -319,6 +329,9 @@ const REF_FIELDS: Record<ProposalActionName, RefSpec[]> = {
   update_sub_status: [],
   add_field: [],
   update_field: [],
+  add_view: [],
+  update_view: [],
+  archive_view: [],
 };
 
 /** What an action adds (or, for qualify_lead's person, names) that a later "@n" could point at. */
@@ -458,7 +471,7 @@ function projectQuestion(match: Match<ProjectRow>, ref: string): Found {
 export async function resolveActions(src: Reader, actions: readonly RecordAction[]): Promise<{ actions: ResolvedAction[]; questions: string[] }> {
   const { db } = readerOf(src);
   // Every project input refuses while projects are off, before any name is matched (the memo makes this read free).
-  const projectful = actions.some((action) => action.action === "add_project" || action.action === "update_project" || action.action === "add_template" || action.action === "update_template" || action.action === "save_project_as_template" || isProjectStatusAction(action) || refsOf(action).some((ref) => ref.kind === "project"));
+  const projectful = actions.some((action) => action.action === "add_project" || action.action === "update_project" || action.action === "add_template" || action.action === "update_template" || action.action === "save_project_as_template" || isProjectStatusAction(action) || (action.action === "add_view" && action.module === "projects") || refsOf(action).some((ref) => ref.kind === "project"));
   if (projectful) await requireProjects(src);
   const named = actions.map((action) => refsOf(action).filter((ref) => refNumber(ref.value) === null));
   const asked: Record<RefKind, string[]> = { contact: [], deal: [], task: [], project: [] };
@@ -640,6 +653,14 @@ export async function runAction(ctx: Ctx, action: ResolvedAction, _deps: { extra
       const { field, ...patch } = omitAction(action);
       return updateField(ctx, field, patch);
     }
+    case "add_view":
+      return addView(ctx, omitAction(action));
+    case "update_view": {
+      const { view, ...patch } = omitAction(action);
+      return updateView(ctx, view, patch);
+    }
+    case "archive_view":
+      return archiveView(ctx, action.view);
   }
 }
 

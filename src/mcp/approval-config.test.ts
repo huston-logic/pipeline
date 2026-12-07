@@ -6,7 +6,9 @@ import { createTestDb } from "../db/sqlite-d1.ts";
 import { applyChanges } from "../services/proposals.ts";
 import { updateRulebook } from "../services/rulebook.ts";
 import { updateField } from "../services/fields.ts";
-import { updateStage } from "../services/stages.ts";
+import { UserError } from "../services/errors.ts";
+import { addStage, updateStage } from "../services/stages.ts";
+import { updateView } from "../services/views.ts";
 import { undoChange } from "../services/undo.ts";
 import { DEFAULT_TZ } from "../time.ts";
 import { createMcpServer } from "./server.ts";
@@ -194,7 +196,7 @@ test("on the board only add_field proposes; the owner's Approve writes it and Un
   const audits = await count("audit_log");
   const answer = await okText(c, "add_field", { entity: "deal", label: "Budget", type: "choice", choices: ["Small", "Medium", "Large"] });
   assert.match(answer.headline, /Approve on the board: .*\/pending\./);
-  assert.match(answer.headline, /Add\n- Field "Budget" on deals: type choice; choices Small, Medium, Large/);
+  assert.match(answer.headline, /Add\n- Field "Budget" on deals: type choice; choices "Small", "Medium", "Large"/);
   assert.deepEqual(await fieldLabels(db), []);
   assert.equal(await count("audit_log"), audits);
 
@@ -235,4 +237,91 @@ test("on the board only add_sub_status and update_sub_status propose", async () 
   await ok(c, "update_settings", { approveIn: "board" });
   assert.match((await okText(c, "add_sub_status", { status: "partner", label: "Wholesale" })).headline, /Add\n- Sub-status "Wholesale" of Partner/);
   assert.match((await okText(c, "update_sub_status", { status: "lead", subStatus: "bad", label: "Spam" })).headline, /Update\n- Sub-status "Bad lead" of Lead: label Bad lead -> Spam/);
+});
+
+test("in chat every other configuration tool writes at once as it always did", async () => {
+  const { db, c } = await setup();
+  db.exec("UPDATE settings SET projects = 1");
+  const added = await ok(c, "add_field", { entity: "deal", label: "Budget", type: "text" });
+  const calls: [string, Record<string, unknown>, RegExp][] = [
+    ["update_stage", { stage: "call_done", label: "Call finished" }, /^Renamed stage Call done to Call finished/],
+    ["add_stage", { label: "Spare" }, /^Added stage Spare/],
+    ["archive_stage", { stage: "spare" }, /^Archived stage Spare/],
+    ["add_project_status", { label: "Waiting on client" }, /^Added project status "Waiting on client"/],
+    ["archive_project_status", { key: "waiting_on_client" }, /^Archived project status Waiting on client/],
+    ["update_person_status", { status: "partner", label: "Allies" }, /^Renamed person status Partner to Allies/],
+    ["add_sub_status", { status: "partner", label: "Wholesale" }, /^Added sub-status Wholesale \(key wholesale\) to Allies/],
+    ["update_sub_status", { status: "lead", subStatus: "bad", label: "Spam" }, /^Renamed sub-status Bad lead of Lead to Spam/],
+    ["update_field", { field: (added.data as { fieldId: string }).fieldId, label: "Spend" }, /^Updated deal field Budget: /],
+    ["add_view", { name: "Partners", module: "people" }, /^Added people view Partners \(vw_/],
+  ];
+  for (const [tool, args, headline] of calls) {
+    const done = await ok(c, tool, args);
+    assert.match(done.headline, headline, tool);
+    assert.match(String((done.data as { changeId?: string }).changeId), /^chg_/, tool);
+  }
+  const updated = await ok(c, "update_view", { view: "Partners", name: "Best partners" });
+  assert.match(updated.headline, /^Updated view Partners: name to Best partners/);
+  assert.match(String((updated.data as { changeId?: string }).changeId), /^chg_/);
+  const archived = await ok(c, "archive_view", { view: "Best partners" });
+  assert.match(archived.headline, /^Archived view Best partners/);
+  assert.match(String((archived.data as { changeId?: string }).changeId), /^chg_/);
+});
+
+const viewNames = async (db: Awaited<ReturnType<typeof setup>>["db"]) =>
+  (await db.prepare("SELECT name FROM views WHERE archived = 0 ORDER BY module, position").all<{ name: string }>()).results.map((row) => row.name);
+
+test("on the board only add_view proposes; the owner's Approve writes it, Undo removes it", async () => {
+  const { db, c, count } = await setup();
+  await ok(c, "update_settings", { approveIn: "board" });
+  const audits = await count("audit_log");
+  const answer = await okText(c, "add_view", { name: "Partners", module: "people", filters: { personStatus: "partner" }, layout: "table" });
+  assert.match(answer.headline, /Approve on the board: .*\/pending\./);
+  assert.match(answer.headline, /Add\n- View "Partners" \(people\): filters person status Partner; sort by name, A to Z; layout table; columns /);
+  assert.deepEqual(await viewNames(db), []);
+  assert.equal(await count("audit_log"), audits);
+  const id = (answer.data as { proposal: string }).proposal;
+  assert.match(await fails(c, "apply_changes", { proposal: id }), /\/pending/);
+
+  await applyChanges(owner(db), id, { extraOwnerEmails: [] });
+  assert.deepEqual(await viewNames(db), ["Partners"]);
+  assert.equal(await count("audit_log"), audits + 1);
+  const row = await db.prepare("SELECT id, tool, actor FROM audit_log ORDER BY rowid DESC LIMIT 1").first<{ id: string; tool: string; actor: string }>();
+  assert.equal(row?.tool, "apply_changes");
+  assert.equal(row?.actor, "owner");
+  await undoChange({ db, now: NOW, actor: "owner", tool: "undo_change" }, row?.id ?? "");
+  assert.deepEqual(await viewNames(db), []);
+});
+
+test("on the board only update_view and archive_view propose, and a view renamed since refuses the apply", async () => {
+  const { db, c } = await setup();
+  const added = await ok(c, "add_view", { name: "Partners", module: "people" });
+  const viewId = (added.data as { viewId: string }).viewId;
+  await ok(c, "update_settings", { approveIn: "board" });
+  const rename = await okText(c, "update_view", { view: viewId, name: "Allies" });
+  assert.match(rename.headline, /Update\n- View "Partners" \(people\): name Partners -> Allies/);
+  const archive = await okText(c, "archive_view", { view: viewId });
+  assert.match(archive.headline, /Update\n- View "Partners" \(people\): archive; order Partners -> \(none\)/);
+  assert.deepEqual(await viewNames(db), ["Partners"]);
+  await updateView({ db, now: NOW, actor: "owner", tool: "update_view" }, viewId, { name: "Friends" });
+  await assert.rejects(applyChanges(owner(db), (rename.data as { proposal: string }).proposal, { extraOwnerEmails: [] }), /changed since this list was made/);
+  await assert.rejects(applyChanges(owner(db), (archive.data as { proposal: string }).proposal, { extraOwnerEmails: [] }), /changed since this list was made/);
+  assert.deepEqual(await viewNames(db), ["Friends"]);
+});
+
+test("a projects view is refused before it is proposed while projects are off", async () => {
+  const { c, count } = await setup();
+  await ok(c, "update_settings", { approveIn: "board" });
+  const proposals = await count("proposals");
+  assert.match(await fails(c, "add_view", { name: "Running", module: "projects" }), /projects/i);
+  assert.equal(await count("proposals"), proposals);
+});
+
+test("a stage added by the owner after the list was made refuses the apply, and only one such stage exists", async () => {
+  const { db, c } = await setup();
+  await ok(c, "update_settings", { approveIn: "board" });
+  const id = ((await okText(c, "add_stage", { label: "Demo booked" })).data as { proposal: string }).proposal;
+  await addStage({ db, now: NOW, actor: "owner", tool: "add_stage" }, { label: "Demo booked" });
+  await assert.rejects(applyChanges(owner(db), id, { extraOwnerEmails: [] }), UserError);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM stages WHERE label = 'Demo booked'").first<number>("n"), 1);
 });
