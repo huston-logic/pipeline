@@ -40,7 +40,12 @@ export function registerProposalTools(server: McpServer, deps: ToolDeps): void {
       description:
         `Plans up to ${PROPOSAL_MAX_ACTIONS} record changes as one list and answers the list to show the owner; nothing ` +
         `changes yet. Each action is a record tool's input plus action, the tool's name (${RECORD_ACTIONS.join(", ")}). ` +
+        "update_task (task, then any of title, description, dueAt, status, blockedReason, subTasks) has no tool of its own: it only goes here. " +
+        "archive_deal (deal: an id or exact title) and unarchive_deal (deal: the archived deal's id) are proposal-only too: archive_deal retires a deal and moves its open tasks to its person; unarchive_deal brings it back. " +
         "While approveIn is board, an action may also be a rule tool (add_rule, update_rule, pause_rule, resume_rule; at most " + `${RULE_ACTIONS_MAX}` + " a list); in chat those tools write at once. " +
+        "While approveIn is board, an action may also be a configuration tool (update_rulebook, the stage, person status, " +
+        "sub-status, project status, field, view, work type, client rate and campaign draft tools), alone in its list; in " +
+        "chat those write at once. " +
         "Name records by id or by name: a name that matches several records, or none, answers questions to ask the owner " +
         "and stores nothing. \"@n\" names the person, deal or task action n adds: as the deal or contact of a later " +
         "log_activity or add_task, or as the deal, contact or task of a later start_timer or add_time_entry. \"@n\" also " +

@@ -4,6 +4,7 @@ import type { RulebookRow } from "../db/db.ts";
 import { getRulebook } from "../db/queries.ts";
 import { type ChangeResult, commitChange, type Ctx, updatedRow } from "./change.ts";
 import { UserError } from "./errors.ts";
+import { plainBreaks } from "./line-diff.ts";
 
 export { getRulebook };
 
@@ -25,9 +26,13 @@ function cleanName(name: string): string {
   return text;
 }
 
-/** Creates the document, or replaces its whole text. */
-export async function updateRulebook(ctx: Ctx, name: string, markdown: string): Promise<ChangeResult> {
+/**
+ * Creates the document, or replaces its whole text. Every line break is stored as "\n": the kind carries no meaning, and
+ * a proposal's list (decision 0071) shows lines, so a change of break kind alone would show nothing yet still write.
+ */
+export async function updateRulebook(ctx: Ctx, name: string, text: string): Promise<ChangeResult> {
   const key = cleanName(name);
+  const markdown = plainBreaks(text);
   if (markdown.trim() === "") {
     throw new UserError("A rulebook document's text can't be blank. Write the document, or leave it as it is.");
   }

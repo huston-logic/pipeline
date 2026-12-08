@@ -208,6 +208,83 @@ Changes to scope, product or a decision since run 3, one line each:
 - 2026-11-25, run 9, "Projects": core, data and the AI app (#82); the board pages (#83); exports, acceptance 35 to 38 and the final-review fixes.
 - 2026-11-25, run 10, "Projects, finished": projects shaped by the owner (#87); sub-tasks (#88); AI task plans (#89); project templates (#90); approve on the board and the closing docs (#91).
 
+## Run 16, "On the board only" gates configuration (2026-12-07)
+
+Moved from docs/STATUS.md on 2026-12-07. Plan: `docs/superpowers/plans/2026-12-07-run16-gate-config.md`. Decision 0071. No migration, no new dependency, no new cron or secret. Acceptance sentences 51 to 53. Run 17 ran beside it in another session (#109 merged between PR B's push and its merge; PR C was rebased onto it, then checked in full). Each full check ran in the background while the next task went on, and no PR waited on CI before the next started (B was built on A, C on B, each moved onto main after the squash merge).
+
+| PR | What | Work window (PST) | Commits | Checks | CI |
+|---|---|---|---|---|---|
+| PR A #108 | the rulebook: `configWrite`, `CONFIG_ACTIONS`, changed lines (`line-diff.ts`), hidden characters named, decision 0071 | 08:28 to 08:42 (opened), merged 08:57 | 5 | check:fast per commit; full check before push (2,508 unit, 83 e2e); 1 code and 1 security review (both fixed) | 15 min; all green first time |
+| PR B #110 | stages, project statuses, person statuses and sub-statuses, fields, views (order before and after, keys, quoted free text) | 08:42 to 09:08 (opened), merged 09:22 | 5 | check:fast per commit; full check before push (2,547 unit, 84 e2e); 3 code and 1 security review (fixed) | 14 min; all green first time |
+| PR C #111 | work types, client rates, campaign drafts; rule 5, docs, closing | 09:08 to 09:26 (opened), merged 09:50 | 7 | check:fast per commit; full check after rebasing onto main (2,606 unit, 87 e2e) and before the last push; 1 code, 1 security and the whole-run review (fixed) | 24 min from opened to merged |
+
+Judgment calls (one line each; cost to change in brackets):
+- A configuration change goes in a list of its own: these services read their own tables, so a second action would plan on stale rows. (medium: plan-aware reads)
+- `update_settings` is not gated. (your call, 6j)
+- Campaign drafts count as configuration: alone in a list, and under board the answer gives the board link, not a review link (the draft doesn't exist yet). (small)
+- Free text the AI chose is shown whole and quoted; the board's own view pages still shorten filter text. (small)
+- A restored work type says "goes last in the order" instead of an order line (positions are never renumbered). (small)
+- The rulebook and campaign bodies store line breaks as "\n", in chat too, so a change of break kind alone is "Nothing to change". (small)
+- The plan's board-page approve and Undo for the rulebook were proved by unit tests of the owner's `applyChanges` and `undoChange` plus the MCP acceptance test; the Pending page's approve route is shared and tested since run 10. (none)
+- PRs were stacked (B on A, C on B) and moved onto main after each squash merge. (none)
+- Opus planned, coordinated and wrote the docs; Sonnet implemented and reviewed; a Haiku scout read the time and campaign code. (none)
+
+Stop queue then: `update_settings` gating and the new words (6j); the owner batch (Needs Grant 0); Dependabot #103, #104 and five alerts (Needs Grant 2). Nothing reached a real copy.
+
+Queued then:
+- `set_client_rate` finds its person by exact name, as in chat (the list now names them with their id); resolve it like the record actions' names?
+- With projects off, a project field or view refused under board reads "Action 1: ..." instead of the plain message.
+- A new campaign draft's body and a new rulebook document are the last field, unquoted (later lines sit under "| ", so nothing can be forged).
+- The order line ("order A, B -> ...") names stages and statuses unquoted; a label with a comma reads ambiguously there (the label itself is quoted above it).
+- After approval is switched back to chat, a configuration list proposed under board can still be approved on Pending changes (the owner's own yes).
+- From run 15: `live.js` is at 3,007 of 3,072 bytes gzipped; a half-typed check-back date, an unsaved stage or status choice and an open task row's fields are lost when another action swaps their part; from run 13, the Add task line hides its Due hint from sighted users and the phone's stage links on Today take two rows.
+
+## Run 15, task status, the cleanup list, the port, cloud runs (2026-12-03 to 04)
+
+Moved from docs/STATUS.md on 2026-12-07. Plan: `docs/superpowers/plans/2026-12-03-run15-task-status-cleanup-cloud.md`. Decisions 0067 to 0070. Migration 0030. No new dependency.
+
+| PR | What | Work window (PST) | Commits | Checks | CI |
+|---|---|---|---|---|---|
+| PR A #105 | task status (migration 0030), board form, `update_task`, full text in proposals (C6), C5 | 22:56 to 23:41 (opened), merged 23:54 | 11 | check:fast per commit; full check before push; in-place browser tests 30 of 30; 5 code, 1 security, 1 accessibility review | 13 min; all green first time (CI's a11y ran the full suite) |
+| PR C #106 | preview port 4831, docs/CLOUD-RUNS.md, decisions 0069 and 0070 | 23:42 to 23:53 (opened), merged 00:18 | 5 | check:fast per commit; full check before each push; 1 code review, 1 security review of the owner batch | 25 min: CI ran twice (main merged in after #105 changed the decisions index); all green |
+| PR B #107 | archive and bring back deals (C7), closing docs | 23:55 to 00:25 (opened) | 7 | check:fast per commit; full check before push; full local a11y on port 4831 (one test fixed, then green); 2 code, 1 security, 1 accessibility review, the final whole-run review | see the PR |
+
+Judgment calls (one line each; cost to change in brackets):
+- `done_at` now means "closed": Completed and Archived both set it, so no open-task read changed. (medium: a column of its own)
+- Statuses are a fixed list in code, not a table. (small: a table like project statuses)
+- The AI's `update_task`, `archive_deal` and `unarchive_deal` are proposal-only: no tool of their own, never small. (small)
+- The blocked reason is the owner's text; imports never read it; no summary quotes it. (small)
+- Archived tasks leave the project tree; a sub-task can't be reopened under an archived parent. (small: an Archived section)
+- C6 moved into PR A after A3's security review: approving AI text makes it the owner's, so it must show whole. (none)
+- A list's stored text is capped at about 90 KB, as its actions already were. (small)
+- Archived deals are ordered by last change (no archived-at column). (small: a column)
+- `npm run preview` itself moved to 4831, so Lighthouse moved too. (small)
+- The cloud batch allows only listed `gh api` writes and blocks comments; a merge queued by the workflow token starts no push-to-main runs. (your call, Needs Grant 0)
+- Implementation by Sonnet subagents, reviews by Sonnet and Opus, the hooks, workflow and docs by Opus. (none)
+
+Queued then: `live.js` at 3,007 of 3,072 bytes gzipped; a half-typed check-back date, an unsaved stage or status choice and an open task row's fields are lost when another action swaps their part; from run 13, the Add task line hides its Due hint from sighted users and the phone's stage links on Today take two rows.
+
+## Run 14, in-place actions for leads, deals and projects (2026-11-30 to 12-01)
+
+Moved from docs/STATUS.md on 2026-12-04. Plan: `docs/superpowers/plans/2026-11-30-run14-in-place-records.md`. Decisions 0064 (Archive deal), 0065 and 0066 (undo chains). No migration, no new dependency, no new words. Before and after screenshots: docs/audits/2026-11-30-run14-in-place.md.
+
+The target: a new lead to a started project took 9 page loads on main and takes 2 now (the new lead's page and the new deal's page), measured in Chrome at 1440, 390 and 320 and held by a browser test.
+
+| PR | What | Work window (PST) | Commits | Checks | CI |
+|---|---|---|---|---|---|
+| Archive deal #99 | the button, its service, decision 0064 | 14:35 to 14:53 (opened), merged 15:05 | 3 | check:fast per commit; full check before push; local a11y 459 passed; one code and one accessibility review | 12 min; all green first time |
+| Run 14 #100 | scripts, panels, regions, live forms, tests, docs | 14:54 to 15:00, paused for usage, 18:32 to open, merged 19:25 | 8 | check:fast per commit; full check before push; local a11y 475 passed; three code, two security and one accessibility review | 13 min (Lighthouse last); all green |
+| Undo fix #101 | `undo.ts`, 16 new tests, decision 0066 | after #100 opened, merged 2026-12-01 03:30 UTC | see the PR | check:fast per commit; full check before push; in-place browser tests; one adversarial code review | green |
+
+Judgment calls (one line each):
+- A project started from a deal or a person stays on that page with scripts on; before, its own page opened. (cost: small, drop `stay`)
+- A new lead's page and a new deal's page still load: whole-page swaps need `pushState`, which AGENTS.md rules out. (cost: medium, its own decision)
+- Edit, Add a deal and Add contact open as panels too; the mechanism is the same. (cost: small)
+- The sub-task question (F19) and the notice's words (F2 b) are as they were: your decisions. (cost: none)
+- A drag leaves the page where it is; the Move form follows the card with the focus. (cost: small)
+- Archive deal is board only, has no confirm page and no Bring back; its open tasks move to the person. (cost: small; run 15's decision 0068 added the AI path and Bring back)
+- Task A's scripts and the CSS were written by Opus; the server side by Sonnet; docs and test strings by Haiku. (cost: none)
+
 ## Run 13, UX audit, then the cleanup list (2026-11-30)
 
 Plan: `docs/superpowers/plans/2026-11-30-run13-ux-audit-cleanup.md`. Decision 0063, no migration, no new dependency. Before and after screenshots: the last section of docs/audits/2026-11-30-ux-audit.md. Run 12 is in the history file.

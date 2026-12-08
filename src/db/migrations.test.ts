@@ -1099,6 +1099,49 @@ test("0026 adds task and template task descriptions: old rows start empty, the c
   assert.deepEqual((await db.prepare("PRAGMA foreign_key_check").all()).results, []);
 });
 
+test("0030 gives every task a status: done tasks become completed, the rest not_started; the columns enforce their rules", async () => {
+  const db = new SqliteD1();
+  await applyMigrations(db, 29);
+  applySqlFile(db, "seed/defaults.sql");
+  db.exec(`INSERT INTO tasks (id, title) VALUES ('tk_open', 'Buy ink');
+    INSERT INTO tasks (id, title, done_at) VALUES ('tk_done', 'Send agreement', '2026-11-18T10:00:00.000Z')`);
+  const before = await snapshot(db, ["tasks"]);
+
+  assert.deepEqual(await applyMigrations(db, 30), ["0030_task_status.sql"]);
+
+  const rows = (await db.prepare("SELECT id, status, blocked_reason, version, updated_at, done_at FROM tasks ORDER BY id").all()).results;
+  assert.deepEqual(rows.map((row) => [row.id, row.status, row.blocked_reason]), [["tk_done", "completed", null], ["tk_open", "not_started", null]]);
+  assert.deepEqual(rows.map((row) => [row.version, row.updated_at]), (before.tasks ?? []).toSorted((a, b) => String(a.id).localeCompare(String(b.id))).map((row) => [row.version, row.updated_at]), "no version bump");
+  db.exec("UPDATE tasks SET status = 'blocked', blocked_reason = 'Waiting on a quote' WHERE id = 'tk_open'");
+  for (const status of ["in_progress", "archived", "completed", "not_started"]) db.exec(`UPDATE tasks SET status = '${status}' WHERE id = 'tk_open'`);
+  assert.throws(() => db.exec("UPDATE tasks SET status = 'done' WHERE id = 'tk_open'"), /CHECK/);
+  assert.throws(() => db.exec("UPDATE tasks SET status = NULL WHERE id = 'tk_open'"), /NOT NULL/);
+  assert.throws(() => db.exec("UPDATE tasks SET blocked_reason = '' WHERE id = 'tk_open'"), /CHECK/);
+  assert.throws(() => db.exec(`UPDATE tasks SET blocked_reason = hex(zeroblob(251)) WHERE id = 'tk_open'`), /CHECK/);
+  assert.deepEqual((await db.prepare("PRAGMA foreign_key_check").all()).results, []);
+});
+
+test("0032 adds a deal's source and attribution as empty columns and keeps every deal as it was", async () => {
+  const db = new SqliteD1();
+  await applyMigrations(db, 31);
+  applySqlFile(db, "seed/defaults.sql");
+  db.exec(`INSERT INTO contacts (id, name, email) VALUES ('ct_a', 'Pat Example', 'pat@example.com');
+    INSERT INTO deals (id, contact_id, title, stage_key, stage_entered_at) VALUES ('dl_a', 'ct_a', 'Example website', 'new_inquiry', '2026-11-18T17:00:00.000Z')`);
+  const before = await snapshot(db, ["deals"]);
+
+  assert.deepEqual(await applyMigrations(db, 32), ["0032_deal_source.sql"]);
+
+  const after = (await db.prepare("SELECT * FROM deals").all()).results;
+  assert.deepEqual(after.map((row) => [row.source, row.attribution]), [[null, null]]);
+  assert.deepEqual(
+    after.map((row) => Object.fromEntries(Object.entries(row).filter(([column]) => column !== "source" && column !== "attribution"))),
+    before.deals,
+  );
+  db.exec(`UPDATE deals SET source = 'google / cpc', attribution = '{"first":{}}' WHERE id = 'dl_a'`);
+  const written = await db.prepare("SELECT source, attribution FROM deals WHERE id = 'dl_a'").first<{ source: string; attribution: string }>();
+  assert.deepEqual({ ...written }, { source: "google / cpc", attribution: '{"first":{}}' });
+});
+
 test("0026 adds the title line to an unchanged capture document and keeps an edited one, the defaults say the same", async () => {
   const text = (d: SqliteD1) => d.prepare("SELECT markdown FROM rulebook WHERE name = 'capture'").first<string>("markdown");
   const unchanged = new SqliteD1();
@@ -1171,6 +1214,22 @@ test("0029 indexes the audit log by tool and time: the rows stay and the timer r
   assert.match(plan.results.map((row) => row.detail).join("\n"), /audit_log_tool_at/);
 });
 
+test("0033 indexes sourced deals: the rows stay and the switch's check uses the index", async () => {
+  const db = new SqliteD1();
+  await applyMigrations(db, 32);
+  db.exec([FAKE_ROWS.stages, FAKE_ROWS.contacts, FAKE_ROWS.deals].join(";\n"));
+  const before = await count(db, "deals");
+  assert.ok(before > 0);
+
+  assert.deepEqual(await applyMigrations(db, 33), ["0033_deals_sourced_index.sql"]);
+
+  assert.equal(await count(db, "deals"), before);
+  const plan = await db
+    .prepare("EXPLAIN QUERY PLAN SELECT EXISTS (SELECT 1 FROM deals WHERE archived = 0 AND source IS NOT NULL LIMIT 1)")
+    .all<{ detail: string }>();
+  assert.match(plan.results.map((row) => row.detail).join("\n"), /deals_sourced/);
+});
+
 /**
  * Fake rows for every table, with only the columns the table had when it was created, so they load at any later
  * version. A migration that adds a table must add its rows here (the test below fails until it does).
@@ -1202,6 +1261,8 @@ const FAKE_ROWS: Record<string, string> = {
     "INSERT INTO push_subscriptions (id, endpoint, p256dh, auth) VALUES ('ps_fake', 'https://push.example.net/send/fake', 'BAAA', 'AAAA')",
   email_log:
     "INSERT INTO email_log (message_key, received_at, local_date, matched, unmatched) VALUES ('<fake@mail.example.com>', '2026-11-18T17:00:00.000Z', '2026-11-18', 1, 0)",
+  intake_keys:
+    "INSERT INTO intake_keys (key_hash, deal_id, received_at) VALUES ('0000000000000000000000000000000000000000000000000000000000000000', 'dl_fake', '2026-11-18T17:00:00.000Z')",
   import_drafts: "INSERT INTO import_drafts (id, module, expires_at) VALUES ('im_fake', 'people', '2026-11-18T19:00:00.000Z')",
   import_draft_parts: "INSERT INTO import_draft_parts (draft_id, seq, text) VALUES ('im_fake', 1, 'name\r\nPat Example\r\n')",
   person_statuses: "INSERT INTO person_statuses (key, label, position) VALUES ('supplier', 'Supplier', 4)",

@@ -364,6 +364,16 @@ The daily brief is off after this update, on every copy (migration 0028). Until 
 no Notifications page, no brief email and no phone notification. Follow-up rules keep running as before. To turn it on,
 ask the AI app: "Turn the Brief on." Stored briefs are kept and show again once it is on.
 
+## Run 16: after you update
+
+Nothing to do: no migration, no secret, no cron. Only if you chose "On the board only" (Pending changes, under More):
+your AI app's changes to your rulebook, stages, person statuses and sub-statuses, project statuses, custom fields,
+saved views, work types, client rates and campaign drafts now wait there too, like rule changes. A campaign draft the
+AI app writes appears on Campaigns only after you approve it on Pending changes; you still review and approve sending
+it there as before. A replaced rulebook document shows the lines that change, numbered;
+a new one shows whole. A new or moved stage or status shows the order before and after. Each change is its own list
+with its own Approve and one Undo on Changes. "In chat" works as before.
+
 ## Before a release that has a new migration
 
 Migrations only go forward: there is no "undo" for a database change. Try a release on a copy's preview database

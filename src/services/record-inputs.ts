@@ -3,6 +3,7 @@
 // stop_timer, add_time_entry, update_time_entry, and decision 0055's add_project, update_project). src/mcp/tools-write.ts registers each tool
 // with its schema, and a proposal's action is the same object plus `action` (proposal-actions.ts, decision 0044).
 import { z } from "zod";
+import { TASK_STATUSES } from "../db/task-status.ts";
 import { CONTACT_TYPES } from "./activities.ts";
 import {
   contactRef,
@@ -17,6 +18,8 @@ import {
   when,
 } from "./input-schemas.ts";
 import { LEAD_STATUSES } from "./lead-status.ts";
+import { FIELD_ENTITIES, FIELD_TYPES, type ViewModule } from "../db/db.ts";
+import { ALL_SORT_KEYS, MAX_COLUMNS, MAX_FILTER_FIELDS, MAX_FILTER_TEXT, VIEW_COLUMNS, VIEW_LAYOUTS, VIEW_MODULES, VIEW_SORTS } from "./view-spec.ts";
 
 /** Owner-loggable activity types: the contact types without "form", which only comes in through /intake. */
 export const LOGGABLE = CONTACT_TYPES.filter((type) => type !== "form") as ["email", "call", "meeting", "note"];
@@ -166,7 +169,15 @@ export const updateDealInput = z.strictObject({
   fields: fieldValues("deal").optional(),
 });
 
-export const logActivityInput = z.strictObject({
+export const archiveDealInput = z.strictObject({
+  deal: dealRef("The deal to archive: its id (dl_...) or exact title. Its open tasks move to its person."),
+});
+
+export const unarchiveDealInput = z.strictObject({
+  deal: dealRef("The archived deal to bring back: its id (dl_...); an archived deal is not found by title."),
+});
+
+export const logActivityInput =z.strictObject({
   deal: dealRef().optional(),
   contact: contactRef().optional(),
   project: projectRef().optional(),
@@ -233,6 +244,21 @@ export const addTaskPlanInput = z.strictObject({
 export const completeTaskInput = z.strictObject({
   task: taskRef(),
   subTasks: z.enum(["complete", "leave"]).optional().describe('Needed when the task has open sub-tasks: "complete" finishes them too, "leave" keeps them open.'),
+});
+
+export const updateTaskInput = z.strictObject({
+  task: taskRef(),
+  title: shortText("The new title, on one line.").optional(),
+  description: orNull(longText("The new description (steps and detail, at most 10,000 characters), or null to clear it.")).optional(),
+  dueAt: orNull(when("The new due date")).optional(),
+  status: z
+    .enum(TASK_STATUSES)
+    .optional()
+    .describe("The new status: not_started, in_progress, blocked, archived or completed. A closed task (archived or completed) can only be edited by reopening it in the same action."),
+  blockedReason: orNull(shortText("Why the task is blocked, on one line, at most 500 characters; null clears it."))
+    .optional()
+    .describe("Only with status blocked (or on a task that is already Blocked). Leave it out to keep the current reason; null clears it."),
+  subTasks: z.enum(["complete", "leave"]).optional().describe('Used when completing a task that has open sub-tasks: "complete" finishes them too, "leave" keeps them open. It does not apply to archiving: a task with open sub-tasks cannot be archived until they are archived or finished.'),
 });
 
 export const snoozeTaskInput = z.strictObject({
@@ -352,6 +378,219 @@ export const updateRuleInput = z.strictObject({
     ),
   ).optional(),
   description: shortText("A new plain-English description.").optional(),
+});
+
+export const updateRulebookInput = z.strictObject({
+  name: z.string().min(1).max(40).describe("The document's name: letters, numbers, \"-\" and \"_\"."),
+  markdown: z.string().min(1).max(20_000).describe("The document's whole text, in markdown."),
+});
+
+export const addStageInput = z.strictObject({
+  label: shortText("The stage's name, for example \"Demo booked\"."),
+  kind: z.enum(["open", "won", "lost", "not_now"]).optional().describe("open (the default), or a closing kind."),
+  after: shortText("The stage it goes after: its key or label.").optional(),
+});
+
+export const updateStageInput = z.strictObject({
+  stage: shortText("The stage: its key (call_done) or label (Call done)."),
+  label: shortText("The new name.").optional(),
+  position: z.number().int().min(1).max(100).optional().describe("The new place, counting from 1."),
+});
+
+export const archiveStageInput = z.strictObject({ stage: shortText("The stage: its key or label.") });
+
+const PROJECT_STATUS_KIND = z.enum(["open", "closed"]).optional().describe("open (the default for a new status) or closed (a finished project).");
+
+export const addProjectStatusInput = z.strictObject({
+  label: shortText("The status's name, for example \"Waiting on client\" (up to 60 characters)."),
+  kind: PROJECT_STATUS_KIND,
+  position: z.number().int().min(1).optional().describe("1-based place among the live statuses; last by default."),
+});
+
+export const updateProjectStatusInput = z.strictObject({
+  key: shortText("The status: its key (on_hold) or label (On hold)."),
+  label: shortText("The new name, for example \"Paused\".").optional(),
+  kind: PROJECT_STATUS_KIND,
+  position: z.number().int().min(1).optional().describe("1-based place among the live statuses."),
+});
+
+export const archiveProjectStatusInput = z.strictObject({ key: shortText("The status: its key or label.") });
+
+export const addPersonStatusInput = z.strictObject({
+  label: shortText("The status's name, for example \"Supplier\" (up to 60 characters)."),
+  subLabel: shortText("What its sub-status field is called, for example \"Supplier type\".").optional(),
+  position: z.number().int().min(1).max(100).optional().describe("Its place among the live statuses, counting from 1."),
+});
+
+export const updatePersonStatusInput = z.strictObject({
+  status: statusRef("The status: its key or label."),
+  label: shortText("The new name.").optional(),
+  subLabel: shortText("The new name of its sub-status field.").optional(),
+  position: z.number().int().min(1).max(100).optional().describe("The new place among the live statuses, counting from 1."),
+  archived: z.boolean().optional().describe("true to archive it, false to bring it back."),
+});
+
+export const addSubStatusInput = z.strictObject({
+  status: statusRef("The person status: its key or label."),
+  label: shortText("The sub-status's name, for example \"Wholesale\" (up to 60 characters)."),
+});
+
+export const updateSubStatusInput = z.strictObject({
+  status: statusRef("The person status it belongs to: its key or label."),
+  subStatus: subStatusRef("The sub-status: its key or label."),
+  label: shortText("The new name.").optional(),
+  position: z.number().int().min(1).max(100).optional().describe("The new place in its status's list, counting from 1."),
+  archived: z.boolean().optional().describe("true to archive it, false to bring it back."),
+});
+
+export const addFieldInput = z.strictObject({
+  entity: z.enum(FIELD_ENTITIES).describe("Whether the field is on contacts, deals or projects (projects only while Projects is on)."),
+  label: shortText("The field's name, for example \"Budget\"."),
+  type: z.enum(FIELD_TYPES).describe("text, number, date or choice."),
+  choices: z.array(z.string().max(100)).max(50).optional().describe("The options of a choice field; only for choice."),
+});
+
+export const updateFieldInput = z.strictObject({
+  field: shortText("The field: its id (fd_...), or its key or label (give `entity` if both kinds of record have it)."),
+  entity: z.enum(FIELD_ENTITIES).optional().describe("Narrows a lookup by key or label."),
+  label: shortText("The new name.").optional(),
+  choices: z.array(z.string().max(100)).max(50).optional().describe("The whole list of choices, with the new ones added."),
+  archived: z.boolean().optional().describe("true to archive the field, false to bring it back."),
+});
+
+const viewRef = () => z.string().trim().min(1).max(100).describe("The saved view: its id (vw_...) or its name (see list_views).");
+
+const filterText = (description: string) => z.string().trim().min(1).max(MAX_FILTER_TEXT).describe(description);
+
+const viewFilters = z
+  .strictObject({
+    personStatus: statusRef("People views: only people with this person status, by key or label (see list_person_statuses).").optional(),
+    subStatus: subStatusRef("People views, with personStatus: only people with this sub-status of it, by key or label.").optional(),
+    stage: filterText("Deals views: only deals in this stage, open or closed, by key or label (see list_stages). Without it a deals view shows open deals.").optional(),
+    source: filterText("Only people with this source, ignoring case. For deals it matches the deal's own source, else its person's.").optional(),
+    q: filterText("Search text: the name, email, phone or account contains it (for deals, the deal's title too).").optional(),
+    status: filterText(
+      "Projects views: only projects in this status, by key or label (see list_projects), or open or closed for every " +
+        "live status of that kind.",
+    ).optional(),
+    contact: filterText("Projects views: only projects of this person, by id or exact name.").optional(),
+    archived: z.boolean().optional().describe("Projects views: true to show only archived projects. Otherwise archived ones are left out."),
+    fields: z
+      .record(z.string().max(100), z.union([z.string().max(2_000), z.number()]))
+      .refine((value) => Object.keys(value).length <= MAX_FILTER_FIELDS, `at most ${MAX_FILTER_FIELDS} fields`)
+      .optional()
+      .describe("Custom fields and the value each holds, by field key or label: contact fields for people, deal fields for deals, project fields for projects."),
+  })
+  .describe(
+    "What the view shows. People views take personStatus, subStatus, source, q and fields; deals views take stage, " +
+      "source, q and fields; projects views take status, contact, archived and fields. Leave a filter out to show " +
+      "everyone (or every open deal, or every project not archived).",
+  );
+
+const sortKeys = (module: ViewModule) => Object.keys(VIEW_SORTS[module]).join(", ");
+const columnKeys = (module: ViewModule) => Object.keys(VIEW_COLUMNS[module]).join(", ");
+
+const viewSettings = {
+  sort: z
+    .enum(ALL_SORT_KEYS as [string, ...string[]])
+    .optional()
+    .describe(
+      `People views: ${sortKeys("people")}. Deals views: ${sortKeys("deals")}. Projects views: ${sortKeys("projects")}. Default: name ` +
+        "for people, days_in_stage for deals, target for projects.",
+    ),
+  direction: z.enum(["asc", "desc"]).optional().describe("asc or desc. Default: the sort's own (A to Z, longest in stage, newest first)."),
+  layout: z.enum(VIEW_LAYOUTS).optional().describe("cards (the default) or table."),
+  columns: z
+    .array(z.string().trim().min(1).max(100))
+    .min(1)
+    .max(MAX_COLUMNS)
+    .optional()
+    .describe(
+      `The columns, in order, starting with name (people), deal (deals) or project (projects). People: ${columnKeys("people")}. ` +
+        `Deals: ${columnKeys("deals")}. Projects: ${columnKeys("projects")}. Custom fields by key or label. Default: the usual ones.`,
+    ),
+};
+
+export const addViewInput = z.strictObject({
+  name: z.string().trim().min(1).max(100).describe('What the view is called, for example "Partners" (up to 60 characters).'),
+  module: z.enum(VIEW_MODULES).describe("people, deals or projects."),
+  filters: viewFilters.optional(),
+  ...viewSettings,
+  position: z.number().int().min(1).max(100).optional().describe("Its place among the module's saved views, counting from 1. Default: last."),
+});
+
+export const updateViewInput = z.strictObject({
+  view: viewRef(),
+  name: z.string().trim().min(1).max(100).optional().describe("The new name."),
+  filters: viewFilters.optional(),
+  ...viewSettings,
+  position: z.number().int().min(1).max(100).optional().describe("The new place among the module's saved views, counting from 1."),
+});
+
+export const archiveViewInput = z.strictObject({ view: viewRef() });
+
+const rate = (what: string) => z.number().min(0).max(100_000).describe(what);
+
+export const addWorkTypeInput = z.strictObject({
+  name: shortText("The work type's name, for example \"Design\" (up to 60 characters)."),
+  hourlyRate: orNull(rate("Its hourly rate, 0 to 100,000, or null for none.")).optional(),
+  billableDefault: z.boolean().optional().describe("false when its time is usually not billed (the default is true)."),
+});
+
+export const updateWorkTypeInput = z.strictObject({
+  workType: shortText("The work type: its name or id."),
+  name: shortText("The new name.").optional(),
+  hourlyRate: orNull(rate("The new hourly rate, or null for none.")).optional(),
+  billableDefault: z.boolean().optional().describe("Whether its time is billable by default."),
+  archived: z.boolean().optional().describe("true to archive it, false to bring it back."),
+});
+
+export const setClientRateInput = z.strictObject({
+  workType: shortText("The work type: its name or id."),
+  contact: shortText("The person: their id (ct_...) or exact name."),
+  hourlyRate: z.number().min(0).max(100_000).nullable().describe("Their hourly rate, or null to clear it."),
+});
+
+const campaignAudience = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("status"), status: shortText("A person status key, for example partner (list_person_statuses).") }),
+  z.strictObject({ kind: z.literal("view"), view: shortText("The id (vw_...) of a saved view of people (list_views).") }),
+  z.strictObject({
+    kind: z.literal("people"),
+    people: z.array(shortText("A person's id (ct_...).")).min(1).max(500).describe("1 to 500 people, by id."),
+  }),
+]).describe("Who gets it: a person status, a saved view of people, or a list of people.");
+
+const campaignDraftFields = {
+  name: shortText("The campaign's name, one line (up to 100 characters). Only the owner sees it."),
+  subject: shortText("The email subject, one line, up to 150 characters. May use {{first_name}}."),
+  body: z.string().min(1).max(20_000).describe("The email, plain text, up to 20,000 characters. Blank lines make paragraphs. May use {{first_name}}."),
+  buttonLabel: shortText("The button's label (up to 40 characters). Needs buttonUrl too."),
+  buttonUrl: shortText("The button's full https:// address. Needs buttonLabel too."),
+  firstNameFallback: shortText("Used for {{first_name}} when a person has no first name (up to 40 characters; the default is \"there\")."),
+  suggestedSendAt: shortText("When you suggest it goes out, in the owner's timezone, in the future (YYYY-MM-DDTHH:mm). Only a suggestion: the owner picks the time."),
+};
+
+export const addCampaignDraftInput = z.strictObject({
+  name: campaignDraftFields.name,
+  recipients: campaignAudience,
+  subject: campaignDraftFields.subject,
+  body: campaignDraftFields.body,
+  buttonLabel: campaignDraftFields.buttonLabel.optional(),
+  buttonUrl: campaignDraftFields.buttonUrl.optional(),
+  firstNameFallback: campaignDraftFields.firstNameFallback.optional(),
+  suggestedSendAt: campaignDraftFields.suggestedSendAt.optional(),
+});
+
+export const updateCampaignDraftInput = z.strictObject({
+  id: shortText("The draft's id, cp_... (list_campaigns)."),
+  name: campaignDraftFields.name.optional(),
+  recipients: campaignAudience.optional(),
+  subject: campaignDraftFields.subject.optional(),
+  body: campaignDraftFields.body.optional(),
+  buttonLabel: orNull(campaignDraftFields.buttonLabel).optional(),
+  buttonUrl: orNull(campaignDraftFields.buttonUrl).optional(),
+  firstNameFallback: campaignDraftFields.firstNameFallback.optional(),
+  suggestedSendAt: orNull(campaignDraftFields.suggestedSendAt).optional(),
 });
 
 export const pauseRuleInput = z.strictObject({ rule: ruleRef() });

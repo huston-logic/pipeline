@@ -9,6 +9,7 @@
 // with a bulk change and described with counts.
 import type { AuditRow, ContactRow, Db, ProjectStatusRow, RuleType } from "../db/db.ts";
 import { getSettings as getSettingsRow } from "../db/queries.ts";
+import { taskStatusOf } from "../db/task-status.ts";
 import { newId } from "../ids.ts";
 import { chunkBy, sqlBytes } from "./bulk.ts";
 import {
@@ -532,6 +533,23 @@ async function archiveAgainBlocker(ctx: Ctx, changeId: string, entries: Entry[],
   return null;
 }
 
+/**
+ * An undo that would archive a deal again (undoing unarchive_deal) while it has open tasks would leave open tasks on an
+ * archived deal (decision 0068). Archiving the deal itself moves them to the person.
+ */
+async function dealArchiveAgainBlocker(ctx: Ctx, changeId: string, entries: Entry[], current: Map<Entry, Row | null>): Promise<string | null> {
+  for (const entry of entries) {
+    if (entry.table !== "deals" || entry.before?.archived !== 1 || current.get(entry)?.archived !== 0) continue;
+    const n = (await ctx.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE deal_id = ? AND done_at IS NULL").bind(entry.id).first<number>("n")) ?? 0;
+    if (n === 0) continue;
+    return (
+      `Can't undo ${changeId}: ${rowLabel("deals", entry.before)} has open tasks now. ` +
+      "Archive it with archive_deal (or on its page) instead, which moves them to the person."
+    );
+  }
+  return null;
+}
+
 const isRunningRow = (row: Row | null) => row !== null && row.ended_at === null && row.archived === 0;
 
 /**
@@ -810,6 +828,7 @@ export async function undoChange(ctx: Ctx, changeId: string, options: { origin?:
     (await reopenBlocker(ctx, id, entries, current)) ??
     (await leadAgainBlocker(ctx, id, entries, current)) ??
     (await archiveAgainBlocker(ctx, id, entries, current)) ??
+    (await dealArchiveAgainBlocker(ctx, id, entries, current)) ??
     (await runningAgainBlocker(ctx, id, entries, current));
   if (reopening !== null) throw new UserError(reopening);
 
@@ -829,6 +848,11 @@ export async function undoChange(ctx: Ctx, changeId: string, options: { origin?:
         // An undone pause is a resume, with the same cut-over (decision 0010).
         restored.params = resumedParams({ type: restored.type as RuleType, params: String(restored.params) }, ctx.now);
       }
+    }
+    if (restored !== null && entry.table === "tasks" && !("status" in restored)) {
+      // A snapshot from before migration 0030 has no status: put back the one its done_at implies, for an update and for
+      // a row written again alike (a missing column would otherwise take the default, Not started).
+      restored = { ...restored, status: taskStatusOf(restored), blocked_reason: null };
     }
     return { table: entry.table, id: entry.id, before: now, after: restored };
   });

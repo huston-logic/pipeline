@@ -180,6 +180,46 @@ test("25 sub-tasks each with a parent stay at most 40 D1 calls each way", async 
   assertAtMost(await measure(actions, more), 40);
 });
 
+test("25 update_task actions completing or archiving project tasks, some with sub-tasks, stay at most 40 D1 calls each way", async () => {
+  const ids = Array.from({ length: PROPOSAL_MAX_ACTIONS }, (_, i) => `tk_upd${String(i + 1).padStart(2, "0")}`);
+  const kids = ids.slice(0, 5).flatMap((parent, i) => [1, 2].map((k) => `INSERT INTO tasks (id, contact_id, project_id, parent_id, position, title) VALUES ('tk_kid${i}${k}', 'ct_seed01', 'pj_seed01', '${parent}', ${k}, 'Sub-step ${i}.${k}');`));
+  const more =
+    "UPDATE settings SET projects = 1; INSERT INTO projects (id, name, contact_id, status_key) VALUES ('pj_seed01', 'Retrofit', 'ct_seed01', 'active'); " +
+    ids.map((id, i) => `INSERT INTO tasks (id, contact_id, project_id, position, title) VALUES ('${id}', 'ct_seed01', 'pj_seed01', ${i + 1}, 'Step ${i + 1}');`).join(" ") +
+    kids.join(" ");
+  const actions: RecordAction[] = ids.map((task, i) =>
+    i < 5 ? { action: "update_task", task, status: "completed", subTasks: "complete" } : i < 20 ? { action: "update_task", task, status: "completed" } : { action: "update_task", task, status: "archived" },
+  );
+  assertAtMost(await measure(actions, more), 40);
+});
+
+test("25 archive_deal actions, each with open tasks, stay at most 40 D1 calls each way", async () => {
+  const people = Array.from({ length: PROPOSAL_MAX_ACTIONS }, (_, i) => i + 10);
+  const more = people
+    .map(
+      (n) =>
+        `INSERT INTO contacts (id, name) VALUES ('ct_arch${n}', 'Person${n} Example'); ` +
+        `INSERT INTO deals (id, contact_id, title, stage_key, stage_entered_at) VALUES ('dl_arch${n}', 'ct_arch${n}', 'Deal ${n}', 'new_inquiry', '2026-11-01T00:00:00.000Z'); ` +
+        `INSERT INTO tasks (id, deal_id, contact_id, title) VALUES ('tk_arch${n}', 'dl_arch${n}', 'ct_arch${n}', 'Follow up ${n}');`,
+    )
+    .join(" ");
+  const actions: RecordAction[] = people.map((n) => ({ action: "archive_deal", deal: `dl_arch${n}` }));
+  assertAtMost(await measure(actions, more), 40);
+});
+
+test("25 unarchive_deal actions stay at most 40 D1 calls each way", async () => {
+  const people = Array.from({ length: PROPOSAL_MAX_ACTIONS }, (_, i) => i + 10);
+  const more = people
+    .map(
+      (n) =>
+        `INSERT INTO contacts (id, name, person_status, sub_status, lead_status) VALUES ('ct_back${n}', 'Person${n} Example', 'lead', 'new', 'new'); ` +
+        `INSERT INTO deals (id, contact_id, title, stage_key, stage_entered_at, archived) VALUES ('dl_back${n}', 'ct_back${n}', 'Deal ${n}', 'new_inquiry', '2026-11-01T00:00:00.000Z', 1);`,
+    )
+    .join(" ");
+  const actions: RecordAction[] = people.map((n) => ({ action: "unarchive_deal", deal: `dl_back${n}` }));
+  assertAtMost(await measure(actions, more), 40);
+});
+
 test("a one-action proposal makes at most 12 D1 calls to propose and 12 to apply", async () => {
   assertAtMost(await measure([{ action: "log_activity", deal: "Pat", type: "call", summary: "Pat wants a quote by Friday." }]), 12);
 });

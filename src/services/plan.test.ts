@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openTestDb } from "../db/sqlite-d1.ts";
 import { commitChange, type Ctx, type Row, withGuardReason } from "./change.ts";
+import { ReadMemo } from "./memo.ts";
 import { PlanCollector } from "./plan.ts";
 
 const NOW = new Date("2026-11-19T18:00:00.000Z");
@@ -98,4 +99,16 @@ test("a write that read a planned row from the database, or a bulk change, is re
     /deals:dl_a was read from the database after an earlier action planned it/,
   );
   assert.throws(() => ctx.plan.record(ctx, { target, summary: "Big", changes: [], bulk: true }), /bulk/);
+});
+
+test("a plan can write a memo table only when it is made with memoWrites (one configuration action)", async () => {
+  const db = await openTestDb();
+  const row = { key: "call_done", label: "Call done", version: 1 };
+  const input = { target: { table: "stages" as const, id: "call_done" }, summary: "x", changes: [{ table: "stages" as const, id: "call_done", before: row, after: { ...row, label: "Call" } }] };
+  const ctx = (plan: PlanCollector): Ctx => ({ db, now: NOW, actor: "ai", tool: "x", plan, memo: new ReadMemo(db) });
+  const closed = new PlanCollector();
+  assert.throws(() => closed.record(ctx(closed), input), /A plan can't change stages: the request memo holds it\./);
+  const open = new PlanCollector({ memoWrites: true });
+  open.record(ctx(open), input);
+  assert.equal(open.row("stages", "call_done")?.label, "Call");
 });

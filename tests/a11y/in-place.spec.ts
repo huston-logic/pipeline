@@ -82,6 +82,34 @@ test.describe.serial("with scripts on", () => {
     expect(await mark(page), "the page was not reloaded").toBe(1);
   });
 
+  // Run 15: a task's status is set from its open row, in place; the reason shows only while Blocked is chosen.
+  test("an opened row's Status form sets Blocked with a reason in place, and Undo puts it back", async ({ page }) => {
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.evaluate(() => {
+      (window as unknown as { __marker?: number }).__marker = 1;
+    });
+    const row = page.locator(".today-group > ul > li.task-row:not(.next-step-row):not(.project-row)").first();
+    await row.locator(":scope > details.task-open > summary").click();
+    const form = row.locator("form.task-status-form");
+    await expect(form.getByLabel("Status")).toBeVisible();
+    await expect(form.getByLabel("Blocked reason")).toBeHidden();
+    await form.getByLabel("Status").selectOption("blocked");
+    await expect(form.getByLabel("Blocked reason")).toBeVisible();
+    await expectClean(page, "an open row with the Status form");
+    await form.getByLabel("Blocked reason").fill("Waiting on the permit");
+    await form.getByRole("button", { name: /^Set status/ }).click();
+    await expect(notice(page)).toContainText("Blocked");
+    const first = page.locator(".today-group > ul > li.task-row:not(.next-step-row):not(.project-row)").first();
+    await expect(first.locator(".task-status-tag").first()).toHaveText("Blocked");
+    await expect(first.locator(".task-reason").first()).toHaveText("Waiting on the permit");
+    expect(await mark(page), "the page was not reloaded").toBe(1);
+    await notice(page).getByRole("button", { name: /^Undo/ }).click();
+    await expect(notice(page)).toContainText("Undone");
+    await expect(first.locator(".task-status-tag")).toHaveCount(0);
+    await expect(first.locator(".task-reason")).toHaveCount(0);
+    expect(await mark(page), "the page was not reloaded").toBe(1);
+  });
+
   // Run 13 (decision 0063): every notice has Close. With scripts on it empties the live region in place and takes
   // `change` out of the address, so a reload does not bring the notice back. Writes nothing.
   test("Close empties a notice in place and drops change from the address", async ({ page }) => {
@@ -239,6 +267,22 @@ test.describe.serial("lead, deal and project actions in place", () => {
     await undoHere(page);
     await expect(page.getByRole("button", { name: /^Archive deal/ })).toBeVisible();
     expect(await mark(page)).toBe(1);
+  });
+
+  test("an archived deal is found on Archived deals and brought back in place", async ({ page }) => {
+    await page.goto("/deals/dl_seed01", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /^Archive deal/ }).click();
+    await expect(page.locator('[data-region="deal"]')).toContainText("This deal is archived.");
+    await page.goto("/pipeline/archived", { waitUntil: "networkidle" });
+    // Found by its address: the demo seed's titles may change (decision 0016).
+    await expect(page.locator('main a[href="/deals/dl_seed01"]')).toBeVisible();
+    await expectClean(page, "Archived deals with a row");
+    await setMark(page);
+    await page.getByRole("button", { name: /^Bring back deal/ }).click();
+    await expect(page.getByText("No archived deals.")).toBeVisible();
+    expect(await mark(page), "the page was not reloaded").toBe(1);
+    await page.goto("/pipeline", { waitUntil: "networkidle" });
+    await expect(page.locator('[data-deal="dl_seed01"]')).toBeVisible();
   });
 
   test("a refused move is answered where the form was, and Back to the page puts the form back", async ({ page }) => {

@@ -3,13 +3,17 @@
 // tasks "Tasks", logged activities "Notes" (a deal's stage move is shown on its Update line), time entries "Time".
 // Keys become the owner's labels; outside text is never shown: a record named from outside is named by id
 // (labels.ts), and an old value from outside reads "(text from outside)".
-import type { ContactRow, Db, DealRow, ProjectRow, RuleType, TaskRow } from "../db/db.ts";
+import type { ContactRow, Db, DealRow, ProjectRow, RuleType, TaskRow, WorkTypeRow } from "../db/db.ts";
+import { isTaskStatus, TASK_STATUS_LABELS } from "../db/task-status.ts";
 import { formatLocal, localWhen } from "../time.ts";
 import type { ChangeInput, ChangeTable, Row } from "./change.ts";
 import { changedColumns, oneLine, rowKey } from "./change.ts";
 import { capitalize, columnLabel, joinAnd, rowLabel, short } from "./describe.ts";
 import { activityText, contactName, dealLabel, dealTitle, isTrusted, projectTitle, taskTitle, untrustedFields } from "./labels.ts";
 import { parseObject, stageLabels } from "./lookup.ts";
+import { audienceText, campaignItem } from "./proposal-campaign-text.ts";
+import { clientRateItem, fieldItem, personWithId, rulebookItem, workTypeItem } from "./proposal-config-text.ts";
+import { isPositionedTable, positionedItems } from "./proposal-positioned-text.ts";
 import { describeRule, parseRuleParams } from "./rules.ts";
 import { fieldDefRows, memoWorkType, type Reader, readerOf } from "./memo.ts";
 import { LEAD } from "./person-move.ts";
@@ -46,7 +50,7 @@ const fieldText = ({ field, from, to }: Item["fields"][number]) =>
   field === "" ? to : from === undefined ? `${field} ${to}` : `${field} ${from} -> ${to}`;
 
 const itemLine = (item: Item) =>
-  [`- ${item.record}${item.fields.length > 0 ? `: ${item.fields.map(fieldText).join("; ")}` : ""}`, ...(item.lines ?? [])].join("\n");
+  [`- ${item.record}${item.fields.length > 0 ? `: ${item.fields.map(fieldText).join("; ")}` : ""}`, ...(item.lines ?? [])].map(withBreaks).join("\n");
 
 /** The ends of the AI-directed first line and closing paragraph of a list; the board draws a stored list without them. */
 export const INTRO_END = "Nothing has changed yet.";
@@ -65,13 +69,29 @@ export function shownLines(text: string): ShownLine[] {
   const lines = text.split("\n");
   const body = lines.slice(lines[0]?.endsWith(INTRO_END) ? 1 : 0);
   const end = body.findIndex((line) => line.startsWith(FOOTER_START));
-  return (end < 0 ? body : body.slice(0, end))
-    .filter((line) => line.trim() !== "")
-    .map((line) => {
-      const indent = line.length - line.trimStart().length;
-      const trimmed = line.trim();
-      return { depth: Math.floor(indent / 2), text: trimmed.replace(/^- /, ""), heading: indent === 0 && headings.has(trimmed) };
-    });
+  const out: ShownLine[] = [];
+  for (const line of (end < 0 ? body : body.slice(0, end)).filter((one) => one.trim() !== "")) {
+    const indent = line.length - line.trimStart().length;
+    const trimmed = line.trim();
+    const last = out.at(-1);
+    // A line break inside a value (see withBreaks) continues the line before it.
+    if (last !== undefined && (trimmed === "|" || trimmed.startsWith("| "))) {
+      last.text += `\n${trimmed.slice(2)}`;
+      continue;
+    }
+    out.push({ depth: Math.floor(indent / 2), text: trimmed.replace(/^- /, ""), heading: indent === 0 && headings.has(trimmed) });
+  }
+  return out;
+}
+
+/**
+ * A line whose value holds line breaks, written as the stored text: each later line sits two spaces deeper than the
+ * line's own indent and starts "| ", so it can never be read as an item or a heading (shownLines joins them again).
+ */
+function withBreaks(line: string): string {
+  const [first = "", ...rest] = line.replace(/\r\n|[\r\v\f\u0085\u2028\u2029]/g, "\n").split("\n");
+  const pad = " ".repeat(first.length - first.trimStart().length + 2);
+  return [first, ...rest.map((more) => `${pad}| ${more}`)].join("\n");
 }
 
 export function renderProposal(list: ProposalList, meta: { id: string; expiresLocal: string }): string {
@@ -114,7 +134,7 @@ const NONE = "(none)";
 const ORDER: Partial<Record<ChangeTable, string[]>> = {
   contacts: ["name", "person_status", "business", "email", "phone", "source", "notes", "fields", "archived"],
   deals: ["stage_key", "status", "title", "contact_id", "value", "next_step", "next_at", "fields", "archived"],
-  tasks: ["title", "for", "due_at", "snoozed_until", "done_at"],
+  tasks: ["title", "for", "due_at", "status", "blocked_reason", "snoozed_until", "done_at"],
   projects: ["name", "status_key", "start_at", "target_at", "notes", "archived"],
 };
 
@@ -221,7 +241,7 @@ async function namedRows(db: Db, input: ChangeInput, planned: ReadonlyMap<string
 const SHOWN_MAX = 300;
 
 /** One value as the owner reads it. */
-function shown(names: Names, table: ChangeTable, column: string, value: unknown): string {
+function shown(names: Names, table: ChangeTable, column: string, value: unknown, old = false): string {
   if (value === null || value === undefined || value === "") return NONE;
   if (DATE_COLUMNS.has(column) && value === names.now) return "now";
   if (DATE_COLUMNS.has(column) && typeof value === "string") {
@@ -232,16 +252,25 @@ function shown(names: Names, table: ChangeTable, column: string, value: unknown)
   if (column === "stage_key") return names.stages.get(String(value)) ?? String(value);
   if (column === "archived") return value === 1 ? "yes" : "no";
   if (table === "deals" && column === "status") return STATUS_WORDS[String(value)] ?? String(value);
+  if (table === "tasks" && column === "status" && isTaskStatus(value)) return TASK_STATUS_LABELS[value];
   if (table === "projects" && column === "status_key") return names.projectStatuses.get(String(value)) ?? String(value);
   if (typeof value === "boolean") return value ? "yes" : "no";
+  const key = `${table}.${column}`;
+  if (FULL_TEXT.has(key) || (!old && NEW_FULL_TEXT.has(key))) return String(value);
   return short(String(value), SHOWN_MAX);
 }
 
-/** A value, or OUTSIDE when the row marks the column (or the custom field) as outside text. */
-function cell(names: Names, table: ChangeTable, row: Row, column: string, value: unknown, fieldKey?: string): string {
+/** The columns whose text the owner reads whole, line breaks kept: they are what a yes would write. */
+const FULL_TEXT = new Set(["tasks.description", "tasks.blocked_reason", "time_entries.notes"]);
+
+/** Notes on a person, deal or project: a proposed value shows whole, but the old value being replaced is still cut (it can be long). */
+const NEW_FULL_TEXT = new Set(["contacts.notes", "deals.notes", "projects.notes"]);
+
+/** A value, or OUTSIDE when the row marks the column (or the custom field) as outside text. `old` is the value being replaced. */
+function cell(names: Names, table: ChangeTable, row: Row, column: string, value: unknown, fieldKey?: string, old = false): string {
   const outside = untrustedFields(row);
   if (outside.has(column) || (fieldKey !== undefined && (outside.has(fieldKey) || outside.has(`fields.${fieldKey}`)))) return OUTSIDE;
-  return shown(names, table, column, value);
+  return shown(names, table, column, value, old);
 }
 
 const statusText = (names: Names, row: Row) => names.statuses.both(String(row.person_status), (row.sub_status as string | null) ?? null);
@@ -281,6 +310,10 @@ async function updatedFields(names: Names, table: ChangeTable, id: string, befor
   show(names, table, id, columns);
   // A task's position is its order among siblings, which the list keeps; a moved task's earlier place isn't news.
   if (table === "tasks") columns = columns.filter((column) => column !== "position" && column !== "parent_id");
+  // A task done now has the status Completed, which "done" already says (migration 0030).
+  if (table === "tasks" && columns.includes("done_at") && after.status === "completed") {
+    columns = columns.filter((column) => column !== "status" && (column !== "blocked_reason" || (before.blocked_reason ?? null) !== null));
+  }
   if (columns.includes("person_status") || columns.includes("sub_status")) {
     columns = [...columns.filter((column) => column !== "sub_status" && column !== "person_status"), "person_status"];
   }
@@ -295,13 +328,17 @@ async function updatedFields(names: Names, table: ChangeTable, id: string, befor
   for (const column of columns) {
     if (column === "fields") {
       out.push(...fieldChanges(names, table, before, after));
+    } else if (table === "deals" && column === "archived") {
+      out.push({ field: "", to: after.archived === 1 ? "archive this deal" : "bring this deal back" });
     } else if (column === "person_status") {
       out.push({ field: LABELS[column] ?? column, from: statusText(names, before), to: statusText(names, after) });
+    } else if (table === "tasks" && column === "blocked_reason" && (after[column] === null || after[column] === undefined)) {
+      out.push({ field: "blocked reason", from: cell(names, table, before, column, before[column]), to: "(cleared)" });
     } else if (column === "for") {
       out.push({ field: "for", from: (await forWhom(names, before)) ?? NONE, to: (await forWhom(names, after)) ?? NONE });
     } else {
       const field = LABELS[column] ?? columnLabel(column);
-      out.push({ field, from: cell(names, table, before, column, before[column]), to: cell(names, table, after, column, after[column]) });
+      out.push({ field, from: cell(names, table, before, column, before[column], undefined, true), to: cell(names, table, after, column, after[column]) });
     }
   }
   // Values the owner confirms as their own (no longer outside text) without changing them.
@@ -377,7 +414,7 @@ async function noteItem(names: Names, id: string, row: Row): Promise<Item> {
   const project = await planned<ProjectRow>(names, "projects", (row.project_id as string | null | undefined) ?? null);
   const words = TYPE_WORDS[String(row.type)] ?? `${capitalize(String(row.type))} with`;
   const who = contact ? contactName(contact) : NONE;
-  const fields: Item["fields"] = [{ field: "", to: short(activityText({ id, summary: String(row.summary), actor: String(row.actor) }), SHOWN_MAX) }];
+  const fields: Item["fields"] = [{ field: "", to: activityText({ id, summary: String(row.summary), actor: String(row.actor) }) }];
   if (row.occurred_at !== row.created_at) fields.push({ field: "on", to: shown(names, "activities", "occurred_at", row.occurred_at) });
   return { record: `${words} ${who}${deal ? ` about ${dealTitle(deal)}` : project ? ` about ${projectWord(project)}` : ""}`, id, fields };
 }
@@ -387,10 +424,13 @@ async function taskItem(names: Names, id: string, before: Row | null, after: Row
   const who = await forWhom(names, after);
   // A task the owner or the AI app adds is the owner's own: its source says so and isn't worth a word.
   // The position is the order among siblings: the list's own order shows it.
-  show(names, "tasks", id, ["title", "deal_id", "contact_id", "project_id", "parent_id", "position", "due_at", "description", ...(after.source === "owner" ? ["source"] : [])]);
+  // A new task is Not started: the "New task" line says it, as it does for the source.
+  show(names, "tasks", id, ["title", "deal_id", "contact_id", "project_id", "parent_id", "position", "due_at", "description", "status", "blocked_reason", "done_at", ...(after.source === "owner" ? ["source"] : [])]);
+  // A task added and then closed in the same list (its parent completed with its sub-tasks) is added as done.
+  const done = after.done_at === null || after.done_at === undefined ? [] : [{ field: "done", to: shown(names, "tasks", "done_at", after.done_at) }];
   const parent = await planned<TaskRow>(names, "tasks", (after.parent_id as string | null | undefined) ?? null);
   const under = parent ? [{ field: "under", to: `task ${taskTitle(parent)}` }] : [];
-  const about = typeof after.description === "string" ? [{ field: "description", to: short(cell(names, "tasks", after, "description", after.description), 80) }] : [];
+  const about = typeof after.description === "string" ? [{ field: "description", to: cell(names, "tasks", after, "description", after.description) }] : [];
   return {
     record: `New task ${taskTitle(after as unknown as { id: string; title: string })}`,
     id,
@@ -398,6 +438,7 @@ async function taskItem(names: Names, id: string, before: Row | null, after: Row
       who === null ? { field: "", to: "no person or deal" } : { field: "for", to: who },
       ...under,
       { field: "due", to: shown(names, "tasks", "due_at", after.due_at) },
+      ...done,
       ...about,
     ],
   };
@@ -435,12 +476,12 @@ const taskTitleOf = (row: Row) => taskTitle(row as unknown as { id: string; titl
 async function taskLines(names: Names, rows: readonly Row[]): Promise<string[]> {
   const nodes: TreeNode[] = [];
   for (const row of rows) {
-    show(names, "tasks", String(row.id), ["title", "deal_id", "contact_id", "project_id", "parent_id", "position", "due_at", "work_type_id", "description", ...(row.source === "owner" ? ["source"] : [])]);
+    show(names, "tasks", String(row.id), ["title", "deal_id", "contact_id", "project_id", "parent_id", "position", "due_at", "work_type_id", "description", "status", "blocked_reason", ...(row.source === "owner" ? ["source"] : [])]);
     const words: string[] = [];
     if (row.due_at !== null && row.due_at !== undefined) words.push(`due ${shown(names, "tasks", "due_at", row.due_at)}`);
     const type = await workTypeName(names, row.work_type_id);
     if (type !== null) words.push(type);
-    if (typeof row.description === "string") words.push(`Description: ${short(row.description, 80)}`);
+    if (typeof row.description === "string") words.push(`Description: ${row.description}`);
     nodes.push({ row, words });
   }
   return treeLines(nodes, taskTitleOf);
@@ -480,19 +521,21 @@ async function templateLines(names: Names, rows: readonly Row[]): Promise<string
     if (typeof row.due_days === "number") words.push(`due ${row.due_days} ${row.due_days === 1 ? "day" : "days"} after the start`);
     const type = await workTypeName(names, row.work_type_id);
     if (type !== null) words.push(type);
-    if (typeof row.description === "string") words.push(`Description: ${short(row.description, 80)}`);
+    if (typeof row.description === "string") words.push(`Description: ${row.description}`);
     nodes.push({ row, words });
   }
   return treeLines(nodes, templateTitle);
 }
 
-/** A work type's name, archived ones too (work types are configuration: a plan never writes them). */
-async function workTypeName(names: Names, id: unknown): Promise<string | null> {
+/** A work type's row, archived ones too (a time entry or client rate names one; the plan doesn't write it). */
+async function workTypeRow(names: Names, id: unknown): Promise<WorkTypeRow | null> {
   if (typeof id !== "string") return null;
   const memoized = await memoWorkType(names.src, id);
-  if (memoized !== undefined) return memoized?.name ?? null;
-  return readerOf(names.src).db.prepare("SELECT name FROM work_types WHERE id = ?").bind(id).first<string>("name");
+  if (memoized !== undefined) return memoized;
+  return readerOf(names.src).db.prepare("SELECT * FROM work_types WHERE id = ?").bind(id).first<WorkTypeRow>();
 }
+
+const workTypeName = async (names: Names, id: unknown): Promise<string | null> => (await workTypeRow(names, id))?.name ?? null;
 
 /** "Time 1 h 30 min, Design, billable at $95.00/h ($142.50), for Pat Example", or "Timer started now, ..." for a running one. */
 async function entryLine(names: Names, row: Row): Promise<string> {
@@ -647,7 +690,13 @@ export async function shownList(src: Reader, input: ChangeInput, tz: string, now
   const copies = new Map<string, Row[]>();
   const added = new Map<string, Row[]>();
   const removed = new Map<string, Row[]>();
+  // A stage or project status and the rows its change moves: one item, its order line covering every shifted place.
+  for (const config of await positionedItems(src, input)) {
+    for (const [id, columns] of config.shows) show(names, config.table, id, columns);
+    (config.added ? list.add : list.update).push(config.item);
+  }
   for (const { table, id, before, after, group } of input.changes) {
+    if (isPositionedTable(table)) continue;
     if (table === "tasks" && before === null && after !== null && group?.startsWith("copy:") === true) {
       copies.set(String(after.project_id), [...(copies.get(String(after.project_id)) ?? []), after]);
       continue;
@@ -707,6 +756,44 @@ export async function shownList(src: Reader, input: ChangeInput, tz: string, now
     }
     if (table === "rules") {
       (before === null ? list.add : list.update).push(ruleItem(names, id, before, after));
+      continue;
+    }
+    if (table === "rulebook") {
+      const config = rulebookItem(before, after);
+      show(names, table, id, config.shows);
+      (before === null ? list.add : list.update).push(config.item);
+      continue;
+    }
+    if (table === "field_defs") {
+      const config = fieldItem(before, after);
+      show(names, table, id, config.shows);
+      (before === null ? list.add : list.update).push(config.item);
+      continue;
+    }
+    if (table === "work_types") {
+      const config = workTypeItem(before, after);
+      show(names, table, id, config.shows);
+      (before === null ? list.add : list.update).push(config.item);
+      continue;
+    }
+    if (table === "client_rates") {
+      const owner = await planned<ContactRow>(names, "contacts", String(after.contact_id));
+      const workType = await workTypeRow(names, after.work_type_id);
+      const config = clientRateItem(before, after, personWithId(String(after.contact_id), owner ? contactName(owner) : undefined), { name: workType?.name ?? String(after.work_type_id), rate: workType?.hourly_rate ?? null });
+      show(names, table, id, config.shows);
+      (before === null ? list.add : list.update).push(config.item);
+      continue;
+    }
+    // A draft's step 1 is shown with its campaign, whose item names the step's columns.
+    if (table === "campaign_steps") continue;
+    if (table === "campaigns") {
+      const step = input.changes.find((change) => change.table === "campaign_steps" && change.after?.campaign_id === id);
+      const changed = before === null || before.audience !== after.audience;
+      const audience = { before: before === null || !changed ? null : await audienceText(src, names.statuses, String(before.audience)), after: changed ? await audienceText(src, names.statuses, String(after.audience)) : null };
+      const config = campaignItem({ before, after, stepBefore: step?.before ?? null, stepAfter: step?.after ?? null }, audience, tz);
+      show(names, table, id, config.shows);
+      if (step !== undefined) show(names, "campaign_steps", step.id, config.stepShows);
+      (before === null ? list.add : list.update).push(config.item);
       continue;
     }
     if (table === "projects") {

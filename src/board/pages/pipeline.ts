@@ -7,7 +7,7 @@ import { listStages } from "../../db/queries.ts";
 import { ownerTimezone } from "../../services/lookup.ts";
 import { type DealItem, pipelineSummary, type PipelineSummary, stageCounts, type StageSummary } from "../../services/read.ts";
 import { dealsInView, VIEW_ROW_LIMIT } from "../../services/view-read.ts";
-import { DEFAULT_COLUMNS, DEFAULT_SORT } from "../../services/view-spec.ts";
+import { DEFAULT_COLUMNS, DEFAULT_SORT, type ViewSort } from "../../services/view-spec.ts";
 import { filterLabels, sortLine } from "../../services/views.ts";
 import type { PageContext } from "../context.ts";
 import type { FormContext } from "../forms.ts";
@@ -36,6 +36,11 @@ function moreNote(stage: StageSummary, limit: number): Html | "" {
   const total = formatNumber(stage.deals.length);
   return html`<p class="stage-more">Showing ${formatNumber(limit)} of ${total}, longest in this stage first. <a href="${stageListHref(stage.key)}">Show all ${total} in ${stage.label}</a></p>`;
 }
+
+const SOURCE_SORT: ViewSort = { key: "source", dir: "asc" };
+const SOURCE_COLUMNS = ["deal", "person", "source", "stage", "value", "created"];
+
+const archivedLink = html`<p class="search-clear"><a href="/pipeline/archived">Archived deals</a></p>`;
 
 const has = (fields: readonly string[], key: string) => fields.includes(key);
 
@@ -133,15 +138,15 @@ ${closedStages(stages, counts)}
 }
 
 /** /pipeline?view=list: every open deal, or one open stage's, as a table (or cards), at most 200. */
-async function listPage(ctx: PageContext): Promise<string> {
+async function listPage(ctx: PageContext, bySource = false): Promise<string> {
   const { db, now, query } = ctx;
   const tz = await ownerTimezone(db);
   const [stages, counts, labels] = await Promise.all([listStages(db), stageCounts(db), filterLabels(db)]);
   const open = stages.filter((stage) => stage.kind === "open");
-  // An unknown or closed stage is ignored.
-  const only = open.find((stage) => stage.key === query.get("stage"));
+  // An unknown or closed stage is ignored; By source (decision 0073) lists every open stage.
+  const only = bySource ? undefined : open.find((stage) => stage.key === query.get("stage"));
   const layout = pickLayout(query, "table");
-  const sort = sortFromQuery("deals", query, DEFAULT_SORT.deals);
+  const sort = sortFromQuery("deals", query, bySource ? SOURCE_SORT : DEFAULT_SORT.deals);
   const list = await dealsInView(db, now, tz, only === undefined ? {} : { stage: only.key }, sort, VIEW_ROW_LIMIT);
   const name = only === undefined ? "Open deals" : `${only.label} deals`;
   const shows = `${only === undefined ? "Every open deal" : `Open deals in ${only.label}`}; ${sortLine(sort)}.`;
@@ -158,7 +163,8 @@ ${dealsList(list.items, {
   path: "/pipeline",
   query,
   sort,
-  columns: [...DEFAULT_COLUMNS.deals],
+  columns: bySource ? [...SOURCE_COLUMNS] : [...DEFAULT_COLUMNS.deals],
+  showSource: bySource,
   fields: labels.fields,
   tz,
   name,
@@ -167,20 +173,23 @@ ${dealsList(list.items, {
   }
   return renderPage({
     region: true,
-    title: layoutTitle(only === undefined ? "Deals list" : `${only.label} deals`, layout, "table"),
+    title: layoutTitle(bySource ? "Deals by source" : only === undefined ? "Deals list" : `${only.label} deals`, layout, "table"),
     description: layoutDescription(
-      only === undefined
-        ? "Every open deal, one line each, with its person, stage, value and next step."
-        : `Every open deal in ${only.label}, one line each, with its person, value and next step.`,
+      bySource
+        ? "Every open deal ordered by where it came from, with its person, stage and value."
+        : only === undefined
+          ? "Every open deal, one line each, with its person, stage, value and next step."
+          : `Every open deal in ${only.label}, one line each, with its person, value and next step.`,
       layout,
       "table",
     ),
     current: "/pipeline",
     frame: ctx,
     body: html`<h1>Deals</h1>
-${await viewSwitch(db, "deals", { kind: "built_in", id: "list" })}
+${await viewSwitch(db, "deals", { kind: "built_in", id: bySource ? "source" : "list" })}
 ${layoutSwitch("/pipeline", query, layout)}
 ${addButtons("pipeline", ["deal", "lead", "import"])}
+${archivedLink}
 ${only === undefined ? "" : html`<p class="search-clear"><a href="/pipeline?view=list">Show every stage</a></p>`}
 ${body}
 ${only === undefined ? closedStages(stages, counts) : ""}`,
@@ -193,6 +202,7 @@ export async function pipelinePage(ctx: PageContext): Promise<string | null> {
   // A saved deals view (decision 0042): an id that isn't a live deals view is the board's 404.
   if (asked.startsWith("vw_")) return dealsViewPage(ctx, asked);
   if (asked === "list") return listPage(ctx);
+  if (asked === "source") return listPage(ctx, true);
   const tz = await ownerTimezone(db);
   const [summary, stages, counts] = await Promise.all([pipelineSummary(db, now, tz), listStages(db), stageCounts(db)]);
   const body =
@@ -210,6 +220,7 @@ export async function pipelinePage(ctx: PageContext): Promise<string | null> {
 ${await viewSwitch(db, "deals", { kind: "built_in", id: "board" })}
 <p class="lede">${openLine(summary)}</p>
 ${addButtons("pipeline", ["deal", "lead", "import"])}
+${archivedLink}
 ${body}`,
   });
 }

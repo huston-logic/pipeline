@@ -204,4 +204,46 @@ describe("the run 10 sentences", () => {
     const proposed = await okText(client, "log_activity", { deal: "dl_seed01", type: "call", summary: "Rang Pat about the quote" });
     assert.match(proposed.headline, /Approve on the board: .*\/pending\./);
   });
+
+  test('51. "Make the voice document warmer." (approval on the board only)', async () => {
+    const read = async () => ((await ok(client, "get_rulebook", { name: "voice" })).data as { documents: { markdown: string }[] }).documents[0]?.markdown ?? "";
+    const old = await read();
+    const proposed = await okText(client, "update_rulebook", { name: "voice", markdown: `${old}\nSound warm and friendly.` });
+    assert.match(proposed.headline, /Approve on the board: .*\/pending\./);
+    assert.match(proposed.headline, /Rulebook "voice"/);
+    assert.match(proposed.headline, /adds: Sound warm and friendly\./);
+    assert.equal(await read(), old, "nothing was written");
+    const { proposal } = proposed.data as { proposal: string };
+    assert.match(await fails(client, "apply_changes", { proposal }), /\/pending/);
+  });
+
+  test('52. "Add a stage Demo booked after Call booked." (approval on the board only)', async () => {
+    const keys = async () => ((await ok(client, "list_stages")).data as { stages: { key: string }[] }).stages.map((stage) => stage.key);
+    const old = await keys();
+    const proposed = await okText(client, "add_stage", { label: "Demo booked", after: "Call booked" });
+    assert.match(proposed.headline, /Approve on the board: .*\/pending\./);
+    assert.match(proposed.headline, /Stage "Demo booked"/);
+    assert.match(proposed.headline, /Call booked, Demo booked/, "the new order is shown");
+    assert.deepEqual(await keys(), old, "nothing was written");
+    const { proposal } = proposed.data as { proposal: string };
+    assert.match(await fails(client, "apply_changes", { proposal }), /\/pending/);
+    const second = await fails(client, "propose_changes", {
+      actions: [
+        { action: "add_stage", label: "Demo booked" },
+        { action: "add_field", entity: "deal", label: "Budget", type: "text" },
+      ],
+    });
+    assert.match(second, /goes in a list of its own/);
+  });
+
+  test('53. "Add a work type Drawings at 95 an hour." (approval on the board only)', async () => {
+    const names = async () => ((await ok(client, "list_work_types")).data as { workTypes: { name: string }[] }).workTypes.map((type) => type.name);
+    const old = await names();
+    const proposed = await okText(client, "add_work_type", { name: "Drawings", hourlyRate: 95 });
+    assert.match(proposed.headline, /Approve on the board: .*\/pending\./);
+    assert.match(proposed.headline, /Work type "Drawings": rate \$95\.00\/h; billable by default/);
+    assert.deepEqual(await names(), old, "nothing was written");
+    const { proposal } = proposed.data as { proposal: string };
+    assert.match(await fails(client, "apply_changes", { proposal }), /\/pending/);
+  });
 });

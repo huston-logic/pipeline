@@ -18,12 +18,35 @@ import {
   pauseRuleInput,
   resumeRuleInput,
   updateRuleInput,
+  updateRulebookInput,
+  addStageInput,
+  updateStageInput,
+  archiveStageInput,
+  addProjectStatusInput,
+  updateProjectStatusInput,
+  archiveProjectStatusInput,
+  addPersonStatusInput,
+  updatePersonStatusInput,
+  addSubStatusInput,
+  updateSubStatusInput,
+  addFieldInput,
+  updateFieldInput,
+  addViewInput,
+  addWorkTypeInput,
+  addCampaignDraftInput,
+  updateCampaignDraftInput,
+  setClientRateInput,
+  updateWorkTypeInput,
+  updateViewInput,
+  archiveViewInput,
   saveProjectAsTemplateInput,
   updateTemplateInput,
   logActivityInput,
   qualifyLeadInput,
   returnToLeadInput,
   addTimeEntryInput,
+  archiveDealInput,
+  unarchiveDealInput,
   cancelTimerInput,
   snoozeTaskInput,
   startTimerInput,
@@ -31,29 +54,40 @@ import {
   updateContactInput,
   updateDealInput,
   updateProjectInput,
+  updateTaskInput,
   updateTimeEntryInput,
 } from "./record-inputs.ts";
 import { logActivity } from "./activities.ts";
 import { addContact } from "./add-contact.ts";
 import { addDeal } from "./add-deal.ts";
+import { archiveDeal, unarchiveDeal } from "./archive-deal.ts";
 import type { ChangeResult, Ctx } from "./change.ts";
 import { updateContact } from "./contacts.ts";
 import { updateDeal } from "./deals.ts";
+import { updateTaskFields } from "./update-task.ts";
 import { short } from "./describe.ts";
 import { UserError } from "./errors.ts";
 import { contactRef, dealTitle, isTrusted, projectTitle, taskTitle } from "./labels.ts";
 import { addLead, qualifyLead, returnToLead } from "./leads.ts";
 import { type Match, MATCH_MAX, matchAll } from "./name-match.ts";
 import { readerOf, type Reader } from "./memo.ts";
+import { addField, updateField } from "./fields.ts";
+import { addPersonStatus, addSubStatus, updatePersonStatus, updateSubStatus } from "./person-status.ts";
 import { addProject, updateProject } from "./projects.ts";
+import { addProjectStatus, archiveProjectStatus, updateProjectStatus } from "./project-statuses.ts";
+import { updateRulebook } from "./rulebook.ts";
 import { addRule, pauseRule, resumeRule, updateRule } from "./rules.ts";
-import { requireProjects } from "./settings.ts";
+import { requireCampaigns, requireProjects, requireTimeTracking } from "./settings.ts";
+import { addStage, archiveStage, updateStage } from "./stages.ts";
 import { saveProjectAsTemplate } from "./save-template.ts";
 import { addTaskPlan } from "./task-plan.ts";
+import { addView, archiveView, updateView } from "./views.ts";
 import { addTemplate, updateTemplate } from "./templates.ts";
 import { addTask, completeTask, snoozeTask } from "./tasks.ts";
 import { addTimeEntry, updateTimeEntry } from "./time-entries.ts";
 import { cancelTimer, startTimer, stopTimer } from "./timer.ts";
+import { addWorkType, setClientRate, updateWorkType } from "./work-types.ts";
+import { addCampaignDraft, updateCampaignDraft } from "../campaigns/drafts.ts";
 
 /** The record tools a proposal can hold, in the order the schema lists them; then four of time (decision 0049) and two of projects (0055). */
 export const RECORD_ACTIONS = [
@@ -62,12 +96,15 @@ export const RECORD_ACTIONS = [
   "add_contact",
   "update_contact",
   "update_deal",
+  "archive_deal",
+  "unarchive_deal",
   "qualify_lead",
   "return_to_lead",
   "log_activity",
   "add_task",
   "complete_task",
   "snooze_task",
+  "update_task",
   "start_timer",
   "stop_timer",
   "cancel_timer",
@@ -83,6 +120,9 @@ export const RECORD_ACTIONS = [
 
 export type RecordActionName = (typeof RECORD_ACTIONS)[number];
 
+/** Record actions with no MCP tool of their own: the AI app sends them inside propose_changes only (run 15). */
+export const PROPOSAL_ONLY_ACTIONS: readonly RecordActionName[] = ["update_task", "archive_deal", "unarchive_deal"];
+
 /**
  * The rule tools a proposal can hold (decision 0061). They are not record tools: while the owner approves in chat they
  * write at once, as before, and propose_changes refuses them. Only while the owner approves on the board only do they
@@ -92,15 +132,27 @@ export const RULE_ACTIONS = ["add_rule", "update_rule", "pause_rule", "resume_ru
 
 export type RuleActionName = (typeof RULE_ACTIONS)[number];
 
-export const PROPOSAL_ACTIONS = [...RECORD_ACTIONS, ...RULE_ACTIONS] as const;
+/**
+ * Configuration the AI changes only when the owner asks (rule 5). While approval is in chat these tools write at once
+ * and propose_changes refuses them; while the owner approves on the board only, each waits there as a one-action list
+ * (decision 0071).
+ */
+export const CONFIG_ACTIONS = ["update_rulebook", "add_stage", "update_stage", "archive_stage", "add_project_status", "update_project_status", "archive_project_status", "add_person_status", "update_person_status", "add_sub_status", "update_sub_status", "add_field", "update_field", "add_view", "update_view", "archive_view", "add_work_type", "update_work_type", "set_client_rate", "add_campaign_draft", "update_campaign_draft"] as const;
 
-export type ProposalActionName = RecordActionName | RuleActionName;
+export type ConfigActionName = (typeof CONFIG_ACTIONS)[number];
+
+export const PROPOSAL_ACTIONS = [...RECORD_ACTIONS, ...RULE_ACTIONS, ...CONFIG_ACTIONS] as const;
+
+export type ProposalActionName = RecordActionName | RuleActionName | ConfigActionName;
 
 /** The most rule actions one list holds: each reads its rule on its own, and a list stays within the D1 call budget. */
 export const RULE_ACTIONS_MAX = 10;
 
 export const isRuleAction = (action: { action: string }): action is { action: RuleActionName } =>
   (RULE_ACTIONS as readonly string[]).includes(action.action);
+
+export const isConfigAction = (action: { action: string }): action is { action: ConfigActionName } =>
+  (CONFIG_ACTIONS as readonly string[]).includes(action.action);
 
 const named = <A extends ProposalActionName>(action: A) =>
   z.literal(action).describe(`The record tool this action is: ${action}, with that tool's inputs.`);
@@ -112,12 +164,15 @@ const ACTION_SCHEMAS = {
   add_contact: addContactInput.extend({ action: named("add_contact") }),
   update_contact: updateContactInput.extend({ action: named("update_contact") }),
   update_deal: updateDealInput.extend({ action: named("update_deal") }),
+  archive_deal: archiveDealInput.extend({ action: named("archive_deal") }),
+  unarchive_deal: unarchiveDealInput.extend({ action: named("unarchive_deal") }),
   qualify_lead: qualifyLeadInput.extend({ action: named("qualify_lead") }),
   return_to_lead: returnToLeadInput.extend({ action: named("return_to_lead") }),
   log_activity: logActivityInput.extend({ action: named("log_activity") }),
   add_task: addTaskInput.extend({ action: named("add_task") }),
   complete_task: completeTaskInput.extend({ action: named("complete_task") }),
   snooze_task: snoozeTaskInput.extend({ action: named("snooze_task") }),
+  update_task: updateTaskInput.extend({ action: named("update_task") }),
   start_timer: startTimerInput.extend({ action: named("start_timer") }),
   stop_timer: stopTimerInput.extend({ action: named("stop_timer") }),
   cancel_timer: cancelTimerInput.extend({ action: named("cancel_timer") }),
@@ -133,6 +188,27 @@ const ACTION_SCHEMAS = {
   update_rule: updateRuleInput.extend({ action: named("update_rule") }),
   pause_rule: pauseRuleInput.extend({ action: named("pause_rule") }),
   resume_rule: resumeRuleInput.extend({ action: named("resume_rule") }),
+  update_rulebook: updateRulebookInput.extend({ action: named("update_rulebook") }),
+  add_stage: addStageInput.extend({ action: named("add_stage") }),
+  update_stage: updateStageInput.extend({ action: named("update_stage") }),
+  archive_stage: archiveStageInput.extend({ action: named("archive_stage") }),
+  add_project_status: addProjectStatusInput.extend({ action: named("add_project_status") }),
+  update_project_status: updateProjectStatusInput.extend({ action: named("update_project_status") }),
+  archive_project_status: archiveProjectStatusInput.extend({ action: named("archive_project_status") }),
+  add_person_status: addPersonStatusInput.extend({ action: named("add_person_status") }),
+  update_person_status: updatePersonStatusInput.extend({ action: named("update_person_status") }),
+  add_sub_status: addSubStatusInput.extend({ action: named("add_sub_status") }),
+  update_sub_status: updateSubStatusInput.extend({ action: named("update_sub_status") }),
+  add_field: addFieldInput.extend({ action: named("add_field") }),
+  update_field: updateFieldInput.extend({ action: named("update_field") }),
+  add_view: addViewInput.extend({ action: named("add_view") }),
+  update_view: updateViewInput.extend({ action: named("update_view") }),
+  archive_view: archiveViewInput.extend({ action: named("archive_view") }),
+  add_work_type: addWorkTypeInput.extend({ action: named("add_work_type") }),
+  update_work_type: updateWorkTypeInput.extend({ action: named("update_work_type") }),
+  set_client_rate: setClientRateInput.extend({ action: named("set_client_rate") }),
+  add_campaign_draft: addCampaignDraftInput.extend({ action: named("add_campaign_draft") }),
+  update_campaign_draft: updateCampaignDraftInput.extend({ action: named("update_campaign_draft") }),
 } as const satisfies Record<ProposalActionName, z.ZodObject>;
 
 /** One action: a record tool's input plus `action`, the tool's name (a discriminated union on it). */
@@ -142,12 +218,15 @@ export const recordActionSchema = z.discriminatedUnion("action", [
   ACTION_SCHEMAS.add_contact,
   ACTION_SCHEMAS.update_contact,
   ACTION_SCHEMAS.update_deal,
+  ACTION_SCHEMAS.archive_deal,
+  ACTION_SCHEMAS.unarchive_deal,
   ACTION_SCHEMAS.qualify_lead,
   ACTION_SCHEMAS.return_to_lead,
   ACTION_SCHEMAS.log_activity,
   ACTION_SCHEMAS.add_task,
   ACTION_SCHEMAS.complete_task,
   ACTION_SCHEMAS.snooze_task,
+  ACTION_SCHEMAS.update_task,
   ACTION_SCHEMAS.start_timer,
   ACTION_SCHEMAS.stop_timer,
   ACTION_SCHEMAS.cancel_timer,
@@ -163,6 +242,27 @@ export const recordActionSchema = z.discriminatedUnion("action", [
   ACTION_SCHEMAS.update_rule,
   ACTION_SCHEMAS.pause_rule,
   ACTION_SCHEMAS.resume_rule,
+  ACTION_SCHEMAS.update_rulebook,
+  ACTION_SCHEMAS.add_stage,
+  ACTION_SCHEMAS.update_stage,
+  ACTION_SCHEMAS.archive_stage,
+  ACTION_SCHEMAS.add_project_status,
+  ACTION_SCHEMAS.update_project_status,
+  ACTION_SCHEMAS.archive_project_status,
+  ACTION_SCHEMAS.add_person_status,
+  ACTION_SCHEMAS.update_person_status,
+  ACTION_SCHEMAS.add_sub_status,
+  ACTION_SCHEMAS.update_sub_status,
+  ACTION_SCHEMAS.add_field,
+  ACTION_SCHEMAS.update_field,
+  ACTION_SCHEMAS.add_view,
+  ACTION_SCHEMAS.update_view,
+  ACTION_SCHEMAS.archive_view,
+  ACTION_SCHEMAS.add_work_type,
+  ACTION_SCHEMAS.update_work_type,
+  ACTION_SCHEMAS.set_client_rate,
+  ACTION_SCHEMAS.add_campaign_draft,
+  ACTION_SCHEMAS.update_campaign_draft,
 ]);
 
 export type RecordAction = z.output<typeof recordActionSchema>;
@@ -188,6 +288,8 @@ const REF_FIELDS: Record<ProposalActionName, RefSpec[]> = {
   add_contact: [],
   update_contact: [{ field: "contact", kind: "contact", subject: false }],
   update_deal: [{ field: "deal", kind: "deal", subject: false }],
+  archive_deal: [{ field: "deal", kind: "deal", subject: false }],
+  unarchive_deal: [{ field: "deal", kind: "deal", subject: false }],
   qualify_lead: [{ field: "contact", kind: "contact", subject: false }],
   return_to_lead: [{ field: "deal", kind: "deal", subject: false }],
   log_activity: [
@@ -202,6 +304,7 @@ const REF_FIELDS: Record<ProposalActionName, RefSpec[]> = {
   ],
   complete_task: [{ field: "task", kind: "task", subject: false }],
   snooze_task: [{ field: "task", kind: "task", subject: false }],
+  update_task: [{ field: "task", kind: "task", subject: false }],
   // What the time is for may be a person, deal or task an earlier action adds.
   start_timer: TIME_SUBJECT,
   stop_timer: [],
@@ -230,6 +333,29 @@ const REF_FIELDS: Record<ProposalActionName, RefSpec[]> = {
   update_rule: [],
   pause_rule: [],
   resume_rule: [],
+  update_rulebook: [],
+  add_stage: [],
+  update_stage: [],
+  archive_stage: [],
+  add_project_status: [],
+  update_project_status: [],
+  archive_project_status: [],
+  add_person_status: [],
+  update_person_status: [],
+  add_sub_status: [],
+  update_sub_status: [],
+  add_field: [],
+  update_field: [],
+  add_view: [],
+  update_view: [],
+  archive_view: [],
+  // The work type and the person are named in the tool's own input and found by its service, as a config tool always did.
+  add_work_type: [],
+  update_work_type: [],
+  set_client_rate: [],
+  // The campaign and the people of its audience are checked and found by the draft service itself.
+  add_campaign_draft: [],
+  update_campaign_draft: [],
 };
 
 /** What an action adds (or, for qualify_lead's person, names) that a later "@n" could point at. */
@@ -305,6 +431,9 @@ export function checkActions(actions: readonly unknown[]): RecordAction[] {
   });
 }
 
+const isProjectStatusAction = (action: { action: string }) =>
+  action.action === "add_project_status" || action.action === "update_project_status" || action.action === "archive_project_status";
+
 /** "a", "a or b", "a, b or c". */
 function joinOr(items: readonly string[]): string {
   if (items.length <= 1) return items.join("");
@@ -366,8 +495,12 @@ function projectQuestion(match: Match<ProjectRow>, ref: string): Found {
 export async function resolveActions(src: Reader, actions: readonly RecordAction[]): Promise<{ actions: ResolvedAction[]; questions: string[] }> {
   const { db } = readerOf(src);
   // Every project input refuses while projects are off, before any name is matched (the memo makes this read free).
-  const projectful = actions.some((action) => action.action === "add_project" || action.action === "update_project" || action.action === "add_template" || action.action === "update_template" || action.action === "save_project_as_template" || refsOf(action).some((ref) => ref.kind === "project"));
+  const projectful = actions.some((action) => action.action === "add_project" || action.action === "update_project" || action.action === "add_template" || action.action === "update_template" || action.action === "save_project_as_template" || isProjectStatusAction(action) || (action.action === "add_view" && action.module === "projects") || refsOf(action).some((ref) => ref.kind === "project"));
   if (projectful) await requireProjects(src);
+  // Work types and client rates refuse while time tracking is off, before anything is proposed.
+  if (actions.some((action) => action.action === "add_work_type" || action.action === "update_work_type" || action.action === "set_client_rate")) await requireTimeTracking(src);
+  // Campaign drafts refuse while campaigns are off, before anything is proposed.
+  if (actions.some((action) => action.action === "add_campaign_draft" || action.action === "update_campaign_draft")) await requireCampaigns(src);
   const named = actions.map((action) => refsOf(action).filter((ref) => refNumber(ref.value) === null));
   const asked: Record<RefKind, string[]> = { contact: [], deal: [], task: [], project: [] };
   for (const ref of named.flat()) if (!asked[ref.kind].includes(ref.value)) asked[ref.kind].push(ref.value);
@@ -401,6 +534,7 @@ export type ActionResult = ChangeResult & {
   entryId?: string;
   projectId?: string;
   ruleId?: string;
+  campaignId?: string;
   matchedExisting?: boolean;
 };
 
@@ -446,6 +580,10 @@ export async function runAction(ctx: Ctx, action: ResolvedAction, _deps: { extra
       const { deal, ...patch } = omitAction(action);
       return updateDeal(ctx, deal, patch);
     }
+    case "archive_deal":
+      return archiveDeal(ctx, action.deal);
+    case "unarchive_deal":
+      return unarchiveDeal(ctx, action.deal);
     case "qualify_lead":
       return qualifyLead(ctx, omitAction(action));
     case "return_to_lead":
@@ -462,6 +600,10 @@ export async function runAction(ctx: Ctx, action: ResolvedAction, _deps: { extra
       return completeTask(ctx, action.task, { subTasks: action.subTasks });
     case "snooze_task":
       return snoozeTask(ctx, action.task, action.until);
+    case "update_task": {
+      const { task, ...patch } = omitAction(action);
+      return updateTaskFields(ctx, task, patch);
+    }
     case "start_timer":
       return startTimer(ctx, omitAction(action));
     case "stop_timer": {
@@ -504,6 +646,64 @@ export async function runAction(ctx: Ctx, action: ResolvedAction, _deps: { extra
       return pauseRule(ctx, action.rule);
     case "resume_rule":
       return resumeRule(ctx, action.rule);
+    case "update_rulebook":
+      return updateRulebook(ctx, action.name, action.markdown);
+    case "add_stage":
+      return addStage(ctx, omitAction(action));
+    case "update_stage": {
+      const { stage, ...patch } = omitAction(action);
+      return updateStage(ctx, stage, patch);
+    }
+    case "archive_stage":
+      return archiveStage(ctx, action.stage);
+    case "add_project_status":
+      return addProjectStatus(ctx, omitAction(action));
+    case "update_project_status": {
+      const { key, ...patch } = omitAction(action);
+      return updateProjectStatus(ctx, key, patch);
+    }
+    case "archive_project_status":
+      return archiveProjectStatus(ctx, action.key);
+    case "add_person_status":
+      return addPersonStatus(ctx, omitAction(action));
+    case "update_person_status": {
+      const { status, ...patch } = omitAction(action);
+      return updatePersonStatus(ctx, status, patch);
+    }
+    case "add_sub_status":
+      return addSubStatus(ctx, action.status, { label: action.label });
+    case "update_sub_status": {
+      const { status, subStatus, ...patch } = omitAction(action);
+      return updateSubStatus(ctx, status, subStatus, patch);
+    }
+    case "add_field":
+      return addField(ctx, omitAction(action));
+    case "update_field": {
+      const { field, ...patch } = omitAction(action);
+      return updateField(ctx, field, patch);
+    }
+    case "add_view":
+      return addView(ctx, omitAction(action));
+    case "update_view": {
+      const { view, ...patch } = omitAction(action);
+      return updateView(ctx, view, patch);
+    }
+    case "archive_view":
+      return archiveView(ctx, action.view);
+    case "add_work_type":
+      return addWorkType(ctx, omitAction(action));
+    case "update_work_type": {
+      const { workType, ...patch } = omitAction(action);
+      return updateWorkType(ctx, workType, patch);
+    }
+    case "set_client_rate":
+      return setClientRate(ctx, omitAction(action));
+    case "add_campaign_draft":
+      return addCampaignDraft(ctx, omitAction(action));
+    case "update_campaign_draft": {
+      const { id, ...patch } = omitAction(action);
+      return updateCampaignDraft(ctx, id, patch);
+    }
   }
 }
 

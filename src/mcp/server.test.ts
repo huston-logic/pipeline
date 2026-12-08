@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { call, connectInMemory } from "../../tests/helpers/mcp-client.ts";
 import type { Db } from "../db/db.ts";
 import { openTestDb } from "../db/sqlite-d1.ts";
-import { RECORD_ACTIONS } from "../services/proposal-actions.ts";
+import { PROPOSAL_ONLY_ACTIONS, RECORD_ACTIONS } from "../services/proposal-actions.ts";
 import { GENERIC_ERROR } from "./format.ts";
 import { SERVER_INSTRUCTIONS } from "./instructions.ts";
 
@@ -247,7 +247,7 @@ test("every record tool says it returns a proposal unless the owner chose Apply 
     "Unless the owner chose Apply small changes and this is a small change, this returns a proposal for the owner to approve; nothing changes until apply_changes. " +
     "While approveIn is board, every one is a proposal, small or not.";
   const carrying = tools.filter((t) => (t.description ?? "").includes(sentence)).map((t) => t.name).sort();
-  assert.deepEqual(carrying, [...RECORD_ACTIONS].sort());
+  assert.deepEqual(carrying, RECORD_ACTIONS.filter((name) => !PROPOSAL_ONLY_ACTIONS.includes(name)).sort());
   const settings = tools.find((t) => t.name === "update_settings");
   assert.deepEqual((settings?.inputSchema.properties as Record<string, { enum?: string[] }>).aiEdits?.enum, ["review_first", "apply_small"]);
 });
@@ -264,6 +264,24 @@ test("propose_changes names every record tool an action can be, and the whole @n
     ),
     description,
   );
+});
+
+test("update_task is a proposal action with no tool of its own", async () => {
+  const { tools } = await (await client()).listTools();
+  for (const name of PROPOSAL_ONLY_ACTIONS) assert.equal(tools.some((tool) => tool.name === name), false, name);
+  const propose = tools.find((tool) => tool.name === "propose_changes");
+  assert.match(JSON.stringify(propose?.inputSchema), /update_task/);
+  assert.match(propose?.description ?? "", /update_task .* has no tool of its own/);
+});
+
+test("archive_deal and unarchive_deal are proposal-only actions: no tool, but propose_changes takes them", async () => {
+  const { tools } = await (await client()).listTools();
+  assert.deepEqual(PROPOSAL_ONLY_ACTIONS.filter((name) => name.includes("archive_deal")).sort(), ["archive_deal", "unarchive_deal"]);
+  for (const name of ["archive_deal", "unarchive_deal"]) assert.equal(tools.some((tool) => tool.name === name), false, name);
+  const propose = tools.find((tool) => tool.name === "propose_changes");
+  assert.match(JSON.stringify(propose?.inputSchema), /"unarchive_deal"/);
+  assert.match(JSON.stringify(propose?.inputSchema), /"archive_deal"/);
+  assert.match(propose?.description ?? "", /archive_deal .* unarchive_deal .* proposal-only/);
 });
 
 test("clients receive the server instructions", async () => {

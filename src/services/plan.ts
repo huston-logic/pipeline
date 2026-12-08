@@ -12,6 +12,12 @@ import { MEMO_TABLES } from "./memo.ts";
 type Entry = { table: ChangeTable; id: string; before: Row | null; after: Row | null; group?: string };
 
 export class PlanCollector {
+  readonly #memoWrites: boolean;
+
+  constructor(options: { memoWrites?: boolean } = {}) {
+    this.#memoWrites = options.memoWrites === true;
+  }
+
   /** The one change id the apply will use, chg_... */
   readonly changeId: string = newId("chg");
   readonly #rows = new Map<string, Entry>();
@@ -64,8 +70,9 @@ export class PlanCollector {
   /** Called by commitChange when ctx.plan is set. */
   record(ctx: Ctx, input: ChangeInput): ChangeResult {
     if (input.bulk || input.undoOf !== undefined) throw new Error("A bulk change or an undo can't be planned.");
-    // The request memo (memo.ts) holds these tables for the whole plan: a planned write to one would leave it stale.
-    const memoized = ctx.memo === undefined ? undefined : input.changes.find((change) => MEMO_TABLES.includes(change.table));
+    // The request memo (memo.ts) holds these tables for the whole plan: a planned write to one would leave it stale,
+    // unless the plan is one configuration action, after which nothing reads the memo (decision 0071).
+    const memoized = ctx.memo === undefined || this.#memoWrites ? undefined : input.changes.find((change) => MEMO_TABLES.includes(change.table));
     if (memoized !== undefined) throw new Error(`A plan can't change ${memoized.table}: the request memo holds it.`);
     for (const change of input.changes) this.#merge(change);
     for (const statement of input.leading ?? []) {
@@ -133,6 +140,23 @@ export class PlanCollector {
     const row = await read();
     this.#fromDatabase.set(key, row);
     return row;
+  }
+
+  /** Keeps a row a batch read along with its task or deal as the database's row, so readOnce doesn't read it again. */
+  remember(table: ChangeTable, id: string, row: Row | null): void {
+    const key = rowKey(table, id);
+    if (!this.#fromDatabase.has(key)) this.#fromDatabase.set(key, row);
+  }
+
+  readonly #listsFromDatabase = new Map<string, readonly Row[]>();
+
+  /** A list read (by a key naming it) from the database at most once for this plan; the caller lays the planned rows over it. */
+  async readListOnce<T extends Row>(key: string, read: () => Promise<readonly T[]>): Promise<readonly T[]> {
+    const seen = this.#listsFromDatabase.get(key);
+    if (seen !== undefined) return seen as readonly T[];
+    const rows = await read();
+    this.#listsFromDatabase.set(key, rows);
+    return rows;
   }
 
   /** Planned rows of a table matching a predicate, for list reads such as a contact's open deals. */

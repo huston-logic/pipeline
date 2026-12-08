@@ -8,7 +8,7 @@ import { WORK_TYPES_SQL } from "../../tests/helpers/time-seed.ts";
 import { createTestDb } from "../db/sqlite-d1.ts";
 import { DEFAULT_TZ } from "../time.ts";
 import type { ChangeInput, Ctx, Row } from "./change.ts";
-import { PROPOSAL_ACTIONS, type ProposalActionName, type RecordAction, recordActionSchema } from "./proposal-actions.ts";
+import { isConfigAction, isRuleAction, PROPOSAL_ACTIONS, type ProposalActionName, type RecordAction, recordActionSchema } from "./proposal-actions.ts";
 import { checkListShows, proposeChanges } from "./proposals.ts";
 import { shownList } from "./proposal-text.ts";
 
@@ -16,7 +16,7 @@ const NOW = new Date("2026-11-19T18:00:00.000Z");
 const DEPS = { extraOwnerEmails: [] };
 
 const SETUP = [
-  "UPDATE settings SET time_tracking = 1, projects = 1",
+  "UPDATE settings SET time_tracking = 1, projects = 1, campaigns = 1",
   "INSERT INTO projects (id, name, contact_id, status_key) VALUES ('pj_seed01', 'Retrofit', 'ct_seed01', 'active')",
   WORK_TYPES_SQL,
   "INSERT INTO field_defs (id, entity, key, label, type) VALUES ('fd_budget', 'deal', 'budget', 'Budget', 'number'), " +
@@ -51,11 +51,41 @@ const TEMPLATE_KIT =
   "INSERT INTO template_tasks (id, template_id, parent_id, position, title, due_days, work_type_id) VALUES " +
   "('tt_a', 'tp_kit', NULL, 1, 'Survey', 3, 'wt_design'), ('tt_b', 'tp_kit', 'tt_a', 1, 'Measure', NULL, NULL)";
 
+/** Casey's task, Blocked with a reason, a description and a due date to clear. */
+const BLOCKED_SEED02 =
+  "UPDATE tasks SET status = 'blocked', blocked_reason = 'Waiting on the owner', description = 'Ring twice.', due_at = '2026-11-24T17:00:00.000Z' WHERE id = 'tk_seed02'";
+const KID_OF_PROJ = "INSERT INTO tasks (id, contact_id, project_id, parent_id, position, title) VALUES ('tk_kid', 'ct_seed01', 'pj_seed01', 'tk_proj', 1, 'Check anchors')";
+
 /** A lead rule and a stage-entry rule to edit. */
 const MORE_RULES =
   "INSERT INTO rules (id, type, params, description, active, created_by) VALUES " +
   "('ru_lead', 'lead_followup', '{\"type\":\"lead_followup\",\"status\":\"new\",\"days\":3}', 'When a lead has been New for 3 days with no contact logged, add a follow-up task.', 1, 'owner'), " +
   "('ru_enter', 'on_stage_enter', '{\"type\":\"on_stage_enter\",\"stage\":\"call_done\",\"title\":\"Send notes\",\"dueInDays\":1}', 'When a deal enters Call done, add the task \"Send notes\", due 1 day later.', 1, 'owner')";
+
+/** An open stage and a project status no deal or project has, to archive. */
+const SPARE_STAGE = "INSERT INTO stages (key, label, position, kind) VALUES ('spare', 'Spare', 9, 'open')";
+const SPARE_PROJECT_STATUS = "INSERT INTO project_statuses (key, label, position, kind) VALUES ('spare', 'Spare', 4, 'open')";
+
+const SPARE_PERSON_STATUS = "INSERT INTO person_statuses (key, label, position, sub_label) VALUES ('spare', 'Spare', 4, 'Sub-status')";
+const SPARE_PERSON_STATUS_ARCHIVED = "INSERT INTO person_statuses (key, label, position, sub_label, archived) VALUES ('gone', 'Gone', 4, 'Sub-status', 1)";
+const SPARE_SUB_STATUS = "INSERT INTO person_substatuses (id, status_key, key, label, position) VALUES ('partner.spare', 'partner', 'spare', 'Spare', 1)";
+const SPARE_SUB_STATUS_ARCHIVED = "INSERT INTO person_substatuses (id, status_key, key, label, position, archived) VALUES ('partner.gone', 'partner', 'gone', 'Gone', 1, 1)";
+const SIZE_FIELD = "INSERT INTO field_defs (id, entity, key, label, type, choices) VALUES ('fd_pick', 'deal', 'pick', 'Pick', 'choice', '[\"Small\",\"Medium\"]')";
+const SIZE_FIELD_TWO = "INSERT INTO field_defs (id, entity, key, label, type, choices) VALUES ('fd_size2', 'deal', 'size2', 'Size two', 'text', NULL)";
+const SIZE_FIELD_ARCHIVED = "INSERT INTO field_defs (id, entity, key, label, type, choices, archived) VALUES ('fd_old', 'deal', 'old', 'Old', 'choice', '[\"Small\"]', 1)";
+
+const TWO_VIEWS =
+  "INSERT INTO views (id, name, module, filters, sort, layout, columns, position) VALUES " +
+  "('vw_one', 'Partners', 'people', '{\"person_status\":\"partner\"}', 'name-asc', 'cards', '[\"name\",\"business\"]', 1), " +
+  "('vw_two', 'Allies', 'people', '{\"source\":\"referral\"}', 'name-asc', 'table', '[\"name\"]', 2)";
+
+const OLD_WORK_TYPE = "INSERT INTO work_types (id, name, hourly_rate, billable_default, position, archived) VALUES ('wt_old', 'Old', 60, 1, 3, 1)";
+const PAT_RATE = "INSERT INTO client_rates (id, work_type_id, contact_id, hourly_rate) VALUES ('cr_pat', 'wt_design', 'ct_seed01', 80)";
+
+/** A campaign draft with a button and a suggested send time, to edit. */
+const DRAFT =
+  "INSERT INTO campaigns (id, name, audience, first_name_fallback, suggested_send_at) VALUES ('cp_draft', 'Open house', '{\"kind\":\"status\",\"status\":\"partner\"}', 'there', '2026-12-01T17:00:00.000Z'); " +
+  "INSERT INTO campaign_steps (id, campaign_id, position, subject, body, button_label, button_url) VALUES ('cs_draft', 'cp_draft', 1, 'Come by', 'Hi there,\nCome by on Friday.', 'RSVP', 'https://example.com/rsvp')";
 
 type Variant = { input: Record<string, unknown>; setup?: string };
 
@@ -91,6 +121,15 @@ const VARIANTS: Record<ProposalActionName, Variant[]> = {
     { input: { deal: "dl_seed01", value: null, nextStep: null, nextAt: null } },
     { input: { deal: "dl_seed05", status: "won" } },
   ],
+  archive_deal: [{ input: { deal: "dl_seed01" } }, { input: { deal: "dl_seed07" }, setup: OPEN_TASK_ON_WON_DEAL }],
+  unarchive_deal: [
+    { input: { deal: "dl_seed01" }, setup: "UPDATE deals SET archived = 1 WHERE id = 'dl_seed01'" },
+    {
+      input: { deal: "dl_seed01" },
+      setup:
+        "UPDATE deals SET archived = 1 WHERE id = 'dl_seed01'; UPDATE contacts SET person_status = 'lead', sub_status = 'new', lead_status = 'new', lead_status_at = '2026-11-19T18:00:00.000Z' WHERE id = 'ct_seed01'",
+    },
+  ],
   qualify_lead: [
     { input: { contact: "ct_seed08", stage: "Call booked", dealTitle: "Repair shop site", value: 800, nextStep: "Call Sam", nextAt: "2026-11-23" } },
     { input: { contact: "ct_seed08", createDeal: false } },
@@ -114,6 +153,17 @@ const VARIANTS: Record<ProposalActionName, Variant[]> = {
     { input: { task: "tk_proj", subTasks: "leave" }, setup: `${ENTRY_ON_PROJECT}; INSERT INTO tasks (id, contact_id, project_id, parent_id, position, title) VALUES ('tk_kid', 'ct_seed01', 'pj_seed01', 'tk_proj', 1, 'Check anchors')` },
   ],
   snooze_task: [{ input: { task: "tk_seed02", until: "2026-11-22" } }],
+  update_task: [
+    { input: { task: "tk_seed02", title: "Call Casey back", description: "Ring twice.", dueAt: "2026-11-24" } },
+    { input: { task: "tk_seed02", description: null, dueAt: null }, setup: BLOCKED_SEED02 },
+    { input: { task: "tk_seed02", status: "blocked", blockedReason: "Waiting on the quote" } },
+    { input: { task: "tk_seed02", blockedReason: null }, setup: BLOCKED_SEED02 },
+    { input: { task: "tk_seed02", status: "in_progress" } },
+    { input: { task: "tk_seed02", status: "completed" }, setup: BLOCKED_SEED02 },
+    { input: { task: "tk_seed02", status: "archived" } },
+    { input: { task: "tk_proj", status: "completed", subTasks: "complete" }, setup: `${ENTRY_ON_PROJECT}; ${KID_OF_PROJ}` },
+    { input: { task: "tk_seed06", status: "not_started", title: "Send Alex the pack again", dueAt: "2026-11-30" } },
+  ],
   start_timer: [
     { input: { deal: "dl_seed01", workType: "Design" } },
     { input: { contact: "ct_seed03" } },
@@ -205,6 +255,133 @@ const VARIANTS: Record<ProposalActionName, Variant[]> = {
   ],
   pause_rule: [{ input: { rule: "ru_seed01" } }],
   resume_rule: [{ input: { rule: "ru_seed02" } }],
+  update_rulebook: [
+    { input: { name: "voice", markdown: "Warm and short.\n\nSign off with the first name." } },
+    { input: { name: "pricing", markdown: "Quote in dollars." } },
+  ],
+  add_stage: [
+    { input: { label: "Demo booked", kind: "open", after: "Call done" } },
+    { input: { label: "No fit", kind: "lost" } },
+  ],
+  update_stage: [
+    { input: { stage: "call_done", label: "Call finished", position: 2 } },
+    { input: { stage: "Proposal sent", position: 1 } },
+  ],
+  archive_stage: [{ input: { stage: "spare" }, setup: SPARE_STAGE }],
+  add_project_status: [
+    { input: { label: "Waiting on client", kind: "open", position: 2 } },
+    { input: { label: "Cancelled", kind: "closed" } },
+  ],
+  update_project_status: [
+    { input: { key: "on_hold", label: "Paused", kind: "closed", position: 1 } },
+    { input: { key: "Done", position: 1 } },
+  ],
+  archive_project_status: [{ input: { key: "spare" }, setup: SPARE_PROJECT_STATUS }],
+  add_person_status: [
+    { input: { label: "Supplier", subLabel: "Supplier type", position: 2 } },
+    { input: { label: "Vendor" } },
+  ],
+  update_person_status: [
+    { input: { status: "partner", label: "Allies", subLabel: "Ally type", position: 1 } },
+    { input: { status: "spare", archived: true }, setup: SPARE_PERSON_STATUS },
+    { input: { status: "gone", archived: false }, setup: SPARE_PERSON_STATUS_ARCHIVED },
+  ],
+  add_sub_status: [{ input: { status: "partner", label: "Wholesale" } }],
+  update_sub_status: [
+    { input: { status: "lead", subStatus: "bad", label: "Spam", position: 1 } },
+    { input: { status: "partner", subStatus: "spare", archived: true }, setup: SPARE_SUB_STATUS },
+    { input: { status: "partner", subStatus: "gone", archived: false }, setup: SPARE_SUB_STATUS_ARCHIVED },
+  ],
+  add_field: [
+    { input: { entity: "deal", label: "Spend", type: "choice", choices: ["Small", "Medium", "Large"] } },
+    { input: { entity: "contact", label: "Birthday", type: "date" } },
+  ],
+  update_field: [
+    { input: { field: "pick", entity: "deal", label: "Pick one", choices: ["Small", "Medium", "Large"] }, setup: SIZE_FIELD },
+    { input: { field: "size2", archived: true }, setup: SIZE_FIELD_TWO },
+    { input: { field: "old", archived: false }, setup: SIZE_FIELD_ARCHIVED },
+  ],
+  add_view: [
+    {
+      input: {
+        name: "Allies",
+        module: "people",
+        filters: { personStatus: "partner", source: "referral", q: "plumb" },
+        sort: "created",
+        direction: "asc",
+        layout: "table",
+        columns: ["name", "email", "person_status"],
+        position: 1,
+      },
+    },
+    { input: { name: "Big deals", module: "deals", filters: { stage: "proposal_sent" }, sort: "value" } },
+    { input: { name: "Running", module: "projects", filters: { status: "open" }, layout: "cards" } },
+  ],
+  update_view: [
+    {
+      input: {
+        view: "vw_one",
+        name: "Best partners",
+        filters: { source: "referral" },
+        sort: "created",
+        direction: "asc",
+        layout: "table",
+        columns: ["name", "source"],
+        position: 2,
+      },
+      setup: TWO_VIEWS,
+    },
+    { input: { view: "Allies", filters: {} }, setup: TWO_VIEWS },
+  ],
+  archive_view: [{ input: { view: "vw_one" }, setup: TWO_VIEWS }],
+  add_work_type: [
+    { input: { name: "Drawings", hourlyRate: 110, billableDefault: false } },
+    { input: { name: "Site visit", hourlyRate: null } },
+  ],
+  update_work_type: [
+    { input: { workType: "wt_design", name: "Design work", hourlyRate: 110, billableDefault: false, archived: true } },
+    { input: { workType: "wt_admin", hourlyRate: null, billableDefault: true } },
+    { input: { workType: "Old", archived: false }, setup: OLD_WORK_TYPE },
+  ],
+  set_client_rate: [
+    { input: { workType: "Design", contact: "ct_seed01", hourlyRate: 80 } },
+    { input: { workType: "wt_design", contact: "ct_seed01", hourlyRate: 120 }, setup: PAT_RATE },
+    { input: { workType: "wt_design", contact: "ct_seed01", hourlyRate: null }, setup: PAT_RATE },
+  ],
+  add_campaign_draft: [
+    {
+      input: {
+        name: "Open house",
+        recipients: { kind: "status", status: "partner" },
+        subject: "Come by",
+        body: "Hi {{first_name}},\n\nCome by on Friday.",
+        buttonLabel: "RSVP",
+        buttonUrl: "https://example.com/rsvp",
+        firstNameFallback: "friend",
+        suggestedSendAt: "2026-12-01T09:00",
+      },
+    },
+    { input: { name: "Open house", recipients: { kind: "view", view: "vw_one" }, subject: "Come by", body: "See you." }, setup: TWO_VIEWS },
+    { input: { name: "Open house", recipients: { kind: "people", people: ["ct_seed01", "ct_seed02"] }, subject: "Come by", body: "See you." } },
+  ],
+  update_campaign_draft: [
+    {
+      input: {
+        id: "cp_draft",
+        name: "Open house 2",
+        recipients: { kind: "view", view: "vw_one" },
+        subject: "Come by soon",
+        body: "Hi {{first_name}},\n\nCome by on Saturday.",
+        buttonLabel: "Reserve",
+        buttonUrl: "https://example.com/reserve",
+        firstNameFallback: "friend",
+        suggestedSendAt: "2026-12-02T10:00",
+      },
+      setup: `${TWO_VIEWS}; ${DRAFT}`,
+    },
+    { input: { id: "cp_draft", recipients: { kind: "people", people: ["ct_seed01"] }, buttonLabel: null, buttonUrl: null, suggestedSendAt: null }, setup: DRAFT },
+    { input: { id: "cp_draft", recipients: { kind: "status", status: "lead" } }, setup: DRAFT },
+  ],
 };
 
 const ctx = (db: Ctx["db"]): Ctx => ({ db, now: NOW, actor: "ai", tool: "propose_changes" });
@@ -214,7 +391,7 @@ async function proposeOne(variant: Variant, action: ProposalActionName) {
   db.exec(buildFixtureSeed(NOW, DEFAULT_TZ));
   db.exec(SETUP);
   if (variant.setup !== undefined) db.exec(variant.setup);
-  if (action.endsWith("_rule")) db.exec("UPDATE settings SET ai_approval = 'board'");
+  if (isRuleAction({ action }) || isConfigAction({ action })) db.exec("UPDATE settings SET ai_approval = 'board'");
   const answer = await proposeChanges(ctx(db), { actions: [{ action, ...variant.input } as RecordAction] }, DEPS);
   assert.equal(answer.kind, "proposal", `${action} ${JSON.stringify(variant.input)}: ${JSON.stringify(answer)}`);
   return answer.kind === "proposal" ? answer : assert.fail();

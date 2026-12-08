@@ -396,3 +396,26 @@ the board the AI app can no longer apply or undo.
 - Asserts: a logged call is a proposal with a board link and writes nothing. The unit tests (`src/mcp/approval.test.ts`)
   also turn on Apply small changes first and show it makes no difference; in chat it still applies at once.
 - Test: `50. "Log that I called Pat." (approval on the board only)`
+
+## 51. Make the voice document warmer, with approval on the board only.
+- Tools: `update_rulebook`, `get_rulebook`, `apply_changes`.
+- Asserts: `update_rulebook` answers a proposal with a board link and the lines that change (`Rulebook "voice"`, `adds: ...`);
+  `get_rulebook` still returns the old text; the AI app's `apply_changes` is refused with a link to `/pending`. In chat the
+  same tool writes at once. The unit tests (`src/mcp/approval-config.test.ts`) cover the owner's Approve, Undo and a changed document.
+- Test: `51. "Make the voice document warmer." (approval on the board only)`
+
+## 52. Add a stage Demo booked after Call booked, with approval on the board only.
+- Tools: `add_stage` (`after`), `list_stages`, `apply_changes`, `propose_changes`.
+- Asserts: `add_stage` answers a proposal with a board link, `Stage "Demo booked"` and the new order; `list_stages` is
+  unchanged; the AI app's `apply_changes` is refused with a link to `/pending`; a list with two configuration changes is
+  refused ("goes in a list of its own"). In chat the same tool writes at once. The unit tests
+  (`src/mcp/approval-config.test.ts`) cover the owner's Approve and Undo for stages, statuses, fields and views.
+- Test: `52. "Add a stage Demo booked after Call booked." (approval on the board only)`
+
+## 53. Add a work type Drawings at 95 an hour, with approval on the board only.
+- Tools: `add_work_type`, `list_work_types`, `apply_changes`.
+- Asserts: `add_work_type` answers a proposal with a board link and `Work type "Drawings": rate $95.00/h; billable by
+  default`; `list_work_types` is unchanged; the AI app's `apply_changes` is refused with a link to `/pending`. In chat
+  the same tool writes at once (sentence 30). The unit tests (`src/mcp/approval-config.test.ts`) cover the owner's
+  Approve and Undo for work types, client rates and campaign drafts.
+- Test: `53. "Add a work type Drawings at 95 an hour." (approval on the board only)`

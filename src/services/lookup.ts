@@ -109,7 +109,43 @@ export async function dealWithOwner(src: Source, id: string): Promise<{ deal: De
   ]);
   const deal = deals?.results[0] as DealRow | undefined;
   if (deal === undefined) return null;
-  return { deal, contact: await plannedOr(src, "contacts", deal.contact_id, contacts?.results[0] as ContactRow | undefined) };
+  const person = contacts?.results[0] as ContactRow | undefined;
+  rememberRead(plan, deal, person);
+  return { deal, contact: await plannedOr(src, "contacts", deal.contact_id, person) };
+}
+
+/** Keeps the rows a batch read as the database's rows, so a later read by id doesn't go back to D1. */
+function rememberRead(plan: PlanCollector, deal: DealRow, person: ContactRow | undefined, tasks: readonly TaskRow[] = []): void {
+  plan.remember("deals", deal.id, deal as unknown as Row);
+  if (person !== undefined) plan.remember("contacts", person.id, person as unknown as Row);
+  for (const task of tasks) plan.remember("tasks", task.id, task as unknown as Row);
+}
+
+/**
+ * dealWithOwner and the deal's not-done tasks (as openTasksOfDeal): in collect mode a deal the plan doesn't have is read
+ * with its person and tasks in one D1 batch, so an archive_deal costs one call whatever its tasks.
+ */
+export async function dealWithOwnerAndTasks(src: Source, id: string): Promise<{ deal: DealRow; contact: ContactRow | null; tasks: TaskRow[] } | null> {
+  const { db, plan } = sourceOf(src);
+  if (plan === undefined || plan.row("deals", id) !== undefined) {
+    const pair = await dealWithOwner(src, id);
+    return pair === null ? null : { ...pair, tasks: await openTasksOfDeal(src, pair.deal.id) };
+  }
+  const [deals, contacts, tasks] = await db.batch([
+    db.prepare("SELECT * FROM deals WHERE id = ?").bind(id),
+    db.prepare("SELECT * FROM contacts WHERE id = (SELECT contact_id FROM deals WHERE id = ?)").bind(id),
+    db.prepare("SELECT * FROM tasks WHERE deal_id = ? AND done_at IS NULL ORDER BY created_at, id").bind(id),
+  ]);
+  const deal = deals?.results[0] as DealRow | undefined;
+  if (deal === undefined) return null;
+  const person = contacts?.results[0] as ContactRow | undefined;
+  const found = (tasks?.results ?? []) as TaskRow[];
+  rememberRead(plan, deal, person, found);
+  return {
+    deal,
+    contact: await plannedOr(src, "contacts", deal.contact_id, person),
+    tasks: withPlanned(src, "tasks", found, isOpenTaskOf(id)),
+  };
 }
 
 /**
@@ -131,6 +167,7 @@ export async function taskWithLinks(src: Source, id: string): Promise<{ task: Ta
         .bind(id),
     ]);
     task = (tasks?.results[0] as TaskRow | undefined) ?? null;
+    plan.remember("tasks", id, task as Row | null);
     read = { deal: deals?.results[0] as DealRow | undefined, contact: contacts?.results[0] as ContactRow | undefined };
   }
   if (task === null) return null;

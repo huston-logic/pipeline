@@ -37,8 +37,9 @@ ${pairs([
 </li>`;
 }
 
-export function dealCard(deal: DealViewItem): Html {
-  const has = (key: "title" | "contactName") => deal.untrusted_fields.includes(key);
+/** `showSource` is only the By source page, so its cards are not ordered by a value they hide. */
+export function dealCard(deal: DealViewItem, showSource = false): Html {
+  const has = (key: "title" | "contactName" | "source") => deal.untrusted_fields.includes(key);
   return html`<li class="card">
 <div class="card-head">
 <h2 class="card-title">${dealLink(deal.id, deal.title, has("title"))}</h2>
@@ -48,6 +49,7 @@ ${pairs([
   { name: "Contact", value: labelled(deal.contactName, has("contactName")) },
   { name: "Stage", value: deal.stageLabel },
   deal.value !== null && { name: "Value", value: formatNumber(deal.value) },
+  showSource && deal.source !== null && deal.source.trim() !== "" && { name: "Source", value: labelled(deal.source, has("source")) },
   { name: "Next date", value: dateOr(deal.nextAt, deal.nextAtLocal, "None set") },
   { name: "In this stage", value: count(deal.daysInStage, "day") },
 ])}

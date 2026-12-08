@@ -305,7 +305,7 @@ test("complete_task and snooze_task answer a change line and are undoable", asyn
 
   const done = await approved(c, "complete_task", { task: "tk_seed01" });
   assert.match(done.headline, /^Completed task "Prepare questions for Pat's call" for "Website refresh for Example Plumbing" \(Pat Example\) \(change /);
-  assert.match(await fails(c, "complete_task", { task: "tk_seed01" }), /is already done/);
+  assert.match(await fails(c, "complete_task", { task: "tk_seed01" }), /is Completed/);
   assert.match(await fails(c, "snooze_task", { task: "tk_seed03", until: "2026-11-18" }), /in the future/);
   assert.match(await fails(c, "snooze_task", { task: "tk_seed03" }), /"until" is missing/);
   const undone = await ok(c, "undo_change", { changeId: dataOf<{ changeId: string }>(done).changeId });

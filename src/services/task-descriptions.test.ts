@@ -101,7 +101,7 @@ test("updateTask removes an edited key from untrusted_fields, and refuses a blan
   await assert.rejects(updateTask(ctxFor(db, "update_task"), "tk_none", { title: "x" }), /No task/);
 
   await completeTask(ctxFor(db, "complete_task"), "tk_out");
-  await assert.rejects(updateTask(ctxFor(db, "update_task"), "tk_out", { title: "Again" }), /^UserError: This task is done\. Reopen it before editing\.$/);
+  await assert.rejects(updateTask(ctxFor(db, "update_task"), "tk_out", { title: "Again" }), /^UserError: This task is Completed\. Set its status to Not started or In progress before editing it\.$/);
 });
 
 test("updateTask with nothing to change says so", async () => {

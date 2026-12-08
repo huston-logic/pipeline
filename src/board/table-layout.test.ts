@@ -252,7 +252,7 @@ test("a saved deals view follows its stored layout, and the Board stays the kanb
   const table = tableOf(mainOf(body));
   assert.deepEqual(headers(table), ["Deal", "Stage", "Next date", "Source"]);
   assert.match(table, /<th scope="col"><a href="\/pipeline\?view=vw_[a-z2-7]{12}&amp;sort=next_date-asc"><span class="visually-hidden">Sort by <\/span>Next date<\/a><\/th>/);
-  assert.match(table, /<th scope="col">Source<\/th>/, "Source is a person's field: it has no sort");
+  assert.match(table, /sort=source-asc"><span class="visually-hidden">Sort by <\/span>Source<\/a><\/th>/, "Source sorts since decision 0073");
   assert.doesNotMatch(table, /aria-sort/, "the view is sorted by a column it does not show");
   assert.match(titleOf(body), /^Biggest first as a table · /);
   const board = mainOf((await get(db, "/pipeline")).body);

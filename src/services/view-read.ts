@@ -154,7 +154,7 @@ export interface DealViewItem {
   status: DealStatus;
   value: number | null;
   nextStep: string | null;
-  /** The person's source. */
+  /** The deal's own source when it has one (outside text), else the person's. */
   source: string | null;
   nextAt: string | null;
   nextAtLocal: string | null;
@@ -175,11 +175,13 @@ const DEALS_ORDER: Record<DealsSort, (dir: "ASC" | "DESC") => string> = {
   value: (dir) => `d.value IS NULL, d.value ${dir}`,
   next_date: (dir) => `d.next_at IS NULL, d.next_at ${dir}`,
   created: (dir) => `d.created_at ${dir}`,
+  // The shown source, A to Z; deals with none come last either way, then newest first.
+  source: (dir) => `COALESCE(d.source, c.source) IS NULL, COALESCE(d.source, c.source) COLLATE NOCASE ${dir}, d.created_at DESC`,
 };
 
 /**
  * The deals a deals view shows: not archived, in its stage when it names one (open or closed), otherwise every open
- * deal. Its source filter is the person's source.
+ * deal. Its source filter is the deal's own source when set, else the person's.
  */
 export async function dealsInView(
   db: Db,
@@ -196,7 +198,7 @@ export async function dealsInView(
   } else {
     where.clauses.push("d.status = 'open'");
   }
-  sourceMatch(where, "c.source", filters.source);
+  sourceMatch(where, "COALESCE(d.source, c.source)", filters.source);
   fieldMatch(where, "d.fields", filters.fields);
   textMatch(where, ["d.title", "c.name", "c.email", "c.phone", "c.business"], filters.q);
   const order = (Object.hasOwn(DEALS_ORDER, sort.key) ? DEALS_ORDER[sort.key as DealsSort] : DEALS_ORDER.days_in_stage)(sqlDir(sort));
@@ -218,7 +220,10 @@ export async function dealsInView(
     if (untrustedFields(row).has("title")) outside.push("title");
     if (untrustedFields(row).has("next_step") && row.next_step !== null) outside.push("nextStep");
     if (contactOutside.has("name")) outside.push("contactName");
-    if (contactOutside.has("source") && row.contact_source !== null) outside.push("source");
+    // The deal's own source (only /intake sets one) is always outside text; otherwise the person's, as their list says.
+    const shownSource = row.source ?? row.contact_source;
+    if (row.source !== null && row.source !== undefined) outside.push("source");
+    else if (contactOutside.has("source") && row.contact_source !== null) outside.push("source");
     return {
       id: row.id,
       title: row.title,
@@ -229,7 +234,7 @@ export async function dealsInView(
       status: row.status,
       value: row.value,
       nextStep: row.next_step,
-      source: row.contact_source,
+      source: shownSource,
       nextAt: row.next_at,
       nextAtLocal: row.next_at === null ? null : formatLocal(row.next_at, tz),
       overdue: row.next_at !== null && row.next_at < nowIso,

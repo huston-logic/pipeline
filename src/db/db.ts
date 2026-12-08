@@ -2,6 +2,7 @@
 // column types: flags are INTEGER 0/1 and JSON is TEXT (parse it where it is used). Times are UTC ISO strings.
 
 import type { LeadStatus } from "./lead-status.ts";
+import type { TaskStatus } from "./task-status.ts";
 
 /** The part of D1 the code uses, so tests can pass the node:sqlite shim (src/db/sqlite-d1.ts). */
 export type Db = Pick<D1Database, "prepare" | "batch">;
@@ -23,6 +24,7 @@ export const TABLE_NAMES = [
   "briefs",
   "push_subscriptions",
   "email_log",
+  "intake_keys",
   "import_drafts",
   "import_draft_parts",
   "person_statuses",
@@ -49,8 +51,10 @@ export type Flag = 0 | 1;
 export type Actor = "owner" | "ai" | "system";
 export type StageKind = "open" | "won" | "lost" | "not_now";
 export type DealStatus = StageKind;
-export type FieldEntity = "contact" | "deal" | "project";
-export type FieldType = "text" | "number" | "date" | "choice";
+export const FIELD_ENTITIES = ["contact", "deal", "project"] as const;
+export const FIELD_TYPES = ["text", "number", "date", "choice"] as const;
+export type FieldEntity = (typeof FIELD_ENTITIES)[number];
+export type FieldType = (typeof FIELD_TYPES)[number];
 export type ActivityType = "form" | "email" | "call" | "meeting" | "note" | "stage_change" | "system";
 export type RuleType = "stage_followup" | "on_stage_enter" | "gone_quiet" | "lead_followup";
 
@@ -213,6 +217,10 @@ export type DealRow = {
   last_activity_at: string | null;
   /** JSON array of the columns whose values came from outside (intake, import), for example ["title"]. */
   untrusted_fields: string;
+  /** Where the enquiry came from, as the website's server summarised it (/intake only, outside text; migration 0032). */
+  source: string | null;
+  /** JSON of the cleaned first and last ad touch (/intake only, outside text; migration 0032). */
+  attribution: string | null;
   archived: Flag;
   version: number;
   created_at: string;
@@ -253,7 +261,12 @@ export type TaskRow = {
   /** Steps and detail (migration 0026), 1 to 10,000 characters with line breaks, else null. */
   description?: string | null;
   due_at: string | null;
+  /** When the task was closed: set for Completed and Archived, null for the three open statuses. */
   done_at: string | null;
+  /** Migration 0030; read it with `taskStatusOf` (a snapshot from before has none). Set only by `taskStatusPatch`. */
+  status?: TaskStatus;
+  /** Why the task is blocked (migration 0030), 1 to 500 characters; null unless the status is Blocked. */
+  blocked_reason?: string | null;
   snoozed_until: string | null;
   /** "owner", or the id of the rule that created it. */
   source: string;

@@ -37,6 +37,8 @@ export function newDealRow(input: NewDeal, now: Date): DealRow {
     stage_entered_at: stamp,
     last_activity_at: input.lastActivityAt,
     untrusted_fields: outside ? '["title"]' : "[]",
+    source: null,
+    attribution: null,
     archived: 0,
     version: 1,
     created_at: stamp,

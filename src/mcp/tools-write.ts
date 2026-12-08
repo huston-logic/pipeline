@@ -2,7 +2,8 @@
 // the service's one-line summary, which ends with "(change chg_...)", then the new ids as JSON. The record tools
 // (contacts, leads, deals, activities, tasks) go through recordWrite instead (decision 0045): they answer a proposal for
 // the owner to approve, unless the owner chose Apply small changes, approves in chat and the change is small. The rule
-// tools write at once in chat and propose while the owner approves on the board only (decision 0061).
+// tools and the configuration tools here (update_rulebook, stages, statuses, sub-statuses, fields) go through
+// configWrite: they write at once in chat and propose while the owner approves on the board only (decisions 0061, 0071).
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { parseOwnerEmailsVar } from "../auth/owners.ts";
@@ -15,7 +16,7 @@ import { addStage, archiveStage, updateStage } from "../services/stages.ts";
 import { undoChange } from "../services/undo.ts";
 import { toolResult } from "./format.ts";
 import { SORTING_RULE } from "./instructions.ts";
-import { recordWrite, ruleWrite } from "./record-write.ts";
+import { configWrite, recordWrite } from "./record-write.ts";
 import { addProjectStatus, archiveProjectStatus, updateProjectStatus } from "../services/project-statuses.ts";
 import {
   addContactInput,
@@ -39,19 +40,30 @@ import {
   snoozeTaskInput,
   updateContactInput,
   updateDealInput,
+  updateRulebookInput,
+  addStageInput,
+  updateStageInput,
+  archiveStageInput,
+  addProjectStatusInput,
+  updateProjectStatusInput,
+  archiveProjectStatusInput,
+  addPersonStatusInput,
+  updatePersonStatusInput,
+  addSubStatusInput,
+  updateSubStatusInput,
+  addFieldInput,
+  updateFieldInput,
 } from "../services/record-inputs.ts";
-import { FIELD_ENTITIES, FIELD_TYPES, orNull, shortText, statusRef, subStatusRef } from "./schemas.ts";
+import { orNull, shortText } from "./schemas.ts";
 import { aiCtx, registerTool, type ToolDeps } from "./tool.ts";
-
-const PROJECT_STATUS_KIND = z.enum(["open", "closed"]).optional().describe("open (the default for a new status) or closed (a finished project).");
 
 /** The sentence every record tool's description ends with (decision 0045). */
 export const PROPOSES =
   "Unless the owner chose Apply small changes and this is a small change, this returns a proposal for the owner to approve; nothing changes until apply_changes. " +
   "While approveIn is board, every one is a proposal, small or not.";
 
-/** The sentence every rule tool's description ends with (decision 0061). */
-const RULE_PROPOSES =
+/** The sentence every rule tool's, and each configuration tool's, description ends with (decisions 0061, 0071). */
+export const BOARD_PROPOSES =
   "While the owner approves AI changes on the board only (approveIn board), this returns a proposal for the owner to approve on the board; nothing changes until they do.";
 
 export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
@@ -362,17 +374,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       idempotent: true,
       description:
         "Renames a project status, makes it open or closed, or moves it in the list (its key stays). Send only what " +
-        "changes. Only when the owner asks. Refused while projects are off.",
-      input: z.strictObject({
-        key: shortText("The status: its key (on_hold) or label (On hold)."),
-        label: shortText("The new name, for example \"Paused\".").optional(),
-        kind: PROJECT_STATUS_KIND,
-        position: z.number().int().min(1).optional().describe("1-based place among the live statuses."),
-      }),
-      async run({ key, ...patch }, deps) {
-        const result = await updateProjectStatus(aiCtx(deps, "update_project_status"), key, patch);
-        return toolResult(result.summary, { changeId: result.changeId, key: result.key });
-      },
+        `changes. Only when the owner asks. Refused while projects are off. ${BOARD_PROPOSES}`,
+      input: updateProjectStatusInput,
+      run: ({ key, ...patch }, deps) =>
+        configWrite(deps, { action: "update_project_status", key, ...patch }, async () => {
+          const result = await updateProjectStatus(aiCtx(deps, "update_project_status"), key, patch);
+          return toolResult(result.summary, { changeId: result.changeId, key: result.key });
+        }),
     },
     deps,
   );
@@ -385,16 +393,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       kind: "write",
       description:
         "Adds a project status. Its key is made from the label (\"Waiting on client\" becomes waiting_on_client). It is " +
-        "open by default and goes last. Only when the owner asks. Refused while projects are off.",
-      input: z.strictObject({
-        label: shortText("The status's name, for example \"Waiting on client\" (up to 60 characters)."),
-        kind: PROJECT_STATUS_KIND,
-        position: z.number().int().min(1).optional().describe("1-based place among the live statuses; last by default."),
-      }),
-      async run(args, deps) {
-        const result = await addProjectStatus(aiCtx(deps, "add_project_status"), args);
-        return toolResult(result.summary, { changeId: result.changeId, key: result.key });
-      },
+        `open by default and goes last. Only when the owner asks. Refused while projects are off. ${BOARD_PROPOSES}`,
+      input: addProjectStatusInput,
+      run: (args, deps) =>
+        configWrite(deps, { action: "add_project_status", ...args }, async () => {
+          const result = await addProjectStatus(aiCtx(deps, "add_project_status"), args);
+          return toolResult(result.summary, { changeId: result.changeId, key: result.key });
+        }),
     },
     deps,
   );
@@ -408,12 +413,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       destructive: true,
       description:
         "Archives a project status so no project can take it. Refused while a project still has it (move those with " +
-        "update_project first) and for the last open or last closed status. Only when the owner asks.",
-      input: z.strictObject({ key: shortText("The status: its key or label.") }),
-      async run({ key }, deps) {
-        const result = await archiveProjectStatus(aiCtx(deps, "archive_project_status"), key);
-        return toolResult(result.summary, { changeId: result.changeId, key: result.key });
-      },
+        `update_project first) and for the last open or last closed status. Only when the owner asks. ${BOARD_PROPOSES}`,
+      input: archiveProjectStatusInput,
+      run: ({ key }, deps) =>
+        configWrite(deps, { action: "archive_project_status", key }, async () => {
+          const result = await archiveProjectStatus(aiCtx(deps, "archive_project_status"), key);
+          return toolResult(result.summary, { changeId: result.changeId, key: result.key });
+        }),
     },
     deps,
   );
@@ -426,16 +432,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       kind: "write",
       description:
         "Adds a pipeline stage. Its key is made from the label (\"Demo booked\" becomes demo_booked). By default it goes " +
-        "after the last open stage; say `after` to put it elsewhere.",
-      input: z.strictObject({
-        label: shortText("The stage's name, for example \"Demo booked\"."),
-        kind: z.enum(["open", "won", "lost", "not_now"]).optional().describe("open (the default), or a closing kind."),
-        after: shortText("The stage it goes after: its key or label.").optional(),
-      }),
-      async run(args, deps) {
-        const result = await addStage(aiCtx(deps, "add_stage"), args);
-        return toolResult(result.summary, { changeId: result.changeId, key: result.key });
-      },
+        `after the last open stage; say \`after\` to put it elsewhere. ${BOARD_PROPOSES}`,
+      input: addStageInput,
+      run: (args, deps) =>
+        configWrite(deps, { action: "add_stage", ...args }, async () => {
+          const result = await addStage(aiCtx(deps, "add_stage"), args);
+          return toolResult(result.summary, { changeId: result.changeId, key: result.key });
+        }),
     },
     deps,
   );
@@ -450,16 +453,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       idempotent: true,
       description:
         "Renames a stage (its key stays the same, so deals and rules keep working) and/or moves it to a position. " +
-        "Positions count from 1 among the stages that are not archived.",
-      input: z.strictObject({
-        stage: shortText("The stage: its key (call_done) or label (Call done)."),
-        label: shortText("The new name.").optional(),
-        position: z.number().int().min(1).max(100).optional().describe("The new place, counting from 1."),
-      }),
-      async run({ stage, ...patch }, deps) {
-        const result = await updateStage(aiCtx(deps, "update_stage"), stage, patch);
-        return toolResult(result.summary, { changeId: result.changeId, key: result.key });
-      },
+        `Positions count from 1 among the stages that are not archived. ${BOARD_PROPOSES}`,
+      input: updateStageInput,
+      run: ({ stage, ...patch }, deps) =>
+        configWrite(deps, { action: "update_stage", stage, ...patch }, async () => {
+          const result = await updateStage(aiCtx(deps, "update_stage"), stage, patch);
+          return toolResult(result.summary, { changeId: result.changeId, key: result.key });
+        }),
     },
     deps,
   );
@@ -473,12 +473,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       destructive: true,
       description:
         "Retires a stage: it leaves the board and the stage list. Refused while open deals sit in it (the answer says " +
-        "which and where to move them) and for the last stage of a kind. Undo it with undo_change.",
-      input: z.strictObject({ stage: shortText("The stage: its key or label.") }),
-      async run({ stage }, deps) {
-        const result = await archiveStage(aiCtx(deps, "archive_stage"), stage);
-        return toolResult(result.summary, { changeId: result.changeId, key: result.key });
-      },
+        `which and where to move them) and for the last stage of a kind. Undo it with undo_change. ${BOARD_PROPOSES}`,
+      input: archiveStageInput,
+      run: ({ stage }, deps) =>
+        configWrite(deps, { action: "archive_stage", stage }, async () => {
+          const result = await archiveStage(aiCtx(deps, "archive_stage"), stage);
+          return toolResult(result.summary, { changeId: result.changeId, key: result.key });
+        }),
     },
     deps,
   );
@@ -492,16 +493,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       description:
         "Adds a kind of person to track, for example Supplier. Its key is made from the label and never changes. By " +
         "default it goes last; subLabel names its sub-status field (default \"Sub-status\"). Add its sub-statuses with " +
-        "add_sub_status. Only when the owner asks.",
-      input: z.strictObject({
-        label: shortText("The status's name, for example \"Supplier\" (up to 60 characters)."),
-        subLabel: shortText("What its sub-status field is called, for example \"Supplier type\".").optional(),
-        position: z.number().int().min(1).max(100).optional().describe("Its place among the live statuses, counting from 1."),
-      }),
-      async run(args, deps) {
-        const result = await addPersonStatus(aiCtx(deps, "add_person_status"), args);
-        return toolResult(result.summary, { changeId: result.changeId, key: result.key });
-      },
+        `add_sub_status. Only when the owner asks. ${BOARD_PROPOSES}`,
+      input: addPersonStatusInput,
+      run: (args, deps) =>
+        configWrite(deps, { action: "add_person_status", ...args }, async () => {
+          const result = await addPersonStatus(aiCtx(deps, "add_person_status"), args);
+          return toolResult(result.summary, { changeId: result.changeId, key: result.key });
+        }),
     },
     deps,
   );
@@ -517,18 +515,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       description:
         "Renames a person status (its key stays, so people and rules keep it), renames its sub-status field, moves it, " +
         "or archives or brings it back. Lead and Contact can't be archived, nor a status anyone has. Only when the " +
-        "owner asks.",
-      input: z.strictObject({
-        status: statusRef("The status: its key or label."),
-        label: shortText("The new name.").optional(),
-        subLabel: shortText("The new name of its sub-status field.").optional(),
-        position: z.number().int().min(1).max(100).optional().describe("The new place among the live statuses, counting from 1."),
-        archived: z.boolean().optional().describe("true to archive it, false to bring it back."),
-      }),
-      async run({ status, ...patch }, deps) {
-        const result = await updatePersonStatus(aiCtx(deps, "update_person_status"), status, patch);
-        return toolResult(result.summary, { changeId: result.changeId, key: result.key });
-      },
+        `owner asks. ${BOARD_PROPOSES}`,
+      input: updatePersonStatusInput,
+      run: ({ status, ...patch }, deps) =>
+        configWrite(deps, { action: "update_person_status", status, ...patch }, async () => {
+          const result = await updatePersonStatus(aiCtx(deps, "update_person_status"), status, patch);
+          return toolResult(result.summary, { changeId: result.changeId, key: result.key });
+        }),
     },
     deps,
   );
@@ -541,15 +534,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       kind: "write",
       description:
         "Adds a sub-status to a person status, last in its list, for example Wholesale under Supplier. Lead's " +
-        "sub-statuses are fixed (rules and reports use them); rename one with update_sub_status. Only when the owner asks.",
-      input: z.strictObject({
-        status: statusRef("The person status: its key or label."),
-        label: shortText("The sub-status's name, for example \"Wholesale\" (up to 60 characters)."),
-      }),
-      async run({ status, label }, deps) {
-        const result = await addSubStatus(aiCtx(deps, "add_sub_status"), status, { label });
-        return toolResult(result.summary, { changeId: result.changeId, key: result.key });
-      },
+        `sub-statuses are fixed (rules and reports use them); rename one with update_sub_status. Only when the owner asks. ${BOARD_PROPOSES}`,
+      input: addSubStatusInput,
+      run: ({ status, label }, deps) =>
+        configWrite(deps, { action: "add_sub_status", status, label }, async () => {
+          const result = await addSubStatus(aiCtx(deps, "add_sub_status"), status, { label });
+          return toolResult(result.summary, { changeId: result.changeId, key: result.key });
+        }),
     },
     deps,
   );
@@ -564,18 +555,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       idempotent: true,
       description:
         "Renames a sub-status (its key stays), moves it within its status, or archives or brings it back. Lead's can be " +
-        "renamed and moved but not archived, and a sub-status anyone has can't be archived. Only when the owner asks.",
-      input: z.strictObject({
-        status: statusRef("The person status it belongs to: its key or label."),
-        subStatus: subStatusRef("The sub-status: its key or label."),
-        label: shortText("The new name.").optional(),
-        position: z.number().int().min(1).max(100).optional().describe("The new place in its status's list, counting from 1."),
-        archived: z.boolean().optional().describe("true to archive it, false to bring it back."),
-      }),
-      async run({ status, subStatus, ...patch }, deps) {
-        const result = await updateSubStatus(aiCtx(deps, "update_sub_status"), status, subStatus, patch);
-        return toolResult(result.summary, { changeId: result.changeId, key: result.key });
-      },
+        `renamed and moved but not archived, and a sub-status anyone has can't be archived. Only when the owner asks. ${BOARD_PROPOSES}`,
+      input: updateSubStatusInput,
+      run: ({ status, subStatus, ...patch }, deps) =>
+        configWrite(deps, { action: "update_sub_status", status, subStatus, ...patch }, async () => {
+          const result = await updateSubStatus(aiCtx(deps, "update_sub_status"), status, subStatus, patch);
+          return toolResult(result.summary, { changeId: result.changeId, key: result.key });
+        }),
     },
     deps,
   );
@@ -588,17 +574,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       kind: "write",
       description:
         "Adds a custom field to contacts, deals or projects. Types: text, number, date (YYYY-MM-DD) or choice (give the choices). " +
-        "Its key is made from the label; use the key when setting values.",
-      input: z.strictObject({
-        entity: z.enum(FIELD_ENTITIES).describe("Whether the field is on contacts, deals or projects (projects only while Projects is on)."),
-        label: shortText("The field's name, for example \"Budget\"."),
-        type: z.enum(FIELD_TYPES).describe("text, number, date or choice."),
-        choices: z.array(z.string().max(100)).max(50).optional().describe("The options of a choice field; only for choice."),
-      }),
-      async run(args, deps) {
-        const result = await addField(aiCtx(deps, "add_field"), args);
-        return toolResult(result.summary, { changeId: result.changeId, fieldId: result.fieldId, key: result.key });
-      },
+        `Its key is made from the label; use the key when setting values. ${BOARD_PROPOSES}`,
+      input: addFieldInput,
+      run: (args, deps) =>
+        configWrite(deps, { action: "add_field", ...args }, async () => {
+          const result = await addField(aiCtx(deps, "add_field"), args);
+          return toolResult(result.summary, { changeId: result.changeId, fieldId: result.fieldId, key: result.key });
+        }),
     },
     deps,
   );
@@ -613,18 +595,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       idempotent: true,
       description:
         "Renames a custom field (its key stays), adds choices to a choice field, or archives or restores it. A choice " +
-        "that records use can't be removed. Values already stored stay on the records.",
-      input: z.strictObject({
-        field: shortText("The field: its id (fd_...), or its key or label (give `entity` if both kinds of record have it)."),
-        entity: z.enum(FIELD_ENTITIES).optional().describe("Narrows a lookup by key or label."),
-        label: shortText("The new name.").optional(),
-        choices: z.array(z.string().max(100)).max(50).optional().describe("The whole list of choices, with the new ones added."),
-        archived: z.boolean().optional().describe("true to archive the field, false to bring it back."),
-      }),
-      async run({ field, ...patch }, deps) {
-        const result = await updateField(aiCtx(deps, "update_field"), field, patch);
-        return toolResult(result.summary, { changeId: result.changeId, fieldId: result.fieldId });
-      },
+        `that records use can't be removed. Values already stored stay on the records. ${BOARD_PROPOSES}`,
+      input: updateFieldInput,
+      run: ({ field, ...patch }, deps) =>
+        configWrite(deps, { action: "update_field", field, ...patch }, async () => {
+          const result = await updateField(aiCtx(deps, "update_field"), field, patch);
+          return toolResult(result.summary, { changeId: result.changeId, fieldId: result.fieldId });
+        }),
     },
     deps,
   );
@@ -642,10 +619,10 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
         "lead_followup: when a lead has been in `status` (new or contacted) for `days` days with no contact logged " +
         "since, add a follow-up task on the person. Show the owner preview_rule first. The description is written for " +
         "you unless you give one. " +
-        RULE_PROPOSES,
+        BOARD_PROPOSES,
       input: addRuleInput,
       run: (args, deps) =>
-        ruleWrite(deps, { action: "add_rule", ...args }, async () => {
+        configWrite(deps, { action: "add_rule", ...args }, async () => {
           const result = await addRule(aiCtx(deps, "add_rule"), args);
           return toolResult(result.summary, { changeId: result.changeId, ruleId: result.ruleId });
         }),
@@ -664,10 +641,10 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       description:
         "Changes a rule's settings or description (its type stays). Give only what changes. When the settings change " +
         "and no description is given, the description is rewritten to match. " +
-        RULE_PROPOSES,
+        BOARD_PROPOSES,
       input: updateRuleInput,
       run: ({ rule, ...patch }, deps) =>
-        ruleWrite(deps, { action: "update_rule", rule, ...patch }, async () => {
+        configWrite(deps, { action: "update_rule", rule, ...patch }, async () => {
           const result = await updateRule(aiCtx(deps, "update_rule"), rule, patch);
           return toolResult(result.summary, { changeId: result.changeId, ruleId: result.ruleId });
         }),
@@ -682,10 +659,10 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       title: "Pause a rule",
       kind: "write",
       idempotent: true,
-      description: `Stops a rule from firing (and a gone_quiet rule from flagging deals) until resume_rule. Rules are never deleted. ${RULE_PROPOSES}`,
+      description: `Stops a rule from firing (and a gone_quiet rule from flagging deals) until resume_rule. Rules are never deleted. ${BOARD_PROPOSES}`,
       input: pauseRuleInput,
       run: ({ rule }, deps) =>
-        ruleWrite(deps, { action: "pause_rule", rule }, async () => {
+        configWrite(deps, { action: "pause_rule", rule }, async () => {
           const result = await pauseRule(aiCtx(deps, "pause_rule"), rule);
           return toolResult(result.summary, { changeId: result.changeId, ruleId: result.ruleId });
         }),
@@ -700,10 +677,10 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       title: "Resume a rule",
       kind: "write",
       idempotent: true,
-      description: `Turns a paused rule back on. It catches up on the next hourly run. ${RULE_PROPOSES}`,
+      description: `Turns a paused rule back on. It catches up on the next hourly run. ${BOARD_PROPOSES}`,
       input: resumeRuleInput,
       run: ({ rule }, deps) =>
-        ruleWrite(deps, { action: "resume_rule", rule }, async () => {
+        configWrite(deps, { action: "resume_rule", rule }, async () => {
           const result = await resumeRule(aiCtx(deps, "resume_rule"), rule);
           return toolResult(result.summary, { changeId: result.changeId, ruleId: result.ruleId });
         }),
@@ -721,15 +698,13 @@ export function registerWriteTools(server: McpServer, deps: ToolDeps): void {
       idempotent: true,
       description:
         "Creates or replaces one rulebook document (voice, pipeline, guardrails, or a new name). Send the whole new text: " +
-        "read it first with get_rulebook and change only what the owner asked. Undo it with undo_change.",
-      input: z.strictObject({
-        name: z.string().min(1).max(40).describe("The document's name: letters, numbers, \"-\" and \"_\"."),
-        markdown: z.string().min(1).max(20_000).describe("The document's whole text, in markdown."),
-      }),
-      async run({ name, markdown }, deps) {
-        const result = await updateRulebook(aiCtx(deps, "update_rulebook"), name, markdown);
-        return toolResult(result.summary, { changeId: result.changeId });
-      },
+        `read it first with get_rulebook and change only what the owner asked. Undo it with undo_change. ${BOARD_PROPOSES}`,
+      input: updateRulebookInput,
+      run: ({ name, markdown }, deps) =>
+        configWrite(deps, { action: "update_rulebook", name, markdown }, async () => {
+          const result = await updateRulebook(aiCtx(deps, "update_rulebook"), name, markdown);
+          return toolResult(result.summary, { changeId: result.changeId });
+        }),
     },
     deps,
   );

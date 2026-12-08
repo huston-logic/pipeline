@@ -5,7 +5,8 @@
 // request only. Without it (the board, the hourly run, a direct record tool) every helper reads the database as before.
 // Record rows (contacts, deals, tasks, time entries) are never kept here: they go through lookup.ts and the plan.
 // A plan never writes these tables (PlanCollector refuses a change to one while a memo is set), so the snapshot can't
-// go stale inside a plan.
+// go stale inside a plan; a plan of one configuration action may, since nothing reads the memo after its only action
+// (decision 0071).
 import type { Db, FieldDefRow, FieldEntity, PersonStatusRow, PersonSubstatusRow, ProjectStatusRow, SettingsRow, StageRow, WorkTypeRow } from "../db/db.ts";
 import { getSettings, listFieldDefs, listStages } from "../db/queries.ts";
 import type { ChangeTable } from "./change.ts";

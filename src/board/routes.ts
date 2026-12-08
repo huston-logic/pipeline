@@ -45,6 +45,8 @@ export const boardRoutes: string[] = [
   "/pipeline",
   "/pipeline?view=list",
   "/pipeline?view=list&stage=new_inquiry",
+  "/pipeline?view=source",
+  "/pipeline/archived",
   "/contacts",
   "/companies",
   "/leads",

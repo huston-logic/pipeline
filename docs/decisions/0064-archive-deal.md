@@ -1,6 +1,6 @@
 # 0064: Archive deal, and the owner's answers to run 13
 
-Answered 2026-11-30. Partly replaces 0063 (point 1, the C1 answer). It also answers the audit's F8 and drops its F7 (a) scroll cue
+Answered 2026-11-30. Partly replaced by 0068 (2026-12-04): points 3 and 5 no longer hold. Partly replaces 0063 (point 1, the C1 answer). It also answers the audit's F8 and drops its F7 (a) scroll cue
 (`docs/audits/2026-11-30-ux-audit.md`). Builds on 0063 and on "No delete tools: archive instead" (SPEC.md rule 4,
 AGENTS.md).
 

@@ -8,6 +8,7 @@ import { isTrusted } from "./labels.ts";
 import { isUnqualified, type LeadStatus } from "./lead-status.ts";
 import { openDealsOf, type Source, sourceOf } from "./lookup.ts";
 import { moveForLeadStatus, type PersonMove, personStatusPatch } from "./person-move.ts";
+import { taskStatusPatch } from "./task-status.ts";
 
 /** The company a contact's `business` names: trimmed, inner spaces collapsed, ignoring case; "" for none. */
 export const businessKey = (business: string | null): string => (business ?? "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -40,7 +41,7 @@ export function followUpTask(contact: ContactRow, due: Date, now: Date): TaskRow
     contact_id: contact.id,
     title: `Check back with ${contact.name}`,
     due_at: due.toISOString(),
-    done_at: null,
+    ...taskStatusPatch(null, "not_started", undefined, now),
     snoozed_until: null,
     source: "owner",
     untrusted_fields: isTrusted(contact, "name") ? "[]" : '["title"]',

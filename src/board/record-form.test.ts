@@ -55,6 +55,8 @@ const dealRow = (extra: Partial<DealRow> = {}): DealRow => ({
   stage_entered_at: "2026-11-01T00:00:00.000Z",
   last_activity_at: null,
   untrusted_fields: "[]",
+  source: null,
+  attribution: null,
   archived: 0,
   version: 1,
   created_at: "2026-11-01T00:00:00.000Z",

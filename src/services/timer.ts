@@ -11,8 +11,10 @@ import { rowLabel } from "./describe.ts";
 import { UserError } from "./errors.ts";
 import { clean, whenOrNull } from "./input.ts";
 import { isTrusted } from "./labels.ts";
+import { refuseNewTaskOnArchivedDeal } from "./archived-deal-guard.ts";
 import { contactById, dealById, nextPosition, ownerTimezone, projectById, type Source, timeEntryById, workTypeById } from "./lookup.ts";
 import { requireTimeTracking } from "./settings.ts";
+import { taskStatusPatch } from "./task-status.ts";
 import {
   ENTRY_MAX_MINUTES,
   entryLine,
@@ -168,6 +170,7 @@ async function timeLogEffects(
 
   let taskId: string | null = null;
   if (input.nextStepDate !== undefined) {
+    refuseNewTaskOnArchivedDeal(deal, contact);
     const task: TaskRow = {
       id: newId("tk"),
       deal_id: deal?.id ?? null,
@@ -177,7 +180,7 @@ async function timeLogEffects(
       position: project ? await nextPosition(ctx, project.id, null) : null,
       title: nextStepTitle(deal, project),
       due_at: whenOrNull(input.nextStepDate, tz),
-      done_at: null,
+      ...taskStatusPatch(null, "not_started", undefined, ctx.now),
       snoozed_until: null,
       source: "owner",
       untrusted_fields: "[]",

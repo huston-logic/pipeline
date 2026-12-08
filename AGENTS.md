@@ -44,6 +44,7 @@ hooks and the commands are in `CLAUDE.md`.
   also takes a `lighthouseRoutes` slot. `renderPage`'s `region: true` makes `<main>` a live region (`live.js` swaps it
   whole after a corner action), set on list and board pages (their search, sort and Move to forms may be replaced by a corner action's refresh), never on a record edit or entry form. The file also has the nav (`navItems`: tabs are Today, Deals, People, Projects (when on), Marketing (when on; under More on phones), More; `moreItemsFor` lists Time, Templates, Brief and Notifications (while the Brief is on), Rules, Changes, Pending changes, What it caught, Export, Import, Email logging, with Time, Templates and Marketing only while each is on, decisions 0051, 0053, 0055). Pages are
   GET and HEAD with `Cache-Control: no-store`; a page that finds no CSRF cookie sets one. Page not found, refused-form and confirm pages get the same frame (`settingsFrame` and `frameOf` in `src/board/layout.ts`, `frameFor` in `src/board/action-kit.ts`, decision 0063); the last 404 in `src/index.ts` runs the sign-in check only for a request that could be signed in (dev mode, or an Access token present), never for a missing file.
+- **Intake** (decisions 0012, 0072, 0073): `POST /intake` (`src/http/intake.ts`) takes an optional `key`, stored only as a SHA-256 of the key and email in `intake_keys`, in the record's batch; undo never removes that row. It also takes `kind`, `value` and `details`, and the site's `source` and `attribution` (cleaned by `src/http/intake-attribution.ts`), stored on the deal as `deals.source` and `deals.attribution` and listed in its `untrusted_fields` when set. Every record lands open in the first open stage, never Won.
 - **Board edits** (decisions 0014, 0017): every board write path is in the route table in `src/board/actions.ts`; a
   POST to any other path is 405. `src/board/post.ts` checks, in order, the sign-in, the same origin, a form body
   (`application/x-www-form-urlencoded`, at most 16 KB, or 128 KB on a route marked `big`: record forms, Log and every route that takes a task Description) and the
@@ -130,13 +131,13 @@ hooks and the commands are in `CLAUDE.md`.
   the services only. Headlines, change summaries and error messages never contain outside text: services name records
   through `src/services/labels.ts` (outside values become ids such as "contact ct_…"), and read items list their
   outside keys in `untrusted_fields`. Deals and tasks have `untrusted_fields` too (migration 0002). Every write tool acts as the `ai` actor. The record
-  tools (exactly the `RECORD_ACTIONS` tools: contacts, leads, deals, activities, tasks) propose instead of writing
+  tools (exactly the `RECORD_ACTIONS` tools that have a tool: contacts, leads, deals, activities, tasks; the proposal-only actions in `RECORD_ACTIONS` have no tool of their own) propose instead of writing
   (decision 0045): each one's `run` is `recordWrite` (`src/mcp/record-write.ts`), which answers exactly as
   `propose_changes` does (`proposeResult`), unless the "AI edits" setting (`settings.ai_edits`, migration 0015;
   `update_settings` `aiEdits`: `review_first`, the default, or `apply_small`) is Apply small changes and the action is
   small (`isSmallAction`: a call or note logged on an existing person or deal, `complete_task`, `start_timer` on existing records, or `stop_timer` without a next-step date) and the owner approves in chat, which writes at once
-  and answers the service's line. Settings, stages, fields, statuses, views, the rulebook, imports and
-  `undo_change` always write at once (rules too, except under `board`, decision 0061). A new record tool goes in `RECORD_ACTIONS` and through `recordWrite`. `instructions.ts`
+  and answers the service's line. Settings, imports and `undo_change` always write at once; rules, the rulebook,
+  stages, fields, statuses, views, work types, client rates and campaign drafts do too, except under `board` (decisions 0061 and 0071). A new record tool goes in `RECORD_ACTIONS` and through `recordWrite`. `instructions.ts`
   holds the server instructions (rule 7: record edits need the owner's yes). Adding a tool means adding its name to the tool-list tests (`src/mcp/server.test.ts`,
   `tests/e2e/mcp.test.ts`).
 - **MCP import** (decision 0039): `import_rows` keeps a sheet's rows (at most 500 a call, 60 columns) in a board
@@ -172,6 +173,7 @@ hooks and the commands are in `CLAUDE.md`.
   marking it applied. Names that came from outside never win a match (`name-match.ts`). `@n` names a record an earlier
   action adds, only as a note's, task's, timer's or time entry's subject (a time subject may be a task too). At most 10 open, 2 hours each (an 11th drops the oldest open one in its own batch, `replaced_by` the new
   id, decision 0045); the hourly run deletes expired ones.
+  `update_task` (`src/services/update-task.ts`; run 15) is a record action with no tool of its own (`PROPOSAL_ONLY_ACTIONS` holds `update_task`, `archive_deal` and `unarchive_deal`): the AI app sets a task's status, blocked reason, title, description or due date only inside `propose_changes`, as one change (status first, then the edits); a change summary never carries a blocked reason's text.
   The record tools themselves propose a one-action list the same way (decision 0045, the MCP bullet), and a refusal
   of that one action reads as the service's own message (no "Action 1: "). `src/mcp` imports services, never the
   reverse (`src/services/layering.test.ts`).
@@ -184,7 +186,8 @@ hooks and the commands are in `CLAUDE.md`.
   `statusLabels`, `requireTimeTracking`, ...), passed the ctx, never `ctx.db`; without a memo they read the database as
   before. Never put a record row (contacts, deals, tasks, time entries, activities) in the memo: those go through the
   planned-read helpers, and in collect mode a deal with its person (`dealWithOwner`) or a task with its deal and person
-  (`taskWithLinks`) is read in one batch. A plan refuses a write to a memo table. Name matching reads every ref in one
+  (`taskWithLinks`) is read in one batch. A plan refuses a write to a memo table, except a list of one configuration action
+  (`PlanCollector`'s `memoWrites`, decision 0071). Name matching reads every ref in one
   batch (`matchAll`); the list reads the people, deals and tasks it names in one batch; a trial that fails is explained
   with at most two more trials, never a new plan.
 - **Board approval** (decision 0060): `settings.ai_approval` (`chat` default, `board`; migration 0025). `/pending`
@@ -193,10 +196,19 @@ hooks and the commands are in `CLAUDE.md`.
   `undo_change` refuse with a board link, and the AI may only tighten the setting or `aiEdits`, never loosen them. The
   setting is read through the request memo (no extra D1 call). Decision 0061 makes it strict: under `board` a small action is
   proposed too (`smallChangesApplyAtOnce`, `src/services/settings.ts`, used by `recordWrite`), and the rule tools
-  (`RULE_ACTIONS`: `add_rule`, `update_rule`, `pause_rule`, `resume_rule`) run through `ruleWrite` (`record-write.ts`): in chat
+  (`RULE_ACTIONS`: `add_rule`, `update_rule`, `pause_rule`, `resume_rule`) run through `configWrite` (`record-write.ts`): in chat
   they write at once; under board they propose a one-action list. Rule actions are proposal actions (`proposal-actions.ts`,
   at most `RULE_ACTIONS_MAX` = 10 a list, item text `ruleItem` in `proposal-text.ts`, reads through `ruleById`) that
-  `propose_changes` accepts only under `board`. They are not in `RECORD_ACTIONS`.
+  `propose_changes` accepts only under `board`. They are not in `RECORD_ACTIONS`. Decision 0071 gates configuration the
+  same way: each tool in `CONFIG_ACTIONS` (`update_rulebook`; the stage, project status, person status, sub-status and
+  field tools; the view tools; `add_work_type`, `update_work_type`, `set_client_rate`; `add_campaign_draft`,
+  `update_campaign_draft`) runs through `configWrite`, and its action is
+  accepted only under `board` and only alone in its list (`checkGatedActions`, `proposals.ts`), because configuration
+  services read their own tables from the database, not the plan. Its list item is built in `proposal-config-text.ts`
+  from the rows (a replaced rulebook document as the changed lines, `line-diff.ts`; a stage or status with its new
+  order, `proposal-positioned-text.ts`; a campaign draft with its audience and changed body lines,
+  `proposal-campaign-text.ts`; a person always with their id, `personWithId`). A new gated tool goes in
+  `CONFIG_ACTIONS`, through `configWrite`, with an item and coverage variants. `update_settings` is not gated.
 - **People and person status** (decisions 0022, 0023, 0040): every `contacts` row has a `person_status` (a
   `person_statuses` key: Lead, Contact, Partner and any the owner adds) and a `sub_status` (a `person_substatuses` key
   of that status, or null); there is no leads table. A lead is a person whose status is Lead, with no open deal.
@@ -229,7 +241,8 @@ hooks and the commands are in `CLAUDE.md`.
   `/pipeline?view=<vw id>` (`deals-view.ts`); unknown or archived is the 404. The People switch lists Contacts, Leads,
   Companies, the status views, then saved views; the Pipeline's Board, List, then saved views (`viewSwitch` in
   `src/board/people-switch.ts`). Addresses carry only status keys and view ids, never outside text; People stays one
-  tab, so the phone tab bar keeps five items.
+  tab, so the phone tab bar keeps five items. The Deals switch and `list_views` show the built-in "By source"
+  (`/pipeline?view=source`) only while a live deal has its own source (decision 0073).
 - **Table layout** (decision 0043; run 12): the built-in lists open as tables by default (People/Contacts, Leads,
   Accounts, the status views, Projects, Templates, Campaigns, Time and the Pipeline List); Show as keeps Cards one tap
   away, and saved views keep their stored layout. Contacts, Leads, Accounts, the People views, the Pipeline List,
@@ -245,6 +258,14 @@ hooks and the commands are in `CLAUDE.md`.
   non-default view has its own title and description). Quick add is `POST /tasks/quick` (`quickAddForm` in
   `src/board/task-forms.ts`, route in `edit-actions.ts`): `add_task` as the owner with no deal or contact. The deals
   due keep their Overdue and Due today sections beneath. A row's belongs cell says the kind first (Project, Deal, Lead or Contact; `personKind` and `kindAndName` in `src/board/task-row.ts`, the person's status riding on the same query, never in MCP output), and a top-level task list starts with an `aria-hidden` header line (Task, Due, Tied to) while its rows are in columns (a container query on `ul.task-rows`; decision 0063).
+- **Task status** (decision 0067, migration 0030): every task has a fixed status (`src/db/task-status.ts`: Not started,
+  In progress, Blocked, Archived, Completed) and a `blocked_reason` only while Blocked. `done_at` is when a task was
+  closed: Completed and Archived set it, the open three clear it, so a read of open tasks stays `done_at IS NULL`; a
+  read of done work counts `status = 'completed'`. Only `taskStatusPatch` (`src/services/task-status.ts`) sets status,
+  `done_at` and the reason (`task-status-invariant.test.ts` scans for others); `setTaskStatus` is the board's
+  `POST /tasks/<id>/status` (tool `set_task_status`, the row's Status form, in place); the AI app uses `update_task`
+  (the Proposals bullet). The reason is the owner's text: no import, intake or rule writes it, and no summary quotes it.
+  Archived tasks leave the project tree.
 - **Time tracking** (decision 0049): off until `settings.time_tracking` (migration 0018; `update_settings timeTracking`);
   while off every time service and tool refuses with `TIME_TRACKING_OFF` (`src/services/settings.ts`). Tables
   `work_types` (`wt_`), `client_rates` (`cr_`, one live per work type and person) and `time_entries` (`te_`). A running
@@ -256,7 +277,7 @@ hooks and the commands are in `CLAUDE.md`.
   work type's); editing its work type, person or billable works it out again; the amount (rate x minutes / 60, in
   cents) is never stored. 1 to 960 minutes. The four record actions (`start_timer`, `stop_timer`, `add_time_entry`,
   `update_time_entry`) are in `RECORD_ACTIONS`; the first two may be small (`isSmallAction`), and a proposal keeps a
-  stop's end as the time it was asked (`withStopTimes`). Work types and client rates write at once (rule 5). Reads by
+  stop's end as the time it was asked (`withStopTimes`). Work types and client rates write at once (rule 5), except under `board` (decision 0071). Reads by
   id go through `lookup.ts` (`timeEntryById`, `workTypeById`, and `withPlanned` for the running timer and a live client rate). The export holds the three tables.
 - **The timer on the board** (decision 0050): with time tracking on, `PageContext.timer` (the running entry's safe label
   and start, `src/board/timer-bar.ts`, read in `contextFor`) draws the Stop bar, the first thing in `.app-body` on every
@@ -285,7 +306,8 @@ hooks and the commands are in `CLAUDE.md`.
   `src/http/resend-webhook.ts`. Tables `campaigns`, `campaign_steps` and `email_suppressions` are change tables;
   `campaign_recipients` and `campaign_batches` are delivery records, written beside an audited change and never undone
   (ruling 1). The recipient list is frozen at approve, one row per person per step, and the approve form's fingerprint
-  must still match (else a 422). No MCP tool sends, schedules, approves, pauses, cancels or clears a suppression;
+  must still match (else a 422). The AI app's draft tools write at once in chat and wait on Pending changes under
+  `board` (decision 0071), before the campaign's own review and Approve. No MCP tool sends, schedules, approves, pauses, cancels or clears a suppression;
   `undo_change` refuses the sending tools in `CAMPAIGN_FINAL_TOOLS`. A campaign email is an `email` activity with data
   `via: "campaign"`, and no read counts it as reaching anyone. `/unsubscribe/*` and `/hooks/resend` are answered in
   `src/index.ts` before the board and are not board routes; the token or the Svix signature is the check. The
@@ -405,7 +427,7 @@ hooks and the commands are in `CLAUDE.md`.
 - Every write runs in one D1 batch that also writes its `audit_log` row, and returns a one-line summary plus a change
   id. `undo_change` reverses exactly one change and refuses if it was already undone or the record changed since
   (a later change that was itself undone does not count, decision 0066).
-- No delete tools: archive instead. A deal is archived on its page (`archiveDeal`, board only, decision 0064). No MCP tool sends email or moves data out of the system.
+- No delete tools: archive instead. A deal is archived on its page (`archiveDeal`, decision 0064) or by the AI app's `archive_deal` inside `propose_changes`, and brought back on its page, on Archived deals (`/pipeline/archived`, linked from Deals; `listArchivedDeals`) or by `unarchive_deal` (`unarchiveDeal`). No MCP tool sends email or moves data out of the system.
 - Outside text (form submissions, imported rows; except what the board's "This is my own list" box confirms,
   decision 0038) is untrusted. It is stored and returned inside fields named
   `untrusted_text` or listed in `untrusted_fields`, never mixed into trusted fields, and the board labels it. Never

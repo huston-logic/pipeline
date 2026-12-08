@@ -9,7 +9,8 @@ if (!existsSync("out/index.html")) {
   throw new Error("No build found. Run `npm run build` before `npm run screenshots`.");
 }
 
-const baseURL = "http://localhost:4822";
+// `npm run preview`'s port (decision 0069: not the site template's 4822 or 4823, so neither repo answers the other's tests).
+const baseURL = "http://localhost:4831";
 
 export default defineConfig({
   testDir: "tests/screenshots",

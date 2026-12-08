@@ -1,4 +1,4 @@
-// `npm run dev` (port 4821) and `npm run preview` (port 4822, fresh state): build out/, set up the local D1 database
+// `npm run dev` (port 4821) and `npm run preview` (port 4831, fresh state): build out/, set up the local D1 database
 // (migrations, then seed/defaults.sql, then fake seed data on a new state folder), then run the Worker with
 // `wrangler dev --local`. Local only: no login, no remote resources.
 //   node scripts/dev.mjs --port <number> [--fresh]

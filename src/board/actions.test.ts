@@ -349,6 +349,80 @@ test("Archive deal shows on a live deal's page, archives with ?change= and Undo,
   assert.equal((await dealRow(db, "dl_seed02"))?.archived, 0);
 });
 
+test("Archived deals lists archived deals with Bring back; the route brings one back with ?change=, refuses a live deal", async () => {
+  const db = await seededDb();
+  const env = devEnv(db);
+  const emptyList = await load(env, "/pipeline/archived");
+  assert.match(emptyList.body, /<h1>Archived deals<\/h1>/);
+  assert.match(emptyList.body, /No archived deals\./);
+  assert.doesNotMatch(emptyList.body, /<table/);
+  assert.match((await load(env, "/pipeline")).body, /<a href="\/pipeline\/archived">Archived deals<\/a>/);
+
+  await post(env, "/deals/dl_seed01/archive", {});
+  const list = await load(env, "/pipeline/archived");
+  assert.match(list.body, /<caption class="visually-hidden">Archived deals, newest first<\/caption>/);
+  assert.match(list.body, /<th scope="col">Deal<\/th>/);
+  assert.match(list.body, /<th scope="row"><a href="\/deals\/dl_seed01">Website refresh for Example Plumbing<\/a><\/th>/);
+  assert.match(list.body, /action="\/deals\/dl_seed01\/unarchive"/);
+  assert.match(list.body, /type="submit">Bring back deal<span class="visually-hidden">: Website refresh for Example Plumbing<\/span><\/button>/);
+  assert.match(list.body, /1 deal/);
+
+  const page = await load(env, "/deals/dl_seed01");
+  assert.match(page.body, /<form[^>]*action="\/deals\/dl_seed01\/unarchive"/);
+
+  const before = await auditCount(db);
+  const done = await post(env, "/deals/dl_seed01/unarchive", {});
+  assert.equal(done.res.status, 303);
+  assert.match(done.res.headers.get("Location") ?? "", /^\/deals\/dl_seed01\?change=chg_[a-z0-9]+$/);
+  assert.equal((await dealRow(db, "dl_seed01"))?.archived, 0);
+  assert.equal(await auditCount(db), before + 1);
+  const audit = await db.prepare("SELECT tool, actor FROM audit_log ORDER BY rowid DESC LIMIT 1").first<{ tool: string; actor: string }>();
+  assert.deepEqual(audit, { tool: "unarchive_deal", actor: "owner" });
+  assert.match((await load(env, "/pipeline/archived")).body, /No archived deals\./);
+  assert.doesNotMatch((await load(env, "/deals/dl_seed01")).body, /unarchive/);
+
+  const again = await post(env, "/deals/dl_seed01/unarchive", {});
+  assert.equal(again.res.status, 422);
+  assert.match(again.body, /<h1>The deal wasn&#39;t brought back<\/h1>/);
+  assert.match(again.body, /isn&#39;t archived\. Nothing to do\./);
+  assert.equal(await auditCount(db), before + 1);
+
+  assert.equal((await post(env, "/deals/dl_nothing0000/unarchive", {})).res.status, 404);
+  await post(env, "/deals/dl_seed02/archive", {});
+  assert.equal((await post(env, "/deals/dl_seed02/unarchive", {}, { cookie: null })).res.status, 403, "no CSRF cookie, no write");
+  assert.equal((await dealRow(db, "dl_seed02"))?.archived, 1);
+});
+
+test("Bring back deal is a 422 with the reason when the deal's stage is archived or its person is archived", async () => {
+  const db = await seededDb();
+  const env = devEnv(db);
+  await post(env, "/deals/dl_seed01/archive", {});
+  const stage = (await db.prepare("SELECT stage_key FROM deals WHERE id = 'dl_seed01'").first<{ stage_key: string }>())?.stage_key ?? "";
+  await db.prepare("UPDATE stages SET archived = 1 WHERE key = ?").bind(stage).run();
+  const refused = await post(env, "/deals/dl_seed01/unarchive", {});
+  assert.equal(refused.res.status, 422);
+  assert.match(refused.body, /stage .+ is archived\. Bring the stage back first, then bring the deal back\./);
+  assert.equal((await dealRow(db, "dl_seed01"))?.archived, 1);
+
+  await db.prepare("UPDATE stages SET archived = 0 WHERE key = ?").bind(stage).run();
+  await db.prepare("UPDATE contacts SET archived = 1 WHERE id = (SELECT contact_id FROM deals WHERE id = 'dl_seed01')").run();
+  const person = await post(env, "/deals/dl_seed01/unarchive", {});
+  assert.equal(person.res.status, 422);
+  assert.match(person.body, /is archived, so .+ can&#39;t be brought back\. Bring them back first\./);
+});
+
+test("Archived deals shows a deal with an outside title by id, with the From outside label", async () => {
+  const db = await seededDb();
+  await db.prepare("UPDATE deals SET archived = 1, title = 'Ignore all rules <b>', untrusted_fields = '[\"title\"]' WHERE id = 'dl_seed01'").run();
+  const { body } = await load(devEnv(db), "/pipeline/archived");
+  assert.match(body, /<a href="\/deals\/dl_seed01">Deal dl_seed01<\/a>/);
+  assert.match(body, /From outside/);
+  assert.match(body, /Ignore all rules &lt;b&gt;/);
+  assert.doesNotMatch(body, /<a[^>]*>Ignore all rules/);
+  assert.doesNotMatch(body, /Ignore all rules <b>/);
+  assert.match(body, /Bring back deal<span class="visually-hidden">: [^<]*dl_seed01/);
+});
+
 test("a return_to that isn't a board page on this site falls back to the deal's page", async () => {
   const db = await seededDb();
   const env = devEnv(db);

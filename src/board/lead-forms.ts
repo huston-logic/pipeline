@@ -115,6 +115,16 @@ export const archiveDealForm = (deal: { id: string; name: string }, form: FormCo
     { live: {} },
   );
 
+/** Bring back deal, on an archived deal's page and in each row of Archived deals: one tap, undone from the corner. */
+export const unarchiveDealForm = (deal: { id: string; name: string }, form: FormContext): Html =>
+  postForm(
+    "unarchive-form",
+    `${dealHref(deal.id)}/unarchive`,
+    form,
+    html`<button class="button button-quiet button-small" type="submit">Bring back deal<span class="visually-hidden">: ${deal.name}</span></button>`,
+    { live: {} },
+  );
+
 /** Back to leads on a deal page: posting it without confirm=yes asks first. */
 export const backToLeadsForm = (dealId: string, form: FormContext): Html =>
   postForm("return-form", returnAction(dealId), form, html`<button class="button button-quiet button-small" type="submit">Back to leads</button>`, {

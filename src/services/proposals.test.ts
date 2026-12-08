@@ -94,6 +94,42 @@ test("proposal writes nothing", async () => {
   assert.equal(answer.list.update[0]?.id, "dl_seed01");
 });
 
+test("every line terminator in a note is shown as a continuation line", async () => {
+  const db = await setup();
+  const terminators = ["\r", "\u2028", "\u2029", "\u0085", "\v", "\f", "\r\n", "\n"];
+  const summary = terminators.map((t, i) => `part${i}${t}`).join("") + "end";
+  const answer = await propose(db, [{ action: "log_activity", deal: "Pat", type: "note", summary }]);
+  const lines = answer.text.split("\n");
+  const at = lines.findIndex((line) => line.includes("part0"));
+  assert.ok(at > 0);
+  const shown = lines.slice(at, at + terminators.length + 1);
+  assert.match(shown[0] ?? "", /part0$/);
+  shown.slice(1).forEach((line, i) => assert.match(line, new RegExp(`^ +\\| ${i + 1 < terminators.length ? `part${i + 1}` : "end"}$`)));
+  assert.ok(!/[\r\v\f\u0085\u2028\u2029]/.test(answer.text));
+  const { id } = answer;
+  assert.equal((await apply(db, id)).applied, 1);
+});
+
+test("a second plan of the same list reads fresh rows", async () => {
+  const db = await setup();
+  db.exec(
+    "UPDATE settings SET projects = 1; " +
+      "INSERT INTO projects (id, name, contact_id, status_key, created_at, updated_at) VALUES ('pj_seed01', 'Retrofit', 'ct_seed01', 'active', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'); " +
+      "INSERT INTO tasks (id, contact_id, project_id, position, title, created_at, updated_at) VALUES ('tk_pj1', 'ct_seed01', 'pj_seed01', 1, 'Order anchors', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'); " +
+      "INSERT INTO tasks (id, contact_id, project_id, parent_id, position, title, created_at, updated_at) VALUES ('tk_pj2', 'ct_seed01', 'pj_seed01', 'tk_pj1', 1, 'Check the length', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')",
+  );
+  const actions: RecordAction[] = [
+    { action: "update_task", task: "tk_pj2", status: "completed" },
+    { action: "update_task", task: "tk_pj1", status: "completed", subTasks: "complete" },
+  ];
+  const first = await propose(db, actions);
+  const second = await propose(db, actions);
+  assert.equal(second.text.replaceAll(second.id, "X"), first.text.replaceAll(first.id, "X"));
+  assert.equal((await apply(db, first.id)).applied, 2);
+  const done = await db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE id IN ('tk_pj1','tk_pj2') AND status = 'completed'").first<number>("n");
+  assert.equal(done, 2);
+});
+
 test("apply writes once with one undo", async () => {
   const db = await setup();
   const deal = async () => db.prepare("SELECT * FROM deals WHERE id = 'dl_seed01'").first<Record<string, unknown>>();
@@ -188,7 +224,47 @@ test("apply equals running the actions one by one", async () => {
       { action: "add_task_plan", project: "@1", tasks: [{ title: "Pack", dueDays: 2 }, { title: "Boxes", under: 1 }, { title: "Truck", due: "2026-12-12" }] },
     ],
     [{ action: "add_task_plan", project: "pj_seed01", under: "tk_pj1", tasks: [{ title: "Measure" }, { title: "Photos", under: 1 }, { title: "Quote" }] }],
+    // Archiving a deal (run 15): what the list did to the deal, its person and its tasks before shows in the archive.
+    [
+      { action: "add_task", deal: "dl_seed01", title: "Send Pat the sketch" },
+      { action: "archive_deal", deal: "dl_seed01" },
+    ],
+    [
+      { action: "update_deal", deal: "dl_seed01", stage: "Proposal sent", nextStep: "Wait for the yes" },
+      { action: "archive_deal", deal: "dl_seed01" },
+    ],
+    [
+      { action: "update_contact", contact: "ct_seed01", phone: "+1 555 0100" },
+      { action: "archive_deal", deal: "dl_seed01" },
+    ],
+    // Task status (run 15): a parent completed with its sub-task; a sub-task completed, then its parent archived in the
+    // same list; every field at once; a closed task reopened and edited.
+    [{ action: "update_task", task: "tk_pj1", status: "completed", subTasks: "complete" }],
+    [
+      { action: "update_task", task: "tk_pj2", status: "completed" },
+      { action: "update_task", task: "tk_pj1", status: "archived" },
+    ],
+    [{ action: "update_task", task: "tk_seed01", status: "blocked", blockedReason: "Waiting on Pat", title: "Call Pat back", dueAt: "2026-11-24", description: "Ring twice." }],
+    [{ action: "update_task", task: "tk_seed06", status: "in_progress", title: "Send Alex the welcome pack again" }],
+    // Cached reads never go stale inside one list: a sub-task closed, then its parent closed with the rest.
+    [
+      { action: "update_task", task: "tk_pj2", status: "completed" },
+      { action: "update_task", task: "tk_pj1", status: "completed", subTasks: "complete" },
+    ],
+    // A sub-task the list adds is part of the parent's sub-tasks when the parent is closed after it.
+    [
+      { action: "add_task", parent: "tk_pj1", title: "Mark the posts" },
+      { action: "update_task", task: "tk_pj1", status: "completed", subTasks: "complete" },
+    ],
+    // A sub-task archived, its sibling closed, then the parent closed: the archived one no longer counts as open.
+    [
+      { action: "update_task", task: "tk_pj3", status: "archived" },
+      { action: "update_task", task: "tk_pj2", status: "completed" },
+      { action: "update_task", task: "tk_pj1", status: "completed" },
+    ],
   ];
+  // The first and last of the three above need a second sub-task under tk_pj1.
+  const withSecondChild = new Set([scenarios.at(-3), scenarios.at(-1)]);
   for (const actions of scenarios) {
     const one = await setup();
     const both = await setup();
@@ -202,6 +278,16 @@ test("apply equals running the actions one by one", async () => {
           "INSERT INTO tasks (id, contact_id, project_id, position, title, created_at, updated_at) VALUES ('tk_pj1', 'ct_seed01', 'pj_seed01', 1, 'Order anchors', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')",
       );
       if (actions.some((action) => action.action === "stop_timer")) db.exec(RUNNING_ON_PAT);
+      if (actions.some((action) => action.action === "update_task")) {
+        db.exec(
+          "INSERT INTO tasks (id, contact_id, project_id, parent_id, position, title, created_at, updated_at) VALUES ('tk_pj2', 'ct_seed01', 'pj_seed01', 'tk_pj1', 1, 'Check the length', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')",
+        );
+      }
+      if (withSecondChild.has(actions)) {
+        db.exec(
+          "INSERT INTO tasks (id, contact_id, project_id, parent_id, position, title, created_at, updated_at) VALUES ('tk_pj3', 'ct_seed01', 'pj_seed01', 'tk_pj1', 2, 'Check the gate', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')",
+        );
+      }
     }
     const seed = await recordRows(one);
 
@@ -218,7 +304,9 @@ test("apply equals running the actions one by one", async () => {
       added.push(await runAction(ctxFor(one, NOW, bound.action), bound, DEPS));
     }
     // B: proposed, then applied as one change.
-    const { id } = await propose(both, actions);
+    const { id } = await propose(both, actions).catch((error: unknown) => {
+      throw new Error(`${JSON.stringify(actions)}: ${String(error)}`);
+    });
     await apply(both, id);
 
     const a = await recordRows(one);
@@ -242,6 +330,33 @@ test("apply equals running the actions one by one", async () => {
     }
     assert.equal((await audits(both)).length, 1);
   }
+});
+
+test("return_to_lead then unarchive_deal in one list is refused for the open-deal guard, and works as two lists", async () => {
+  const db = await setup();
+  const actions: RecordAction[] = [
+    { action: "return_to_lead", deal: "dl_seed01" },
+    { action: "unarchive_deal", deal: "dl_seed01" },
+  ];
+  await assert.rejects(propose(db, actions), /can't be in one list: a lead can't have an open deal\. Send them as two lists\./);
+  await apply(db, (await propose(db, [actions[0] as RecordAction])).id);
+  await apply(db, (await propose(db, [actions[1] as RecordAction])).id);
+  const person = await db.prepare("SELECT person_status FROM contacts WHERE id = 'ct_seed01'").first<string>("person_status");
+  assert.equal(person, "contact");
+  assert.equal(await db.prepare("SELECT archived FROM deals WHERE id = 'dl_seed01'").first<number>("archived"), 0);
+});
+
+test("under board approval the AI's apply_changes refuses a list holding archive_deal, and the board's apply writes it", async () => {
+  const db = await setup();
+  db.exec("UPDATE settings SET ai_approval = 'board'");
+  const { id } = await propose(db, [{ action: "archive_deal", deal: "dl_seed01" }]);
+  await assert.rejects(
+    applyChanges(ctxFor(db, NOW, "apply_changes"), id, { ...DEPS, refuseOnBoard: "The owner approves changes on the board." }),
+    /The owner approves changes on the board\./,
+  );
+  assert.equal(await db.prepare("SELECT archived FROM deals WHERE id = 'dl_seed01'").first<number>("archived"), 0);
+  await applyChanges({ db, now: NOW, actor: "owner", tool: "apply_changes" }, id, DEPS);
+  assert.equal(await db.prepare("SELECT archived FROM deals WHERE id = 'dl_seed01'").first<number>("archived"), 1);
 });
 
 test("time shows in the Time group, from the rows the plan would write", async () => {
@@ -441,7 +556,7 @@ test("an action's refusal names the action", async () => {
   const db = await setup();
   await assert.rejects(
     proposeChanges(ctxFor(db), { actions: [PATS_DAY[0] as RecordAction, { action: "complete_task", task: "tk_seed06" }] }, DEPS),
-    /^UserError: Action 2: Task "Send Alex the welcome pack" is already done/,
+    /^UserError: Action 2: Task "Send Alex the welcome pack" is Completed/,
   );
   // The duplicate checks see what earlier actions plan: the second add of one email is refused as it would be alone.
   await assert.rejects(

@@ -4,11 +4,12 @@ import type { ActivityRow, ContactRow, DealRow } from "../db/db.ts";
 import { findContactByEmail } from "../db/queries.ts";
 import type { Env } from "../env.ts";
 import { newId } from "../ids.ts";
-import { commitChange, type Ctx, isDuplicateEmailFailure, oneLine, type RowChange, StaleWriteError } from "../services/change.ts";
+import { commitChange, type Ctx, isDuplicateEmailFailure, isIntakeKeyFailure, oneLine, type RowChange, StaleWriteError } from "../services/change.ts";
 import { dealLabel, isTrusted } from "../services/labels.ts";
 import { qualifyIfLead } from "../services/lead-change.ts";
 import { firstStageOfKind } from "../services/lookup.ts";
 import { CONTACT, newPersonColumns } from "../services/person-move.ts";
+import { cleanAttribution, INVISIBLE, type IntakeAttribution } from "./intake-attribution.ts";
 import { MAX_BODY_BYTES, readCappedBody, secretMatches } from "./limits.ts";
 
 export { MAX_BODY_BYTES };
@@ -88,7 +89,90 @@ export interface Enquiry {
   phone: string | null;
   business: string | null;
   source: string;
+  /** The source as posted, null when none was; it goes on the deal only with an attribution or a kind (run 17). */
+  postedSource: string | null;
+  /** The cleaned ad attribution, null when none was sent or nothing usable was left. */
+  attribution: IntakeAttribution | null;
   message: string;
+  /** The site's payment id, when it sends one: the same key never makes a second record (run 17). */
+  key: string | null;
+  /** Which website record this is; null when the site sent no kind (today's plain inquiry). */
+  kind: IntakeKind | null;
+  value: number | null;
+  /** More text from the site, stored after the message as outside text. */
+  details: string | null;
+}
+
+export type IntakeKind = "inquiry" | "quote" | "gift_card_sale" | "booking";
+
+/** The fixed words each kind puts in the deal title (after the name) and the activity summary. */
+const KINDS: Record<IntakeKind, { title: string; summary: string }> = {
+  inquiry: { title: "inquiry", summary: "Form submission" },
+  quote: { title: "quote request", summary: "Quote request" },
+  gift_card_sale: { title: "gift card sale", summary: "Gift card sale" },
+  booking: { title: "booking", summary: "Booking" },
+};
+
+function readKind(fields: Fields): IntakeKind | null {
+  const value = Object.hasOwn(fields, "kind") ? fields.kind : undefined;
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  if (typeof value === "string" && Object.hasOwn(KINDS, value)) return value as IntakeKind;
+  throw new Reject(400, '"kind" must be one of inquiry, quote, gift_card_sale or booking.');
+}
+
+const VALUE_TEXT = /^\d+(\.\d{1,2})?$/;
+const MAX_VALUE = 100_000_000;
+
+function readValue(fields: Fields): number | null {
+  const raw = Object.hasOwn(fields, "value") ? fields.value : undefined;
+  if (raw === undefined || raw === null) return null;
+  const bad = new Reject(400, '"value" must be a number from 0 to 100,000,000 with at most 2 decimals, like 125.50.');
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed === "") return null;
+    if (!VALUE_TEXT.test(trimmed)) throw bad;
+    return readValueNumber(Number(trimmed), bad);
+  }
+  if (typeof raw !== "number") throw bad;
+  return readValueNumber(raw, bad);
+}
+
+function readValueNumber(value: number, bad: Reject): number {
+  if (!Number.isFinite(value) || value < 0 || value > MAX_VALUE) throw bad;
+  // A sum like 0.1 + 0.2 is off by float noise only; anything further from a whole cent is more than 2 decimals.
+  const rounded = Math.round(value * 100) / 100;
+  if (Math.abs(value - rounded) >= 1e-6) throw bad;
+  return rounded + 0; // + 0 turns -0 into 0
+}
+
+function readDetails(fields: Fields): string | null {
+  const raw = text(fields, "details");
+  const details = (raw ?? "").replace(/\r\n?/g, "\n").replace(CONTROL, "").trim();
+  if (details === "") return null;
+  if (details.length > 5000) throw new Reject(400, '"details" is too long. Use at most 5,000 characters.');
+  return details;
+}
+
+const KEY_SHAPE = /^[A-Za-z0-9._:~-]{1,200}$/;
+
+function readKey(fields: Fields): string | null {
+  const raw = text(fields, "key");
+  if (raw === null) return null;
+  const key = raw.trim();
+  if (!KEY_SHAPE.test(key)) {
+    throw new Reject(400, '"key" must be 1 to 200 characters: letters, digits and . _ : ~ - only. Send the payment id as it is, or leave "key" out.');
+  }
+  return key;
+}
+
+/**
+ * SHA-256 hex of the key bound to the email (any case): only this is stored, never the key. A site that reuses a key
+ * for a different visitor still makes a record. Unsalted by choice: payment ids are high-entropy (decision 0072).
+ */
+export async function keyHash(key: string, email: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${key}\n${email.toLowerCase()}`));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export function validateEnquiry(fields: Fields): Enquiry {
@@ -100,20 +184,33 @@ export function validateEnquiry(fields: Fields): Enquiry {
     throw new Reject(400, '"phone" may only hold digits, spaces and the characters + ( ) . - Remove anything else.');
   }
   const business = line(fields, "business", 120, false);
-  const source = line(fields, "source", 60, false) ?? DEFAULT_SOURCE;
+  // The source is shown beside the owner's own words, so bidi and zero-width characters go too.
+  const postedSource = line({ ...fields, source: text(fields, "source")?.replace(/[\r\n\t]/g, " ").replace(INVISIBLE, "") }, "source", 60, false);
+  const source = postedSource ?? DEFAULT_SOURCE;
   const rawMessage = text(fields, "message") ?? "";
   const message = rawMessage.replace(/\r\n?/g, "\n").replace(CONTROL, "").trim();
   if (message === "") throw new Reject(400, '"message" is required.');
   if (message.length > 5000) throw new Reject(400, '"message" is too long. Use at most 5,000 characters.');
-  return { name, email, phone, business, source, message };
+  const attribution = cleanAttribution(Object.hasOwn(fields, "attribution") ? fields.attribution : undefined);
+  const kind = readKind(fields);
+  const value = readValue(fields);
+  const details = readDetails(fields);
+  return { name, email, phone, business, source, postedSource, attribution, message, key: readKey(fields), kind, value, details };
 }
 
-async function isRepeat(env: Env, contactId: string, message: string, now: Date): Promise<boolean> {
+const kindData = (enquiry: Enquiry): string | null => (enquiry.kind === null ? null : JSON.stringify({ kind: enquiry.kind }));
+
+/** What the activity stores: the message, then the details after one blank line. */
+const storedText = (enquiry: Enquiry): string => (enquiry.details === null ? enquiry.message : `${enquiry.message}\n\n${enquiry.details}`);
+
+async function isRepeat(env: Env, contactId: string, enquiry: Enquiry, now: Date): Promise<boolean> {
   const since = new Date(now.getTime() - DEDUPE_WINDOW_MS).toISOString();
+  // The whole record repeats: text, kind and value, so two gift card sales of 50 and 100 stay two records.
   const found = await env.DB.prepare(
-    "SELECT id FROM activities WHERE contact_id = ? AND type = 'form' AND untrusted_text = ? AND created_at >= ? LIMIT 1",
+    `SELECT a.id FROM activities a JOIN deals d ON d.id = a.deal_id
+     WHERE a.contact_id = ? AND a.type = 'form' AND a.untrusted_text = ? AND a.data IS ? AND d.value IS ? AND a.created_at >= ? LIMIT 1`,
   )
-    .bind(contactId, message, since)
+    .bind(contactId, storedText(enquiry), kindData(enquiry), enquiry.value, since)
     .first<{ id: string }>();
   return found !== null;
 }
@@ -126,8 +223,14 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
     logEvent("intake_no_open_stage");
     throw new Reject(503, "The pipeline isn't ready for new enquiries yet. Try again later.");
   }
+  // With a key the key decides: a repeat is a key already stored, and the ten-minute message rule is skipped.
+  const hash = enquiry.key === null ? null : await keyHash(enquiry.key, enquiry.email);
+  if (hash !== null && (await db.prepare("SELECT 1 AS found FROM intake_keys WHERE key_hash = ?").bind(hash).first()) !== null) {
+    logEvent("intake_key_repeat");
+    return "repeat";
+  }
   const existing = await findContactByEmail(db, enquiry.email);
-  if (existing && (await isRepeat(env, existing.id, enquiry.message, now))) return "repeat";
+  if (hash === null && existing && (await isRepeat(env, existing.id, enquiry, now))) return "repeat";
 
   const stamp = now.toISOString();
   const changes: RowChange[] = [];
@@ -157,19 +260,29 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
 
   // A trusted existing name is the owner's word; anything built from the submitted name came from outside.
   const nameIsOutside = existing === null || !isTrusted(existing, "name");
+  // A source alone is what older senders post and writes what it always did; with an attribution or a kind it is the
+  // deal's own (run 17).
+  const dealSource = enquiry.attribution !== null || enquiry.kind !== null ? enquiry.postedSource : null;
+  const words = KINDS[enquiry.kind ?? "inquiry"];
   const deal: DealRow = {
     id: newId("dl"),
     contact_id: contact.id,
-    title: `${nameIsOutside ? enquiry.name : contact.name} inquiry`,
+    title: `${nameIsOutside ? enquiry.name : contact.name} ${words.title}`,
     stage_key: stage.key,
-    value: null,
+    value: enquiry.value,
     next_step: null,
     next_at: null,
     status: "open",
     fields: "{}",
     stage_entered_at: stamp,
     last_activity_at: stamp,
-    untrusted_fields: JSON.stringify(nameIsOutside ? ["title"] : []),
+    untrusted_fields: JSON.stringify([
+      ...(nameIsOutside ? ["title"] : []),
+      ...(dealSource === null ? [] : ["source"]),
+      ...(enquiry.attribution === null ? [] : ["attribution"]),
+    ]),
+    source: dealSource,
+    attribution: enquiry.attribution === null ? null : JSON.stringify(enquiry.attribution),
     archived: 0,
     version: 1,
     created_at: stamp,
@@ -181,9 +294,9 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
     deal_id: deal.id,
     contact_id: contact.id,
     type: "form",
-    summary: "Form submission",
-    untrusted_text: enquiry.message,
-    data: null,
+    summary: words.summary,
+    untrusted_text: storedText(enquiry),
+    data: kindData(enquiry),
     occurred_at: stamp,
     actor: "system",
     version: 1,
@@ -197,8 +310,20 @@ async function store(env: Env, enquiry: Enquiry, now: Date): Promise<"created" |
 
   const ctx: Ctx = { db, now, actor: "system", tool: "intake" };
   const who = existing === null ? "new lead" : qualified !== null ? "new deal for an existing lead, now Qualified" : "new deal for an existing contact";
-  const summary = `Form submission: ${who}, ${dealLabel(deal, contact)} in ${stage.label}`;
-  await commitChange(ctx, { target: { table: "deals", id: deal.id }, summary, changes });
+  const summary = `${words.summary}: ${who}, ${dealLabel(deal, contact)} in ${stage.label}`;
+  // The key row is in the same batch: a post that stored this key first fails the whole change. It has no audit row
+  // and undo never touches it, so an undone record's key stays used.
+  const extra =
+    hash === null ? [] : [db.prepare("INSERT INTO intake_keys (key_hash, deal_id, received_at) VALUES (?, ?, ?)").bind(hash, deal.id, stamp)];
+  try {
+    await commitChange(ctx, { target: { table: "deals", id: deal.id }, summary, changes, extra });
+  } catch (error) {
+    if (isIntakeKeyFailure(error)) {
+      logEvent("intake_key_repeat");
+      return "repeat";
+    }
+    throw error;
+  }
   return "created";
 }
 

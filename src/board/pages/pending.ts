@@ -51,7 +51,7 @@ function nested(lines: ShownLine[], at: number, depth: number): { list: Html; ne
     if (line === undefined || line.heading || line.depth < depth) break;
     const inner = lines[i + 1] !== undefined && !lines[i + 1]?.heading && (lines[i + 1]?.depth ?? 0) > depth;
     const below = inner ? nested(lines, i + 1, depth + 1) : null;
-    items.push(html`<li>${line.text}${below?.list ?? ""}</li>`);
+    items.push(html`<li><span class="list-text">${line.text}</span>${below?.list ?? ""}</li>`);
     i = below?.next ?? i + 1;
   }
   return { list: html`<ul class="${depth === 0 ? "rows" : "sub-rows"}">${items}</ul>`, next: i };

@@ -70,7 +70,7 @@ test("review first: a record tool answers exactly what propose_changes answers f
 
 test("review first: a refusal reads as the service's own message, and a name with two matches is a question", async () => {
   const { db, c, count } = await setup();
-  assert.match(await fails(c, "complete_task", { task: "tk_seed06" }), /^Task "Send Alex the welcome pack" is already done \(Tue Nov 10, 10:00 AM\)\. Nothing to do\.$/);
+  assert.match(await fails(c, "complete_task", { task: "tk_seed06" }), /^Task "Send Alex the welcome pack" is Completed \(Tue Nov 10, 10:00 AM\)\. Nothing to do\.$/);
   assert.match(await fails(c, "add_deal", {}), /^A new deal needs a person: give their name, or an existing contact\.$/);
   db.exec("INSERT INTO contacts (id, name) VALUES ('ct_dana1', 'Dana Example'), ('ct_dana2', 'Dana Sample')");
   const answer = await okText(c, "log_activity", { contact: "Dana", type: "email", summary: "Sent the examples." });
@@ -187,6 +187,9 @@ test("isSmallAction: a call or note on an existing person or deal, and completin
   assert.equal(isSmallAction({ action: "complete_task", task: "tk_seed01", subTasks: "leave" }), true);
   assert.equal(isSmallAction({ action: "complete_task", task: "tk_seed01", subTasks: "complete" }), false, "a multi-row completion is proposed");
   assert.equal(isSmallAction({ action: "snooze_task", task: "tk_seed01", until: "2026-11-25" }), false);
+  assert.equal(isSmallAction({ action: "update_task", task: "tk_seed01", status: "in_progress" }), false, "update_task is never small");
+  assert.equal(isSmallAction({ action: "update_task", task: "tk_seed01", status: "completed" }), false);
+  assert.equal(isSmallAction({ action: "update_task", task: "tk_seed01", title: "New title" }), false);
   assert.equal(isSmallAction({ action: "add_task", contact: "ct_seed01", title: "Call Pat" }), false);
   assert.equal(isSmallAction({ action: "update_deal", deal: "dl_seed01", nextStep: "Call" }), false);
   // Time (decision 0049): starting a timer, and stopping one without a next step.

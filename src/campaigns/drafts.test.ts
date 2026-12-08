@@ -77,6 +77,15 @@ test("a subject may hold emoji with joiners and variation selectors", async () =
   assert.equal((await steps(db, added.campaignId))[0]?.subject, subject);
 });
 
+test("a body's line breaks of every kind are stored as \\n, so a break-kind-only edit is nothing to change", async () => {
+  const db = await campaignsOnDb();
+  const odd = ["\r\n", "\r", "\v", "\f", String.fromCodePoint(0x85), String.fromCodePoint(0x2028), String.fromCodePoint(0x2029)];
+  const added = await addCampaignDraft(ctxFor(db), { ...BASE, body: `Hi${odd.join("x")}there` });
+  assert.equal((await steps(db, added.campaignId))[0]?.body, `Hi${odd.map(() => "\n").join("x")}there`);
+  const message = await refusal(updateCampaignDraft(ctxFor(db, "update_campaign_draft"), added.campaignId, { body: `Hi${odd.map(() => "\r\n").join("x")}there` }));
+  assert.match(message, /Nothing to change/i);
+});
+
 test("add needs a name, recipients, subject and body, in plain words", async () => {
   const db = await campaignsOnDb();
   const add = (patch: Record<string, unknown>) => addCampaignDraft(ctxFor(db), { ...BASE, ...patch });

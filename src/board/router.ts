@@ -31,6 +31,7 @@ import { PENDING_PATH, pendingPage } from "./pages/pending.ts";
 import { notFoundPage } from "./pages/not-found.ts";
 import { PEOPLE_VIEW_PATH, peopleViewPage } from "./pages/people-view.ts";
 import { pipelinePage } from "./pages/pipeline.ts";
+import { ARCHIVED_DEALS_PATH, archivedDealsPage } from "./pages/archived-deals.ts";
 import { REPORT_PATH, reportPage } from "./pages/report.ts";
 import { rulesPage } from "./pages/rules.ts";
 import { TASK_ACTIONS_PATH, taskActionsPage } from "./pages/task-actions.ts";
@@ -83,6 +84,7 @@ type RecordPage = (ctx: PageContext, id: string) => Promise<string | null>;
 const PAGES = new Map<string, Page>([
   ["/", todayPage],
   ["/pipeline", pipelinePage],
+  [ARCHIVED_DEALS_PATH, archivedDealsPage],
   ["/contacts", contactsPage],
   ["/companies", companiesPage],
   ["/leads", leadsPage],
