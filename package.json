@@ -27,15 +27,15 @@
     "check": "npm run check:process && npm run check:config && npm run lint && npm run typecheck && npm run test:worker && npm run build"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
+    "@axe-core/playwright": "4.14.1",
     "@lhci/cli": "0.16.1",
     "@modelcontextprotocol/client": "2.4.0",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@types/node": "^20",
     "eslint": "^9",
     "typescript": "^5",
-    "typescript-eslint": "8.73.0",
-    "wrangler": "4.164.0"
+    "typescript-eslint": "8.74.0",
+    "wrangler": "4.170.0"
   },
   "overrides": {
     "playwright-core": "1.65.0",
@@ -50,9 +50,9 @@
     "npm": ">=10.9.2 <11"
   },
   "dependencies": {
-    "@cloudflare/workers-oauth-provider": "1.2.4",
+    "@cloudflare/workers-oauth-provider": "1.4.0",
     "@modelcontextprotocol/server": "2.4.0",
-    "agents": "0.33.0",
+    "agents": "0.34.1",
     "postal-mime": "4.2.1",
     "zod": "4.6.7"
   }
