@@ -208,6 +208,11 @@ Changes to scope, product or a decision since run 3, one line each:
 - 2026-11-25, run 9, "Projects": core, data and the AI app (#82); the board pages (#83); exports, acceptance 35 to 38 and the final-review fixes.
 - 2026-11-25, run 10, "Projects, finished": projects shaped by the owner (#87); sub-tasks (#88); AI task plans (#89); project templates (#90); approve on the board and the closing docs (#91).
 
+## Changelog lines for runs 11 and 12 (moved from docs/STATUS.md on 2026-12-11)
+
+- 2026-11-25, run 11, "Board approval, strict": small changes and rule changes wait on the board (#92).
+- 2026-11-26 to 27, run 12, "App layout and ease of use": tasks with descriptions and editing (#93); actions in place, the status corner and the timer (#94); one task row, Today and the project page (#95); navigation, names, tables and the Brief switch, closing docs (#96).
+
 ## Run 16, "On the board only" gates configuration (2026-12-07)
 
 Moved from docs/STATUS.md on 2026-12-07. Plan: `docs/superpowers/plans/2026-12-07-run16-gate-config.md`. Decision 0071. No migration, no new dependency, no new cron or secret. Acceptance sentences 51 to 53. Run 17 ran beside it in another session (#109 merged between PR B's push and its merge; PR C was rebased onto it, then checked in full). Each full check ran in the background while the next task went on, and no PR waited on CI before the next started (B was built on A, C on B, each moved onto main after the squash merge).
