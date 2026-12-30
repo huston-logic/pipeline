@@ -28,14 +28,14 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@lhci/cli": "0.17.0",
-    "@modelcontextprotocol/client": "2.4.0",
-    "@playwright/test": "1.65.2",
+    "@lhci/cli": "0.18.0",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "^20",
     "eslint": "^9",
     "typescript": "^5",
-    "typescript-eslint": "8.74.0",
-    "wrangler": "4.170.0"
+    "typescript-eslint": "8.77.0",
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "playwright-core": "1.65.0",
@@ -50,10 +50,10 @@
     "npm": ">=10.9.2 <11"
   },
   "dependencies": {
-    "@cloudflare/workers-oauth-provider": "1.4.0",
-    "@modelcontextprotocol/server": "2.4.0",
-    "agents": "0.34.1",
-    "postal-mime": "4.2.1",
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "agents": "0.38.1",
+    "postal-mime": "4.3.0",
     "zod": "4.6.7"
   }
 }
